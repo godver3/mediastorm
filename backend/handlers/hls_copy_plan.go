@@ -436,7 +436,7 @@ func stableCopyEligible(probe *UnifiedProbeResult, hasDV bool, dvProfile string,
 // passesAudio reports whether a stable copy session's client plays codec
 // unconverted in the session's container.
 func (session *HLSSession) passesAudio(codec string) bool {
-	if session.ClientCaps.forceAudioCopy() {
+	if session.audioTranscodingDisabled() {
 		return true
 	}
 	return containsString(session.CopyPlan.copyAudioCodecs(session.ClientCaps), codec)
@@ -452,16 +452,27 @@ func stableCopyAudioNeedsAAC(selected audioStreamInfo, session *HLSSession) bool
 		return !session.passesAudio(selected.Codec)
 	}
 	caps := session.ClientCaps
-	if caps.forceAudioCopy() || !caps.webFallback() || caps.MaxAudioChannels <= 0 {
+	if session.audioTranscodingDisabled() || !caps.webFallback() || caps.MaxAudioChannels <= 0 {
 		return false
 	}
 	return selected.Channels <= 0 || selected.Channels > caps.MaxAudioChannels
 }
 
 // audioTranscodingDisabled reports whether the session must keep its audio
-// as it is (Jellyfin bridge "Disable Audio Transcoding").
+// as it is ("Disable Audio Transcoding": server-wide, or the Jellyfin bridge's).
 func (session *HLSSession) audioTranscodingDisabled() bool {
-	return session != nil && session.ClientCaps.forceAudioCopy()
+	return session != nil && (session.NoAudioEncode || session.ClientCaps.forceAudioCopy())
+}
+
+// audioUnfitForSegments tells whether an audio codec cannot be stored in HLS
+// segments (fMP4 or MPEG-TS) as it is, so it is converted even with audio
+// transcoding disabled: Blu-ray and DVD PCM.
+func audioUnfitForSegments(codec string) bool {
+	switch strings.ToLower(strings.TrimSpace(codec)) {
+	case "pcm_bluray", "pcm_dvd":
+		return true
+	}
+	return false
 }
 
 // errTranscodingDisabled marks a session refused because transcoding is

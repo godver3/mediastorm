@@ -2199,7 +2199,11 @@ func main() {
 			SubtitleDone: videoHandler.SubtitleExtractionDone,
 			Settings: func() (config.JellyfinBridgeSettings, error) {
 				current, err := cfgManager.Load()
-				return current.JellyfinBridge, err
+				bridge := current.JellyfinBridge
+				// For the bridge's switches that inherit the server-wide ones.
+				bridge.ServerVideoCopy = current.Transmux.DisableVideoTranscoding
+				bridge.ServerAudioCopy = current.Transmux.DisableAudioTranscoding
+				return bridge, err
 			},
 			ThumbnailsEnabled:    videoHandler.ThumbnailsEnabled,
 			StopRequested:        handlers.GetStreamTracker().ShouldStopPlayback,

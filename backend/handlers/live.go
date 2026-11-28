@@ -28,6 +28,7 @@ import (
 	"novastream/config"
 	"novastream/internal/netproxy"
 	"novastream/internal/requestsecurity"
+	"novastream/internal/transcodepolicy"
 	"novastream/models"
 	"novastream/services/recordings"
 )
@@ -735,6 +736,11 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "-f", "mpegts")
 	}
 	outputArgs, outputContentType := liveTransmuxOutput(r)
+	if h.audioTranscodingDisabled() && !transcodepolicy.From(r.Context()).Audio {
+		// Audio transcoding is disabled server-wide (and the Jellyfin bridge does not allow it
+		// for its apps): the channel's audio is copied as it is.
+		outputArgs = liveCopyAudio(outputArgs)
+	}
 	args = append(args, "-i", inputArg)
 	args = append(args, outputArgs...)
 
@@ -990,6 +996,15 @@ func (h *LiveHandler) relayLiveBody(w http.ResponseWriter, r *http.Request, body
 			return
 		}
 	}
+}
+
+// audioTranscodingDisabled reports the server-wide "Disable Audio Transcoding" setting.
+func (h *LiveHandler) audioTranscodingDisabled() bool {
+	if h.cfgManager == nil {
+		return false
+	}
+	settings, err := h.cfgManager.Load()
+	return err == nil && settings.Transmux.DisableAudioTranscoding
 }
 
 // liveTransmuxOutput is the ffmpeg output half of the live transmux and its Content-Type.

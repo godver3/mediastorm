@@ -16,7 +16,7 @@ import (
 // With video transcoding disabled, a release mediastorm cannot copy (422)
 // is replaced by the next ranked release instead of failing over and over.
 func TestUncopyableReleaseFallsBackToNextRelease(t *testing.T) {
-	h := newHarness(t, config.JellyfinBridgeSettings{DisableVideoTranscoding: true})
+	h := newHarness(t, config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOn})
 	installFakePlayback(t, h)
 	hd := &h.srv.deps.Handlers
 	hd.PrequeueStatus = func(w http.ResponseWriter, r *http.Request) {

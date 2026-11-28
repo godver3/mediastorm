@@ -80,6 +80,25 @@ func liveStereoAACAudio(args []string) []string {
 	return args
 }
 
+// liveCopyAudio swaps an output's audio encode (the compatibility encode's or the stereo AAC of
+// timeshiftAudioArgs) back to a copy: audio transcoding is disabled.
+func liveCopyAudio(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-c:a" && i+1 < len(args) && args[i+1] != "copy" {
+			out = append(out, "-c:a", "copy")
+			i++
+			// Drop the encoder's own options that follow it.
+			for i+2 < len(args) && (args[i+1] == "-ac" || args[i+1] == "-b:a" || args[i+1] == "-ar") {
+				i += 2
+			}
+			continue
+		}
+		out = append(out, args[i])
+	}
+	return out
+}
+
 // timeshiftAudioArgs match the /live/stream transmux's audio (liveTransmuxOutput).
 var timeshiftAudioArgs = []string{"-c:a", "aac", "-ac", "2", "-b:a", "128k", "-ar", "48000"}
 

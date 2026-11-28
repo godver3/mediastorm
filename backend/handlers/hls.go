@@ -32,6 +32,7 @@ import (
 	"novastream/internal/netproxy"
 	"novastream/internal/requestsecurity"
 	"novastream/internal/streamheaders"
+	"novastream/internal/transcodepolicy"
 	"novastream/models"
 	"novastream/services/debrid"
 	"novastream/services/streaming"
@@ -459,6 +460,11 @@ type HLSSession struct {
 	// CopyPlan how a stable copy session copies its video for it.
 	ClientCaps *HLSClientCaps
 	CopyPlan   stableCopyPlan
+	// NoVideoEncode: video transcoding is disabled server-wide (Transmux setting), so every run
+	// copies the video, whatever the target would otherwise encode. NoAudioEncode does the same
+	// for the audio.
+	NoVideoEncode bool
+	NoAudioEncode bool
 	// copyInit is the fMP4 init segment of a stable copy session (see
 	// serveStableCopyFMP4).
 	copyInit         []byte
@@ -596,6 +602,10 @@ type HLSSession struct {
 
 // LiveTuningSettings contains FFmpeg tuning parameters for live TV sessions.
 type LiveTuningSettings struct {
+	// AllowVideoEncode and AllowAudioEncode: the Jellyfin bridge's own switches allow the encodes
+	// the server-wide "Disable … Transcoding" settings refuse (transcodepolicy).
+	AllowVideoEncode   bool
+	AllowAudioEncode   bool
 	ProbeSizeMB        int
 	AnalyzeDurationSec int
 	LowLatency         bool
@@ -1157,6 +1167,19 @@ func castAACChannels(env castAudioEnvelope) int {
 		return 2
 	}
 	return 6
+}
+
+// copiesOtherThanHEVC: video transcoding is disabled and the copied video is not HEVC (AV1, VP9
+// HDR), which takes neither the hvc1/dvh1 tag nor hevc_metadata.
+func copiesOtherThanHEVC(session *HLSSession, needsVideoTranscode bool, videoCodec string) bool {
+	if !session.NoVideoEncode || needsVideoTranscode {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(videoCodec)) {
+	case "hevc", "h265", "hev1", "hvc1", "":
+		return false
+	}
+	return true
 }
 
 func hlsWebVideoWillTranscode(playbackTarget string, probe *UnifiedProbeResult) bool {
@@ -2130,6 +2153,27 @@ func (m *HLSManager) CreateSession(ctx context.Context, path string, originalPat
 	var copyPlan stableCopyPlan
 	var growingIndex *growingCopyIndex
 	clientCaps := hlsClientCapsFrom(ctx)
+	// Video transcoding disabled server-wide: every session copies its video. Cast needs the
+	// compatibility encode and does not play; a browser session gets a copy timeline, as the
+	// Jellyfin bridge's own switch does (a title that cannot be copied fails there).
+	allow := transcodepolicy.From(ctx)
+	noVideoEncode := m.videoTranscodingDisabled() && !allow.Video
+	if noVideoEncode {
+		if castMode {
+			cancel()
+			_ = os.RemoveAll(outputDir)
+			return nil, fmt.Errorf("%w: casting needs the video encoded", errTranscodingDisabled)
+		}
+		forced := HLSClientCaps{}
+		if clientCaps != nil {
+			forced = *clientCaps
+		}
+		forced.ForceVideoCopy, forced.NoVideoCopy = true, false
+		clientCaps = &forced
+	}
+	// The /watch player plays a title its stable copy cannot take as an ordinary web session,
+	// which copies too (startTranscoding), instead of being refused.
+	refuseUncopyable := clientCaps.forceVideoCopy() && !(noVideoEncode && clientCaps.webFallback())
 	if normalizedPlaybackTarget == "web-stable" && growingSource {
 		// A copyable recording still being written gets a copy timeline
 		// that grows with the file (hls_growing_copy.go). Otherwise it plays
@@ -2157,7 +2201,7 @@ func (m *HLSManager) CreateSession(ctx context.Context, path string, originalPat
 			log.Printf("[hls] session %s: stable copy plan codec=%s range=%s fmp4=%v tag=%q dv=%q colorfix=%q output=%s rebuildConfig=%v",
 				sessionID, plan.Codec, plan.RangeType, plan.FMP4, plan.Tag, plan.DV, plan.ColorFix, plan.OutputRange, plan.RebuildConfig)
 			starts, planErr := m.planStableCopySegments(ctx, path, originalPath, probeData, duration, clientCaps.forceVideoCopy())
-			if planErr != nil && clientCaps.forceVideoCopy() {
+			if planErr != nil && refuseUncopyable {
 				cancel()
 				_ = os.RemoveAll(outputDir)
 				return nil, fmt.Errorf("%w: transcoding is disabled and the stream cannot be copied: %v", errTranscodingDisabled, planErr)
@@ -2172,7 +2216,7 @@ func (m *HLSManager) CreateSession(ctx context.Context, path string, originalPat
 			if probeData != nil {
 				codec = probeData.VideoCodec
 			}
-			if clientCaps.forceVideoCopy() {
+			if refuseUncopyable {
 				cancel()
 				_ = os.RemoveAll(outputDir)
 				return nil, fmt.Errorf("%w: transcoding is disabled and %q cannot be copied", errTranscodingDisabled, codec)
@@ -2279,6 +2323,8 @@ func (m *HLSManager) CreateSession(ctx context.Context, path string, originalPat
 		copyIndex:               growingIndex,
 		ClientCaps:              clientCaps,
 		CopyPlan:                copyPlan,
+		NoVideoEncode:           noVideoEncode,
+		NoAudioEncode:           m.audioTranscodingDisabled() && !allow.Audio && !castMode, // Cast keeps its AAC: receivers decode few surround codecs
 		GrowingSource:           growingSource,
 		SourceGrowing:           growingSource,
 	}
@@ -2927,6 +2973,13 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 	webCopyTarget := isWebBrowserPlaybackTarget(session.PlaybackTarget) && session.LiveTuning.WebVideoCopy
 	nativeTarget := isNativeLivePlaybackTarget(session.PlaybackTarget)
 	copyVideo := nativeTarget
+	// Video transcoding disabled server-wide: every target keeps the channel's video. Browsers,
+	// Cast and the Jellyfin bridge get it as a web copy (AAC audio) without the codec check, and a
+	// tuner's MPEG-2 is not encoded.
+	noVideoEncode := m.videoTranscodingDisabled() && !session.LiveTuning.AllowVideoEncode
+	if noVideoEncode && !nativeTarget {
+		webCopyTarget = true
+	}
 	webDecided := false
 	// Whether this run's check found an answer (a codec), not just an error or a timeout.
 	webCheckAnswered := false
@@ -2939,7 +2992,7 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 		}
 		session.mu.RUnlock()
 	}
-	if proxyBody != nil && ((session.LiveTuning.EncodeMPEG2Video && nativeTarget) || (webCopyTarget && !webDecided)) {
+	if proxyBody != nil && !noVideoEncode && ((session.LiveTuning.EncodeMPEG2Video && nativeTarget) || (webCopyTarget && !webDecided)) {
 		var codec string
 		codec, proxyBody = peekLiveTSVideoCodec(proxyBody, liveCodecPeekLimit, liveCodecPeekTimeout)
 		if webCopyTarget {
@@ -2996,7 +3049,7 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 
 	// A web session reading its input by URL checks the source's video before FFmpeg starts; one
 	// fed through a pipe that was not peeked above (a proxy) keeps the encode.
-	if webCopyTarget && !webDecided && proxyBody == nil {
+	if webCopyTarget && !webDecided && proxyBody == nil && !noVideoEncode {
 		// The channel URL is read directly only where FFmpeg would read it directly too.
 		masterURL := session.Path
 		if strings.TrimSpace(session.LiveTuning.ProxyURL) != "" {
@@ -3015,6 +3068,9 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 		// A probe that failed decided "encode" too (liveWebVideoCopy), so a restart does not probe
 		// again; only a peek that found no codec leaves the decision to the next run.
 		session.mu.Unlock()
+	}
+	if noVideoEncode {
+		copyVideo, encodeVideo = true, false
 	}
 
 	// Build FFmpeg args optimized for live input
@@ -3099,6 +3155,10 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 		}
 	}
 	args = append(args, "-i", inputArg)
+	// Audio transcoding disabled server-wide: the channel's audio is copied, except with a
+	// timeshift window, which keeps its uniform stereo AAC (a channel's audio changes between
+	// programmes; one rewindable playlist must not change codec).
+	keepAudio := m.audioTranscodingDisabled() && !session.LiveTuning.AllowAudioEncode && session.LiveTuning.TimeshiftWindow <= 0
 	session.mu.Lock()
 	if copyVideo && encodeVideo {
 		session.VideoEncoder = "libx264"
@@ -3119,13 +3179,19 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 		recordLiveOutputPlan(session, false)
 		log.Printf("[hls] live session %s: using compatibility transcode mode (video=libx264 audio=aac target=%q)", session.ID, session.PlaybackTarget)
 	}
+	if keepAudio && session.outputPlan != nil {
+		session.outputPlan.AudioCopied, session.outputPlan.AudioCodec = true, ""
+	}
 	session.mu.Unlock()
 	outputArgs := liveHLSOutputArgsFor(copyVideo, segmentPattern, playlistPath, startNumber)
 	if encodeVideo {
 		outputArgs = liveVideoEncodeArgs(outputArgs)
-	} else if copyVideo && webCopyTarget {
+	} else if copyVideo && webCopyTarget && !keepAudio {
 		// Browsers cannot play AC-3/MP2 or reliably multichannel AAC.
 		outputArgs = liveStereoAACAudio(outputArgs)
+	}
+	if keepAudio {
+		outputArgs = liveCopyAudio(outputArgs)
 	}
 	outputArgs = applyTimeshiftAudio(applyTimeshiftListSize(outputArgs, session.LiveTuning.TimeshiftWindow), session.LiveTuning.TimeshiftWindow)
 	args = append(args, outputArgs...)
@@ -3173,7 +3239,7 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 	// A switch to the encode (ForceLiveVideoEncode) that came after this run read its decision
 	// found no process to stop: stop this one. An encoding run after a switch is where the
 	// playlist starts again (the copied segments before it leave).
-	switchedMeanwhile := startErr == nil && webCopyTarget && copyVideo && session.webVideoCopyDecided && !session.webVideoCopy
+	switchedMeanwhile := startErr == nil && webCopyTarget && copyVideo && !noVideoEncode && session.webVideoCopyDecided && !session.webVideoCopy
 	session.liveRunCopiedWeb = startErr == nil && webCopyTarget && copyVideo
 	if startErr == nil && webCopyTarget && !copyVideo && session.webEncodePending {
 		session.liveEncodedFrom, session.webEncodePending = startNumber, false
@@ -3819,9 +3885,14 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 	}
 
 	if session.audioTranscodingDisabled() && forceAAC {
-		// Audio transcoding disabled (Jellyfin bridge): copied whatever it is.
-		log.Printf("[hls] session %s: audio transcoding disabled; copying audio instead of converting it to AAC", session.ID)
-		forceAAC = false
+		// Audio transcoding disabled (server-wide or Jellyfin bridge): copied whatever it is,
+		// unless no segment container can hold it.
+		if selected, ok := mappedAudioStream(audioStreams, session.AudioTrackIndex, hasTrueHD, hasCompatibleAudio); ok && audioUnfitForSegments(selected.Codec) {
+			log.Printf("[hls] session %s: audio transcoding disabled, but %s cannot be stored in HLS segments; converting it to AAC", session.ID, selected.Codec)
+		} else {
+			log.Printf("[hls] session %s: audio transcoding disabled; copying audio instead of converting it to AAC", session.ID)
+			forceAAC = false
+		}
 	}
 
 	if session.DirectCastMode && !forceAAC && directCastAudioNeedsAAC(audioStreams, session.AudioTrackIndex) {
@@ -4050,7 +4121,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 	// Determine up-front (these are computed in full detail further below too) whether the video
 	// will be transcoded and whether a same-pass subtitle is being muxed, because both change the
 	// seek strategy needed to keep the subtitle aligned with the video.
-	videoWillTranscode := hlsWebVideoWillTranscode(session.PlaybackTarget, session.ProbeData) && !stableCopyMode
+	videoWillTranscode := hlsWebVideoWillTranscode(session.PlaybackTarget, session.ProbeData) && !stableCopyMode && !session.NoVideoEncode
 	if stableCastMode {
 		// Stable Cast timelines require deterministic two-second keyframe
 		// boundaries so logical segment N always maps to the same media time.
@@ -4058,7 +4129,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 	}
 	_, subtitleRenditionWanted := selectedTextSubtitleStream(subtitleStreams, session.SubtitleTrackIndex)
 	subtitleRenditionWanted = session.PlaybackTarget == "web" && subtitleRenditionWanted
-	forceVideoTranscodeForWebSubtitleSeek := shouldForceWebSubtitleVideoTranscode(session.PlaybackTarget, subtitleStreams, session.SubtitleTrackIndex, session.TranscodingOffset)
+	forceVideoTranscodeForWebSubtitleSeek := shouldForceWebSubtitleVideoTranscode(session.PlaybackTarget, subtitleStreams, session.SubtitleTrackIndex, session.TranscodingOffset) && !session.NoVideoEncode
 	if forceVideoTranscodeForWebSubtitleSeek {
 		videoWillTranscode = true
 	}
@@ -4146,7 +4217,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 			}
 			args = append(args, "-noaccurate_seek", "-ss", fmt.Sprintf("%.3f", seekTarget))
 			log.Printf("[hls] session %s: stable copy INPUT seek to keyframe %.3fs (target %.3fs)", session.ID, session.TranscodingOffset, seekTarget)
-		} else if useAccurateHLSInputSeek(session.PlaybackTarget, session.TranscodingOffset, videoWillTranscode, subtitleRenditionWanted, stableCastMode) {
+		} else if !session.NoVideoEncode && useAccurateHLSInputSeek(session.PlaybackTarget, session.TranscodingOffset, videoWillTranscode, subtitleRenditionWanted, stableCastMode) {
 			args = append(args, "-ss", fmt.Sprintf("%.3f", session.TranscodingOffset))
 			log.Printf("[hls] session %s: using accurate INPUT seeking to %.3fs", session.ID, session.TranscodingOffset)
 		} else {
@@ -4314,7 +4385,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 	session.mu.Unlock()
 
 	// Independent setpts/asetpts only when there is no same-pass VTT sharing the demuxer clock.
-	applyWebSeekPTSFilters := !stableCopyMode && webSeekPTSFiltersNeeded(session.PlaybackTarget, session.TranscodingOffset, webSubtitleRendition)
+	applyWebSeekPTSFilters := !stableCopyMode && !session.NoVideoEncode && webSeekPTSFiltersNeeded(session.PlaybackTarget, session.TranscodingOffset, webSubtitleRendition)
 	if webSeekTimelineResetNeeded(session.PlaybackTarget, session.TranscodingOffset) && webSubtitleRendition {
 		log.Printf("[hls] session %s: skipping setpts/asetpts so same-pass WebVTT stays on the shared demuxer timeline", session.ID)
 	}
@@ -4359,6 +4430,11 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 		// Prefer software here: hardware device init must precede -i, and we are past that point.
 		useWebEncodePlan = false
 		log.Printf("[hls] session %s: web seek/resume forces video transcode for PTS reset", session.ID)
+	}
+	if needsVideoTranscode && session.NoVideoEncode {
+		// Video transcoding is disabled server-wide: the video is copied whatever the player decodes.
+		needsVideoTranscode = false
+		log.Printf("[hls] session %s: video transcoding is disabled; copying codec=%q", session.ID, videoCodec)
 	}
 
 	if needsVideoTranscode {
@@ -4412,7 +4488,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 		}
 		// When transcoding video for fMP4, also check if audio needs transcoding
 		// MP3 audio doesn't work well in fMP4 containers on iOS - must use AAC
-		if len(audioStreams) > 0 && audioStreams[0].Codec == "mp3" {
+		if len(audioStreams) > 0 && audioStreams[0].Codec == "mp3" && !session.audioTranscodingDisabled() {
 			log.Printf("[hls] session %s: MP3 audio detected with video transcode (fMP4), forcing AAC transcoding", session.ID)
 			forceAAC = true
 		}
@@ -4449,7 +4525,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 		log.Printf("[hls] session %s: using MPEG-TS segments for cast compatibility", session.ID)
 	} else if session.HasDV && !session.DVDisabled {
 		segmentExt = ".m4s"
-		if needsVideoTranscode {
+		if needsVideoTranscode || copiesOtherThanHEVC(session, needsVideoTranscode, videoCodec) {
 			log.Printf("[hls] session %s: using fMP4 H.264 output for web-compatible Dolby Vision/HDR source; skipping HEVC DV tag and hevc_metadata filter", session.ID)
 		} else {
 			// Use correct codec tag based on DV profile:
@@ -4471,7 +4547,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 	} else if session.HasHDR || (session.HasDV && session.DVDisabled) {
 		// Also handles DV fallback - DV Profile 8 has HDR10 base layer that plays fine without DV metadata
 		segmentExt = ".m4s"
-		if needsVideoTranscode {
+		if needsVideoTranscode || copiesOtherThanHEVC(session, needsVideoTranscode, videoCodec) {
 			log.Printf("[hls] session %s: using fMP4 H.264 output for web-compatible HDR source; skipping hvc1 tag and hevc_metadata filter", session.ID)
 		} else if session.HDRMetadataDisabled {
 			// Use hevc_metadata to ensure proper BT.2020/PQ color signaling for HDR10 content.

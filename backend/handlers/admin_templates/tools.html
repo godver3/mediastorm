@@ -3259,6 +3259,22 @@
             wrap.appendChild(row);
             return wrap;
         }
+        if (field.type === 'select') {
+            const select = document.createElement('select');
+            select.className = 'form-input';
+            select.id = id;
+            for (const option of field.options || []) {
+                const el = document.createElement('option');
+                el.value = option.value;
+                el.textContent = option.label;
+                select.appendChild(el);
+            }
+            // Inherit/on/off switches are stored as false/true/"off".
+            const current = value === true ? 'on' : value === false ? 'inherit' : String(value ?? '');
+            select.value = (field.options || []).some(o => o.value === current) ? current : ((field.options || [])[0] || {}).value || '';
+            wrap.append(label, select, hint);
+            return wrap;
+        }
         const input = document.createElement('input');
         input.className = 'form-input';
         input.id = id;

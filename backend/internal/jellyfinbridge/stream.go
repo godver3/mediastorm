@@ -145,7 +145,7 @@ func (s *Server) ensureVODHLS(ctx context.Context, p *principal, sess *playSessi
 	s.addMediaMetadata(q, sess)
 
 	var resp hlsStartResponse
-	if code, err := callJSON(s.deps.Handlers.HLSStart, internalRequest(ctx, p, http.MethodGet, "/api/video/hls/start?"+q.Encode(), nil, nil), &resp); err != nil {
+	if code, err := callJSON(s.deps.Handlers.HLSStart, internalRequest(s.transcodeAllow(ctx), p, http.MethodGet, "/api/video/hls/start?"+q.Encode(), nil, nil), &resp); err != nil {
 		return "", "", classifyStartError(code, err)
 	}
 	if resp.SessionID == "" {
