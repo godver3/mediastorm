@@ -129,7 +129,7 @@ while :; do sleep 0.05; done
 	}
 	if !strings.Contains(joined, "-reconnect_delay_max 3 -i http://cdn.example/live/v.m3u8 ") ||
 		!strings.Contains(joined, "-reconnect_delay_max 3 -i http://cdn.example/live/deu.m3u8 ") ||
-		!strings.Contains(joined, "-map 0:v -map 1:a? -map 0:a?") {
+		!strings.Contains(joined, "-map 0:v -map 1:a:0? -map 0:a?") {
 		t.Fatalf("args %q: want both playlists as inputs with their options and maps", args)
 	}
 }

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -36,11 +37,12 @@ func (h *RecordingsHandler) Image(w http.ResponseWriter, r *http.Request) {
 		err = recordings.ErrRecordingNotFound
 	}
 	if err != nil {
-		status := http.StatusInternalServerError
 		if errors.Is(err, recordings.ErrRecordingNotFound) {
-			status = http.StatusNotFound
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
 		}
-		http.Error(w, err.Error(), status)
+		log.Printf("[recordings] image lookup failed: %v", err)
+		http.Error(w, "recording lookup failed", http.StatusInternalServerError)
 		return
 	}
 	if !auth.IsMaster(r) {

@@ -44,6 +44,11 @@ export function PillTabs({ label, tabs, selectedIndex, onSelect, className }: Pi
   const scroller = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const positioned = useRef(false);
+  // Until the user scrolls or picks a pill, a late layout change (a web font,
+  // a resize) re-centres the selection the first render aimed at.
+  const touched = useRef(false);
+  const selected = useRef(selectedIndex);
+  selected.current = selectedIndex;
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
   // Callers rebuild the tabs array on every render; the observers follow the set of pills.
@@ -55,19 +60,6 @@ export function PillTabs({ label, tabs, selectedIndex, onSelect, className }: Pi
     setCanLeft(el.scrollLeft > 4);
     setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
   }, []);
-
-  // The row overflows or stops overflowing when the scroller resizes or when
-  // the pills change width (new labels, a late font), neither of which fires
-  // a scroll event.
-  useEffect(() => {
-    update();
-    const el = scroller.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    tabRefs.current.forEach((t) => t && ro.observe(t));
-    return () => ro.disconnect();
-  }, [update, tabKeys]);
 
   // Keep the selected pill visible: centre it when it is (partly) hidden
   // behind an edge or arrow.
@@ -88,13 +80,34 @@ export function PillTabs({ label, tabs, selectedIndex, onSelect, className }: Pi
     });
   }, []);
 
+  // The row overflows or stops overflowing when the scroller resizes or when
+  // the pills change width (new labels, a late font), neither of which fires
+  // a scroll event.
+  useEffect(() => {
+    update();
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      update();
+      if (!touched.current) reveal(selected.current, false);
+    });
+    ro.observe(el);
+    tabRefs.current.forEach((t) => t && ro.observe(t));
+    return () => ro.disconnect();
+  }, [update, reveal, tabKeys]);
+
   // Jump on first render, glide on later selection changes.
   useLayoutEffect(() => {
     reveal(selectedIndex, positioned.current);
     positioned.current = true;
   }, [reveal, selectedIndex, tabs.length]);
 
+  const touch = () => {
+    touched.current = true;
+  };
+
   const page = (dir: 1 | -1) => {
+    touch();
     const el = scroller.current;
     if (el)
       el.scrollBy({
@@ -112,6 +125,7 @@ export function PillTabs({ label, tabs, selectedIndex, onSelect, className }: Pi
     else if (e.key === 'End') next = n - 1;
     else return;
     e.preventDefault();
+    touch();
     // reveal() does the scrolling, smoothly; focus() alone would first jump
     // the pill to the nearest edge, under the fade.
     tabRefs.current[next]?.focus({ preventScroll: true });
@@ -132,6 +146,9 @@ export function PillTabs({ label, tabs, selectedIndex, onSelect, className }: Pi
         role="tablist"
         aria-label={label}
         onScroll={update}
+        onPointerDown={touch}
+        onWheel={touch}
+        onTouchStart={touch}
         style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
         className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1"
       >

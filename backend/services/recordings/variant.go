@@ -455,8 +455,9 @@ func hlsAttribute(list, key string) string {
 // EXT-X-MEDIA), so the recording sets it by output position. The sound comes in the order the
 // master declares it: first what is muxed into the variant (an EXT-X-MEDIA without URI, labelled
 // likewise), then the renditions. Sound muxed into the variant that the master does not declare
-// follows them and keeps its own language. The positions assume one track per declaration, as
-// HLS has it; a rendition without sound would move the labels after it.
+// follows them and keeps its own language. Each rendition contributes at most its first audio
+// stream, so a rendition playlist carrying several cannot move the labels after it; the positions
+// still assume one track per declaration, as HLS has it.
 func variantStreams(masterBody string, master *url.URL, variant hlsVariant) recordingStreamChoice {
 	group := variant.audioGroup
 	if group == "" {
@@ -486,7 +487,7 @@ func variantStreams(masterBody string, master *url.URL, variant hlsVariant) reco
 	}
 	for i, rendition := range separate {
 		inputs = append(inputs, rendition.uri)
-		maps = append(maps, "-map", fmt.Sprintf("%d:a?", i+1))
+		maps = append(maps, "-map", fmt.Sprintf("%d:a:0?", i+1))
 		label(rendition.language)
 	}
 	if len(muxed) == 0 {

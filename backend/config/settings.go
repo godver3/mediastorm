@@ -448,9 +448,11 @@ type LogConfig struct {
 // TranscodingSwitch is one of the Jellyfin bridge's "Disable … Transcoding"
 // choices: inherit (the server-wide setting, the default), on (transcoding
 // disabled for Jellyfin apps) or off (allowed for them, also when the
-// server-wide setting disables it). Inherit and on are stored as false and
-// true, as the switch was a boolean before: settings saved by older versions
-// read as before, and older versions read these settings (only off is new).
+// server-wide setting disables it). The switch was a boolean before, so it is
+// always stored as one (on is true, inherit and off false); off is recorded in
+// a separate allow… key (see JellyfinBridgeSettings.MarshalJSON). Settings
+// saved by older versions read as before, and an older version still loads
+// these settings (it reads off as inherit).
 type TranscodingSwitch string
 
 const (
@@ -477,15 +479,51 @@ func (s *TranscodingSwitch) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MarshalJSON writes inherit and on as false and true, off as "off".
+// MarshalJSON writes on as true and inherit and off as false; off is kept by
+// the allow… keys JellyfinBridgeSettings writes next to it.
 func (s TranscodingSwitch) MarshalJSON() ([]byte, error) {
-	switch s.normalized() {
-	case TranscodingOn:
+	if s.normalized() == TranscodingOn {
 		return []byte("true"), nil
-	case TranscodingOff:
-		return json.Marshal(string(TranscodingOff))
 	}
 	return []byte("false"), nil
+}
+
+type jellyfinBridgeSettingsJSON JellyfinBridgeSettings
+
+// MarshalJSON stores an off transcoding switch as allowVideoTranscoding /
+// allowAudioTranscoding, so the switches themselves stay booleans that older
+// versions can decode.
+func (s JellyfinBridgeSettings) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		jellyfinBridgeSettingsJSON
+		AllowVideoTranscoding bool `json:"allowVideoTranscoding,omitempty"`
+		AllowAudioTranscoding bool `json:"allowAudioTranscoding,omitempty"`
+	}{
+		jellyfinBridgeSettingsJSON(s),
+		s.DisableVideoTranscoding.normalized() == TranscodingOff,
+		s.DisableAudioTranscoding.normalized() == TranscodingOff,
+	})
+}
+
+// UnmarshalJSON reads the allow… keys back into an off switch. A switch
+// that is on wins, and "off" given as the switch itself (the admin form)
+// is read as off too.
+func (s *JellyfinBridgeSettings) UnmarshalJSON(data []byte) error {
+	aux := struct {
+		*jellyfinBridgeSettingsJSON
+		AllowVideoTranscoding bool `json:"allowVideoTranscoding"`
+		AllowAudioTranscoding bool `json:"allowAudioTranscoding"`
+	}{jellyfinBridgeSettingsJSON: (*jellyfinBridgeSettingsJSON)(s)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	if aux.AllowVideoTranscoding && s.DisableVideoTranscoding.normalized() != TranscodingOn {
+		s.DisableVideoTranscoding = TranscodingOff
+	}
+	if aux.AllowAudioTranscoding && s.DisableAudioTranscoding.normalized() != TranscodingOn {
+		s.DisableAudioTranscoding = TranscodingOff
+	}
+	return nil
 }
 
 func (s TranscodingSwitch) normalized() TranscodingSwitch {

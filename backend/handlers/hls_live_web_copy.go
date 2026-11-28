@@ -185,7 +185,7 @@ func (m *HLSManager) ForceLiveVideoEncode(sessionID string) (switched bool, enco
 		session.mu.Unlock()
 		return false, 0, errLiveEncodeNotApplicable
 	}
-	if m.videoTranscodingDisabled() {
+	if m.videoTranscodingDisabled() && !session.LiveTuning.AllowVideoEncode {
 		// Video transcoding is disabled server-wide: nothing to switch to (the player shows its
 		// error instead).
 		encodedFrom = session.liveEncodedFrom

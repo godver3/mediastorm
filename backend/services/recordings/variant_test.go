@@ -445,7 +445,7 @@ func TestVariantStreamsReadTheVariantsOwnPlaylists(t *testing.T) {
 	}
 	// The renditions first (their positions are known), with the master's language; a LANGUAGE
 	// that is no language tag is left out. Undeclared sound in the variant follows.
-	if maps := strings.Join(got.args(), " "); maps != "-map 0:v -map 1:a? -map 2:a? -map 0:a? -metadata:s:a:0 language=deu" {
+	if maps := strings.Join(got.args(), " "); maps != "-map 0:v -map 1:a:0? -map 2:a:0? -map 0:a? -metadata:s:a:0 language=deu" {
 		t.Errorf("maps %q", maps)
 	}
 	if strings.Contains(strings.Join(got.args(), " "), ":p:") {
@@ -472,7 +472,7 @@ func TestVariantStreamsKeepDeclaredMuxedSoundFirst(t *testing.T) {
 	if inputs := strings.Join(got.inputs, " "); inputs != "http://cdn.example/live/v.m3u8 http://cdn.example/live/ad.m3u8 http://cdn.example/live/en.m3u8" {
 		t.Errorf("inputs %q", inputs)
 	}
-	want := "-map 0:v -map 0:a:0? -map 1:a? -map 2:a? -metadata:s:a:0 language=deu -metadata:s:a:2 language=eng"
+	want := "-map 0:v -map 0:a:0? -map 1:a:0? -map 2:a:0? -metadata:s:a:0 language=deu -metadata:s:a:2 language=eng"
 	if maps := strings.Join(got.args(), " "); maps != want {
 		t.Errorf("maps %q, want %q", maps, want)
 	}

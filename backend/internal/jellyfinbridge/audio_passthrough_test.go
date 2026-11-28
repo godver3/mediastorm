@@ -194,7 +194,7 @@ func TestTranscodingSwitchReadsOldSettings(t *testing.T) {
 	}
 	// Inherit and on stay booleans, so an older version can still read the settings.
 	for sw, want := range map[config.TranscodingSwitch]string{
-		"": `false`, config.TranscodingInherit: `false`, config.TranscodingOn: `true`, config.TranscodingOff: `"off"`,
+		"": `false`, config.TranscodingInherit: `false`, config.TranscodingOn: `true`, config.TranscodingOff: `false`,
 	} {
 		if out, _ := json.Marshal(sw); string(out) != want {
 			t.Errorf("switch %q written as %s, want %s", sw, out, want)
@@ -206,6 +206,20 @@ func TestTranscodingSwitchReadsOldSettings(t *testing.T) {
 	raw, _ := json.Marshal(config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOn})
 	if err := json.Unmarshal(raw, &old); err != nil || !old.DisableVideoTranscoding {
 		t.Errorf("an older version reads %s as %v (%v)", raw, old.DisableVideoTranscoding, err)
+	}
+	// Off must stay a boolean too, or an older version fails to load the
+	// whole settings file; it round-trips through allowVideoTranscoding.
+	raw, _ = json.Marshal(config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOff, DisableAudioTranscoding: config.TranscodingOn})
+	if err := json.Unmarshal(raw, &old); err != nil || old.DisableVideoTranscoding {
+		t.Errorf("an older version reads off %s as %v (%v)", raw, old.DisableVideoTranscoding, err)
+	}
+	var back config.JellyfinBridgeSettings
+	if err := json.Unmarshal(raw, &back); err != nil || back.DisableVideoTranscoding != config.TranscodingOff || back.DisableAudioTranscoding != config.TranscodingOn {
+		t.Errorf("%s read back as %q/%q (%v)", raw, back.DisableVideoTranscoding, back.DisableAudioTranscoding, err)
+	}
+	var form config.JellyfinBridgeSettings
+	if err := json.Unmarshal([]byte(`{"disableVideoTranscoding":"off"}`), &form); err != nil || form.DisableVideoTranscoding != config.TranscodingOff {
+		t.Errorf("admin form off read as %q (%v)", form.DisableVideoTranscoding, err)
 	}
 }
 
