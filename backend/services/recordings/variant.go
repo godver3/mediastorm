@@ -77,6 +77,21 @@ func (c recordingStreamChoice) args() []string {
 	return c.maps
 }
 
+// inputArgs are FFmpeg's inputs for c, each after options (input options apply to the next
+// input only): the chosen variant's playlists, else sourceURL. args() maps from these.
+func (c recordingStreamChoice) inputArgs(sourceURL string, options []string) []string {
+	inputs := c.inputs
+	if len(inputs) == 0 {
+		inputs = []string{sourceURL}
+	}
+	var args []string
+	for _, input := range inputs {
+		args = append(args, options...)
+		args = append(args, "-i", input)
+	}
+	return args
+}
+
 // pictureAndSoundStreams maps a source's picture and sound only, for good.
 func pictureAndSoundStreams() recordingStreamChoice {
 	return recordingStreamChoice{maps: []string{"-map", "0:v?", "-map", "0:a?"}, pictureAndSound: true, final: true}
@@ -337,10 +352,11 @@ func fetchHLSPlaylist(ctx context.Context, client *http.Client, rawURL string, l
 }
 
 type hlsVariant struct {
-	program   int // the variant's position, FFmpeg's program id
-	bandwidth int64
-	signature string // BANDWIDTH, RESOLUTION, CODECS, audio renditions: the same layout from another CDN matches
-	uri       string
+	program    int // the variant's position, FFmpeg's program id
+	bandwidth  int64
+	signature  string // BANDWIDTH, RESOLUTION, CODECS, audio renditions: the same layout from another CDN matches
+	uri        string
+	audioGroup string // AUDIO: the group of its audio renditions
 }
 
 // rankedHLSVariants lists a master playlist's variants with a picture best first (highest
@@ -369,10 +385,11 @@ func rankedHLSVariants(playlist string) []hlsVariant {
 			if hlsVariantHasVideo(pending) {
 				bandwidth, _ := strconv.ParseInt(hlsAttribute(pending, "BANDWIDTH"), 10, 64)
 				variants = append(variants, hlsVariant{
-					program:   total,
-					bandwidth: bandwidth,
-					signature: strings.Join([]string{hlsAttribute(pending, "BANDWIDTH"), hlsAttribute(pending, "RESOLUTION"), hlsAttribute(pending, "CODECS")}, "|"),
-					uri:       line,
+					program:    total,
+					bandwidth:  bandwidth,
+					signature:  strings.Join([]string{hlsAttribute(pending, "BANDWIDTH"), hlsAttribute(pending, "RESOLUTION"), hlsAttribute(pending, "CODECS")}, "|"),
+					uri:        line,
+					audioGroup: hlsAttribute(pending, "AUDIO"),
 				})
 				groups = append(groups, hlsAttribute(pending, "AUDIO"))
 			}
@@ -433,12 +450,49 @@ func hlsAttribute(list, key string) string {
 // variantStreams records a variant from its own playlists: FFmpeg reads the variant's media
 // playlist and its audio renditions as inputs rather than the master, which it would fetch again
 // itself (a master that changed in between could put another variant at the chosen position).
+//
+// A rendition read on its own carries no language (FFmpeg takes it from the master's
+// EXT-X-MEDIA), so the recording sets it by output position. The sound comes in the order the
+// master declares it: first what is muxed into the variant (an EXT-X-MEDIA without URI, labelled
+// likewise), then the renditions. Sound muxed into the variant that the master does not declare
+// follows them and keeps its own language. The positions assume one track per declaration, as
+// HLS has it; a rendition without sound would move the labels after it.
 func variantStreams(masterBody string, master *url.URL, variant hlsVariant) recordingStreamChoice {
-	inputs := append([]string{variant.uri}, hlsAudioRenditions(masterBody, master, variant.uri)...)
-	maps := []string{"-map", "0:v", "-map", "0:a?"} // the variant's picture and any sound muxed in
-	for i := 1; i < len(inputs); i++ {
-		maps = append(maps, "-map", fmt.Sprintf("%d:a?", i))
+	group := variant.audioGroup
+	if group == "" {
+		group = hlsAudioGroup(masterBody, master, variant.uri)
 	}
+	var muxed, separate []hlsRendition
+	for _, rendition := range hlsAudioRenditionList(masterBody, master, group) {
+		if rendition.uri == "" {
+			muxed = append(muxed, rendition)
+		} else {
+			separate = append(separate, rendition)
+		}
+	}
+	inputs := []string{variant.uri}
+	maps := []string{"-map", "0:v"}
+	var languages []string
+	track := 0
+	label := func(language string) {
+		if language != "" {
+			languages = append(languages, fmt.Sprintf("-metadata:s:a:%d", track), "language="+language)
+		}
+		track++
+	}
+	for i, rendition := range muxed {
+		maps = append(maps, "-map", fmt.Sprintf("0:a:%d?", i))
+		label(rendition.language)
+	}
+	for i, rendition := range separate {
+		inputs = append(inputs, rendition.uri)
+		maps = append(maps, "-map", fmt.Sprintf("%d:a?", i+1))
+		label(rendition.language)
+	}
+	if len(muxed) == 0 {
+		maps = append(maps, "-map", "0:a?") // sound muxed into the variant without a declaration
+	}
+	maps = append(maps, languages...)
 	return recordingStreamChoice{
 		maps:      maps,
 		variant:   variant.uri,

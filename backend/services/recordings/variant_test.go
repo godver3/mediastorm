@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -338,7 +339,7 @@ func TestRecordingTakesBestVariantEndToEnd(t *testing.T) {
 	}
 	master := "#EXTM3U\n"
 	for _, cdn := range []string{"a", "b"} {
-		master += fmt.Sprintf("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"%[1]s\",NAME=\"TV Ton\",LANGUAGE=\"deu\",DEFAULT=YES,URI=\"%[1]s/deu.m3u8\"\n"+
+		master += fmt.Sprintf("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"%[1]s\",NAME=\"TV Ton\",LANGUAGE=\"de\",DEFAULT=YES,URI=\"%[1]s/deu.m3u8\"\n"+
 			"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"%[1]s\",NAME=\"Originalton\",LANGUAGE=\"mul\",URI=\"%[1]s/orig.m3u8\"\n", cdn)
 	}
 	for _, cdn := range []string{"a", "b"} {
@@ -361,41 +362,61 @@ func TestRecordingTakesBestVariantEndToEnd(t *testing.T) {
 	defer files.Close()
 	sourceURL := files.URL + "/master.m3u8"
 
-	record := func() (video, audio int, languages string) {
+	// record returns the recording's streams in order: "video", or "audio:<language>".
+	record := func() (streams []string, probe string) {
 		out := filepath.Join(t.TempDir(), "rec.ts")
-		args := append([]string{"-nostdin", "-loglevel", "error", "-i", sourceURL}, chooseRecordingStreams(context.Background(), sourceURL, recordingStreamChoice{}, false).args()...)
+		// As the recorder runs FFmpeg: the variant's own playlists as inputs, then its maps.
+		choice := chooseRecordingStreams(context.Background(), sourceURL, recordingStreamChoice{}, false)
+		args := append([]string{"-nostdin", "-loglevel", "error"}, choice.inputArgs(sourceURL, nil)...)
+		args = append(args, choice.args()...)
 		args = append(args, "-c", "copy", "-f", "mpegts", out)
 		if res, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
 			t.Fatalf("record: %v %s", err, res)
 		}
 		// ffprobe lists an MPEG-TS file's streams under its program and again on their own:
 		// count each stream index once.
-		probe, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=index,codec_type:stream_tags=language", "-of", "csv=p=0", out).Output()
+		out2, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=index,codec_type:stream_tags=language", "-of", "csv=p=0", out).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
-		seen := map[string]bool{}
-		for _, line := range strings.Fields(string(probe)) {
-			index, kind, _ := strings.Cut(line, ",")
-			if seen[index] {
+		probe = string(out2)
+		// ffprobe lists an MPEG-TS file's streams under its program (without tags) and again on
+		// their own: the last entry per stream index counts.
+		byIndex := map[int]string{}
+		for _, line := range strings.Fields(probe) {
+			fields := strings.Split(line, ",")
+			index, err := strconv.Atoi(fields[0])
+			if err != nil || len(fields) < 2 {
 				continue
 			}
-			seen[index] = true
-			switch {
-			case strings.HasPrefix(kind, "video"):
-				video++
-			case strings.HasPrefix(kind, "audio"):
-				audio++
+			switch fields[1] {
+			case "video":
+				byIndex[index] = "video"
+			case "audio":
+				byIndex[index] = "audio:" + strings.Join(fields[2:], "")
 			}
 		}
-		return video, audio, string(probe)
+		for index := 0; index < len(byIndex); index++ {
+			streams = append(streams, byIndex[index])
+		}
+		return streams, probe
 	}
-	if video, audio, languages := record(); video != 1 || audio != 2 || !strings.Contains(languages, "deu") || !strings.Contains(languages, "mul") {
-		t.Fatalf("recorded %d video and %d audio streams, want 1 and 2 (deu, mul):\n%s", video, audio, languages)
+	// The master's "de" is stored as MPEG-TS's "deu"; the renditions keep the master's order.
+	want := "video audio:deu audio:mul"
+	if streams, probe := record(); strings.Join(streams, " ") != want {
+		t.Fatalf("recorded %v, want %s:\n%s", streams, want, probe)
 	}
 	cdnADown.Store(true)
-	if video, audio, languages := record(); video != 1 || audio != 2 {
-		t.Fatalf("with CDN A down: %d video and %d audio streams, want 1 and 2:\n%s", video, audio, languages)
+	if streams, probe := record(); strings.Join(streams, " ") != want {
+		t.Fatalf("with CDN A down: recorded %v, want %s:\n%s", streams, want, probe)
+	}
+}
+
+func TestRecordingLanguage(t *testing.T) {
+	for in, want := range map[string]string{"de": "deu", "deu": "deu", "DE-de": "deu", "en": "eng", "mul": "mul", "fr": "fra", "": "", "de x": "", "!!": "", "und": "", "und-DE": ""} {
+		if got := recordingLanguage(in); got != want {
+			t.Errorf("recordingLanguage(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -403,8 +424,8 @@ func TestRecordingTakesBestVariantEndToEnd(t *testing.T) {
 // its group as inputs, with a map per input; renditions of other groups stay out.
 func TestVariantStreamsReadTheVariantsOwnPlaylists(t *testing.T) {
 	body := "#EXTM3U\n" +
-		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="deu",URI="a/deu.m3u8"` + "\n" +
-		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="AD",URI="a/ad.m3u8"` + "\n" +
+		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="deu",LANGUAGE="de",URI="a/deu.m3u8"` + "\n" +
+		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="AD",LANGUAGE="de x",URI="a/ad.m3u8"` + "\n" +
 		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="b",NAME="deu",URI="b/deu.m3u8"` + "\n" +
 		`#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1280x720,AUDIO="b"` + "\nb/v.m3u8\n" +
 		`#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1280x720,AUDIO="a"` + "\na/v.m3u8\n"
@@ -422,10 +443,56 @@ func TestVariantStreamsReadTheVariantsOwnPlaylists(t *testing.T) {
 	if strings.Join(got.inputs, " ") != wantInputs {
 		t.Errorf("inputs %q, want %q", got.inputs, wantInputs)
 	}
-	if maps := strings.Join(got.args(), " "); maps != "-map 0:v -map 0:a? -map 1:a? -map 2:a?" {
+	// The renditions first (their positions are known), with the master's language; a LANGUAGE
+	// that is no language tag is left out. Undeclared sound in the variant follows.
+	if maps := strings.Join(got.args(), " "); maps != "-map 0:v -map 1:a? -map 2:a? -map 0:a? -metadata:s:a:0 language=deu" {
 		t.Errorf("maps %q", maps)
 	}
 	if strings.Contains(strings.Join(got.args(), " "), ":p:") {
 		t.Error("maps by program position: the master's order may change before FFmpeg reads it")
+	}
+}
+
+// Sound the master declares as muxed into the variant (an EXT-X-MEDIA without URI) stays the first
+// track, with its language; the renditions follow, each labelled at its own position.
+func TestVariantStreamsKeepDeclaredMuxedSoundFirst(t *testing.T) {
+	body := "#EXTM3U\n" +
+		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Deutsch",LANGUAGE="de",DEFAULT=YES` + "\n" +
+		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="AD",URI="ad.m3u8"` + "\n" +
+		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Original",LANGUAGE="en",URI="en.m3u8"` + "\n" +
+		`#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1280x720,AUDIO="a"` + "\nv.m3u8\n" +
+		`#EXT-X-STREAM-INF:BANDWIDTH=5,RESOLUTION=640x360,AUDIO="a"` + "\nlow.m3u8\n"
+	master, _ := url.Parse("http://cdn.example/live/master.m3u8")
+	chosen := rankedHLSVariants(body)[0]
+	if chosen.audioGroup != "a" {
+		t.Fatalf("audio group %q, want a", chosen.audioGroup)
+	}
+	chosen.uri = "http://cdn.example/live/v.m3u8"
+	got := variantStreams(body, master, chosen)
+	if inputs := strings.Join(got.inputs, " "); inputs != "http://cdn.example/live/v.m3u8 http://cdn.example/live/ad.m3u8 http://cdn.example/live/en.m3u8" {
+		t.Errorf("inputs %q", inputs)
+	}
+	want := "-map 0:v -map 0:a:0? -map 1:a? -map 2:a? -metadata:s:a:0 language=deu -metadata:s:a:2 language=eng"
+	if maps := strings.Join(got.args(), " "); maps != want {
+		t.Errorf("maps %q, want %q", maps, want)
+	}
+}
+
+// The variant's own audio group counts, not the first variant that shares its picture playlist.
+func TestVariantStreamsUseTheChosenVariantsAudioGroup(t *testing.T) {
+	body := "#EXTM3U\n" +
+		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",LANGUAGE="de",URI="aac.m3u8"` + "\n" +
+		`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="ac3",LANGUAGE="en",URI="ac3.m3u8"` + "\n" +
+		`#EXT-X-STREAM-INF:BANDWIDTH=5,RESOLUTION=1280x720,AUDIO="aac"` + "\nv.m3u8\n" +
+		`#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1280x720,AUDIO="ac3"` + "\nv.m3u8\n"
+	master, _ := url.Parse("http://cdn.example/live/master.m3u8")
+	chosen := rankedHLSVariants(body)[0]
+	chosen.uri = "http://cdn.example/live/v.m3u8"
+	got := variantStreams(body, master, chosen)
+	if inputs := strings.Join(got.inputs, " "); inputs != "http://cdn.example/live/v.m3u8 http://cdn.example/live/ac3.m3u8" {
+		t.Errorf("inputs %q", inputs)
+	}
+	if maps := strings.Join(got.args(), " "); !strings.HasSuffix(maps, "-metadata:s:a:0 language=eng") {
+		t.Errorf("maps %q", maps)
 	}
 }
