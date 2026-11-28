@@ -513,3 +513,40 @@ type BatchMovieReleasesItem struct {
 type BatchMovieReleasesResponse struct {
 	Results []BatchMovieReleasesItem `json:"results"`
 }
+
+// MovieHomeAvailabilityAt returns when a movie became watchable at home: the
+// earliest digital, physical or TV release already out, else the earliest one
+// still to come. ok is false when TMDB lists no dated home release.
+func MovieHomeAvailabilityAt(title Title, now time.Time) (time.Time, bool) {
+	var released, upcoming time.Time
+	for i := range title.Releases {
+		switch strings.ToLower(strings.TrimSpace(title.Releases[i].Type)) {
+		case "digital", "physical", "tv":
+		default:
+			continue
+		}
+		ts, ok := parseReleaseDate(title.Releases[i].Date)
+		if !ok {
+			continue
+		}
+		if !ts.After(now) {
+			if released.IsZero() || ts.Before(released) {
+				released = ts
+			}
+		} else if upcoming.IsZero() || ts.Before(upcoming) {
+			upcoming = ts
+		}
+	}
+	if !released.IsZero() {
+		return released, true
+	}
+	if !upcoming.IsZero() {
+		return upcoming, true
+	}
+	return time.Time{}, false
+}
+
+// MovieReleaseDateAt parses a movie's primary ReleaseDate.
+func MovieReleaseDateAt(title Title) (time.Time, bool) {
+	return parseReleaseDate(title.ReleaseDate)
+}

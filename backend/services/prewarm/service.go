@@ -185,6 +185,9 @@ type Service struct {
 	clientsSvc      ClientsProvider
 	prequeueStore   *playback.PrequeueStore
 	debridStreaming DebridURLRefresher
+	movieInfo       MovieInfoProvider
+	movieMemoMu     sync.Mutex
+	movieMemo       map[string]movieMemoEntry
 	configManager   *config.Manager
 	workerFn        playback.PrequeueWorkerFunc
 	scopedWorkerFn  playback.ScopedPrequeueWorkerFunc
@@ -243,6 +246,12 @@ func NewService(cfgManager *config.Manager, storageDir string) *Service {
 }
 
 // SetHistoryService sets the history provider
+// SetMovieInfoProvider lets pre-warm read movie release windows, so a movie's
+// re-search interval follows its home release date instead of its year.
+func (s *Service) SetMovieInfoProvider(provider MovieInfoProvider) {
+	s.movieInfo = provider
+}
+
 func (s *Service) SetHistoryService(svc HistoryProvider) {
 	s.historySvc = svc
 }
@@ -1315,7 +1324,12 @@ func (s *Service) getStableReResolveInterval() time.Duration {
 	return time.Duration(days) * 24 * time.Hour
 }
 
-func (s *Service) dynamicTTL(targetEpisode *models.EpisodeReference, year int, mediaType string) time.Duration {
+func (s *Service) dynamicTTL(titleID string, targetEpisode *models.EpisodeReference, year int, mediaType string) time.Duration {
+	if targetEpisode == nil && strings.EqualFold(strings.TrimSpace(mediaType), "movie") {
+		if ttl, ok := s.movieDynamicTTL(titleID, year); ok {
+			return ttl
+		}
+	}
 	var airDate, airDateTimeUTC string
 	if targetEpisode != nil {
 		airDate = targetEpisode.AirDate
@@ -1342,7 +1356,11 @@ func (s *Service) prequeueExpiry(lastResolve time.Time, entry *playback.Prequeue
 	if lastResolve.IsZero() {
 		lastResolve = time.Now()
 	}
-	ttl := s.dynamicTTL(targetEpisode, year, mediaType)
+	titleID := ""
+	if entry != nil {
+		titleID = entry.TitleID
+	}
+	ttl := s.dynamicTTL(titleID, targetEpisode, year, mediaType)
 	if ttl <= 0 {
 		ttl = s.getStableReResolveInterval()
 	}
