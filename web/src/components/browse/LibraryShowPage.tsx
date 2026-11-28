@@ -14,10 +14,10 @@ import {
 import { useActiveProfile } from '@/auth/hooks';
 import { EmptyState, ErrorState, errorMessage } from '@/components/EmptyState';
 import { Icon } from '@/components/icons';
+import { PillTabs } from '@/components/PillTabs';
 import { Skeleton, Spinner } from '@/components/Spinner';
 import { useDocumentTitle } from '@/lib/documentTitle';
 import { artworkUrl } from '@/lib/artwork';
-import { cn } from '@/lib/cn';
 import { useLibraryStart } from './useLibraryStart';
 
 /** Real seasons first, specials last (native LibraryShowView.seasons). */
@@ -127,33 +127,17 @@ export function LibraryShowPage({
             />
           ) : (
             <>
-              {seasons.length > 1 && (
-                <div
-                  role="tablist"
-                  aria-label="Seasons"
-                  className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-                >
-                  {seasons.map((s) => {
-                    const active = s.seasonNumber === season?.seasonNumber;
-                    return (
-                      <button
-                        key={s.seasonNumber}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setPicked(s.seasonNumber)}
-                        className={cn(
-                          'h-9 shrink-0 cursor-pointer rounded-full px-4 text-sm font-medium ring-1 transition',
-                          active
-                            ? 'accent-soft ring-transparent'
-                            : 'text-muted ring-line hover:text-fg hover:ring-line-strong',
-                        )}
-                      >
-                        {s.seasonNumber === 0 ? 'Specials' : `Season ${s.seasonNumber}`}
-                      </button>
-                    );
-                  })}
-                </div>
+              {seasons.length > 1 && season && (
+                <PillTabs
+                  label="Seasons"
+                  className="mb-5"
+                  tabs={seasons.map((s) => ({
+                    key: s.seasonNumber,
+                    label: s.seasonNumber === 0 ? 'Specials' : `Season ${s.seasonNumber}`,
+                  }))}
+                  selectedIndex={seasons.indexOf(season)}
+                  onSelect={(i) => setPicked(seasons[i]?.seasonNumber ?? null)}
+                />
               )}
               <ul className="flex flex-col gap-2">
                 {season?.episodes.map((e) => {

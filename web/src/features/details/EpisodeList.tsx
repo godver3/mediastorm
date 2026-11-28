@@ -1,6 +1,6 @@
-import { useRef, type KeyboardEvent } from 'react';
 import type { Episode, Season } from '@/api/details';
 import { Button, Icon } from '@/components';
+import { PillTabs } from '@/components/PillTabs';
 import { cn } from '@/lib/cn';
 import { formatDate, formatRuntime, isUnaired, remainingLabel } from './format';
 
@@ -30,22 +30,10 @@ export function EpisodeList({
   busy,
 }: EpisodeListProps) {
   const current = seasons.find((s) => s.number === season) ?? seasons[0];
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
 
   if (!current) return null;
   const aired = current.episodes.filter((e) => !isUnaired(e.airedDate));
   const allWatched = aired.length > 0 && aired.every(isWatched);
-
-  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!delta) return;
-    e.preventDefault();
-    const next = (index + delta + seasons.length) % seasons.length;
-    tabRefs.current[next]?.focus();
-    const s = seasons[next];
-    if (s) onSelectSeason(s.number);
-  };
 
   return (
     <section aria-labelledby="episodes-heading" className="px-4 sm:px-6 lg:px-10">
@@ -63,38 +51,19 @@ export function EpisodeList({
           {allWatched ? 'Mark season unwatched' : 'Mark season watched'}
         </Button>
       </div>
-      <div
-        role="tablist"
-        aria-label="Seasons"
-        className="no-scrollbar -mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1"
-      >
-        {seasons.map((s, i) => {
-          const selected = s.number === current.number;
-          return (
-            <button
-              key={s.id || s.number}
-              ref={(el) => {
-                tabRefs.current[i] = el;
-              }}
-              role="tab"
-              type="button"
-              aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              onKeyDown={(e) => onTabKey(e, i)}
-              onClick={() => onSelectSeason(s.number)}
-              className={cn(
-                'shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-sm font-medium whitespace-nowrap transition',
-                'focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none',
-                selected
-                  ? 'border-transparent accent-soft'
-                  : 'border-line text-muted hover:bg-surface hover:text-fg',
-              )}
-            >
-              {s.number === 0 ? 'Specials' : s.name || `Season ${s.number}`}
-            </button>
-          );
-        })}
-      </div>
+      <PillTabs
+        label="Seasons"
+        className="mb-5"
+        tabs={seasons.map((s) => ({
+          key: s.id || s.number,
+          label: s.number === 0 ? 'Specials' : s.name || `Season ${s.number}`,
+        }))}
+        selectedIndex={seasons.indexOf(current)}
+        onSelect={(i) => {
+          const s = seasons[i];
+          if (s) onSelectSeason(s.number);
+        }}
+      />
       <ul
         role="tabpanel"
         aria-label={current.name || `Season ${current.number}`}
