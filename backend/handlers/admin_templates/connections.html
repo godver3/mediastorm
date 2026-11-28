@@ -160,7 +160,10 @@ function formatUsageTime(value) {
 function renderConnectionsUsage(entries) {
     const summary = document.getElementById('api-usage-summary');
     const tbody = document.getElementById('api-usage-results');
-    const rows = Array.isArray(entries) ? entries : [];
+    // Group by provider so an indexer's searches and NZB grabs sit together.
+    const rows = (Array.isArray(entries) ? entries : []).slice().sort((a, b) =>
+        String(a.provider || a.host || '').localeCompare(String(b.provider || b.host || ''), undefined, { sensitivity: 'base' })
+        || String(a.operation || '').localeCompare(String(b.operation || '')));
     if (!summary || !tbody) return;
 
     const totalCalls = rows.reduce((sum, entry) => sum + Number(entry.last24HourCount || 0), 0);

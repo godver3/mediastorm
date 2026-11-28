@@ -83,9 +83,15 @@ func TestDynamicTTL_Tiers(t *testing.T) {
 
 		// Year-based fallbacks
 		{
-			name:        "current year content",
+			name:        "current year movie",
 			year:        now.Year(),
 			mediaType:   "movie",
+			expectedTTL: 12 * time.Hour,
+		},
+		{
+			name:        "current year series without air date",
+			year:        now.Year(),
+			mediaType:   "series",
 			expectedTTL: 1 * time.Hour,
 		},
 		{

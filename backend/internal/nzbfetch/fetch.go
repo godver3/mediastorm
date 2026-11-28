@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"novastream/internal/apiusage"
 	"strings"
 	"sync"
 	"time"
@@ -101,7 +102,7 @@ func (f *Fetcher) Fetch(ctx context.Context, client *http.Client, breaker *provi
 			if p, ok := f.disk.get(diskKey); ok {
 				return p, nil
 			}
-			p, err := f.download(context.WithoutCancel(ctx), client, breaker, downloadURL, provider, "", userAgent, "")
+			p, err := f.download(context.WithoutCancel(ctx), client, breaker, downloadURL, provider, candidate.Indexer, "", userAgent, "")
 			if err == nil {
 				f.disk.put(diskKey, provider, candidate.Title, p)
 			}
@@ -143,7 +144,7 @@ func (f *Fetcher) Fetch(ctx context.Context, client *http.Client, breaker *provi
 		// Each waiter can cancel independently; the shared grab has its own bound.
 		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		p, err := f.download(callCtx, client, breaker, downloadURL, provider, release, userAgent, titleKey)
+		p, err := f.download(callCtx, client, breaker, downloadURL, provider, candidate.Indexer, release, userAgent, titleKey)
 		if err == nil {
 			f.remember(key, p)
 			f.disk.put(diskKey, provider, candidate.Title, p)
@@ -221,7 +222,7 @@ func redactURL(raw string) string {
 	return u.String()
 }
 
-func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *providerbreaker.Breaker, downloadURL, provider, release, userAgent, titleKey string) (payload, error) {
+func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *providerbreaker.Breaker, downloadURL, provider, displayName, release, userAgent, titleKey string) (payload, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
@@ -244,7 +245,16 @@ func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *pr
 		}
 	}
 	httpheaders.SetNZBDownloadHeaders(req, userAgent)
+	startedAt := time.Now()
 	resp, err := client.Do(req)
+	// Every request that reaches the indexer is a grab it may count, failures
+	// included, so record it beside the indexer's searches in API usage.
+	// ReleaseURL drops credentials (Ninja carries them in the path).
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
+	apiusage.GetTracker().RecordOutbound(grabProviderName(displayName, provider), "NZB grab", http.MethodGet, ReleaseURL(downloadURL), status, time.Since(startedAt))
 	if err != nil {
 		if ctx.Err() != nil {
 			return payload{}, ctx.Err()
@@ -300,4 +310,13 @@ func newznabErrorDoc(data []byte) (string, bool) {
 		return "", false
 	}
 	return indexer.ParseNewznabError(data)
+}
+
+// grabProviderName labels a grab with the indexer's configured name, so it
+// sits next to that indexer's "Newznab search" row.
+func grabProviderName(displayName, provider string) string {
+	if name := strings.TrimSpace(displayName); name != "" {
+		return name
+	}
+	return provider
 }

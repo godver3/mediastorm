@@ -6,6 +6,10 @@ import (
 
 const DefaultStableDynamicTTL = 7 * 24 * time.Hour
 
+// currentYearMovieTTL re-resolves a current-year movie (no release date known)
+// twice a day, so newer or better releases still turn up.
+const currentYearMovieTTL = 12 * time.Hour
+
 // DynamicTTL computes TTL based on distance from air date (V-shaped curve).
 // Uses airDateTimeUTC (RFC3339) if available, falls back to airDate (YYYY-MM-DD),
 // then year+mediaType, then a 30-minute default.
@@ -38,6 +42,12 @@ func DynamicTTLWithStableTTL(airDate string, airDateTimeUTC string, year int, me
 	if year > 0 {
 		currentYear := now.Year()
 		if year >= currentYear {
+			// A movie carries no release date here, and pre-warm only holds
+			// movies someone has already started, so it is out: hourly
+			// re-resolves just re-search every indexer for the same releases.
+			if mediaType == "movie" {
+				return currentYearMovieTTL
+			}
 			return 1 * time.Hour // Current year content
 		}
 		return stableTTL // Older content

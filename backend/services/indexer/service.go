@@ -1484,6 +1484,21 @@ func (s *Service) searchCacheKey(mode string, opts SearchOptions, settings confi
 	return hex.EncodeToString(sum[:])
 }
 
+// splitRawCacheKey keys SearchSplit's raw cache. Outside the daily tiers the
+// split path fetches without filters and filters/ranks after the cache, so the
+// key leaves out filter and ranking settings: clients of one user with different
+// filter overrides (several TVs pre-warming the same title) then share one
+// indexer search instead of each hitting every indexer. Daily searches use the
+// filters to pick a tier, so they keep the full key. searchRawResults filters
+// usenet results before caching and keeps the full "raw" key; the different
+// mode keeps the two from ever sharing an entry.
+func (s *Service) splitRawCacheKey(opts SearchOptions, settings config.Settings, cacheTitles []string, filterSettings models.FilterSettings, filterBundle effectiveFilterBundle, animeSettings models.AnimeFilteringSettings, filterOverrides effectiveOverrides, rankingCriteria []config.RankingCriterion, rankingBundle effectiveRankingBundle) string {
+	if opts.IsDaily && strings.TrimSpace(opts.TargetAirDate) != "" {
+		return s.searchCacheKey("raw", opts, settings, cacheTitles, filterSettings, filterBundle, animeSettings, filterOverrides, rankingCriteria, rankingBundle)
+	}
+	return s.searchCacheKey("raw-unfiltered", opts, settings, cacheTitles, models.FilterSettings{}, effectiveFilterBundle{}, models.AnimeFilteringSettings{}, effectiveOverrides{}, nil, effectiveRankingBundle{})
+}
+
 func (s *Service) getCachedSearchResults(key string, now time.Time) ([]models.NZBResult, bool) {
 	if s == nil || key == "" {
 		return nil, false
@@ -2226,7 +2241,7 @@ func (s *Service) SearchWithScoringSplit(ctx context.Context, opts SearchOptions
 	// on a slow scraper (same key searchRawResults would use). The key includes
 	// the complete title identities so both pipelines compute the identical key.
 	cacheTitles := combineFilterTitles(filterTitles)
-	cacheKey := s.searchCacheKey("raw", opts, settings, cacheTitles, filterSettings, filterBundle, animeSettings, filterOverrides, rankingCriteria, rankingBundle)
+	cacheKey := s.splitRawCacheKey(opts, settings, cacheTitles, filterSettings, filterBundle, animeSettings, filterOverrides, rankingCriteria, rankingBundle)
 	if opts.activePreset != nil {
 		opts.presetFallbackFilters = &presetFallbackFilters{bundle: withAnimeFilterOut(filterBundle, opts, animeSettings), titles: filterTitles}
 		// After the raw cache key (raw results do not depend on the preset).
