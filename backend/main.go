@@ -1838,6 +1838,7 @@ func main() {
 		prewarmService.SetDataStore(store)
 	}
 	prewarmService.SetHistoryService(historyService)
+	prewarmService.SetMovieInfoProvider(metadataService)
 	prewarmService.SetUsersService(userService)
 	prewarmService.SetShelfProvider(startupHandler)
 	prewarmService.SetClientsService(clientsService)
