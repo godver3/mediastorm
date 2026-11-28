@@ -62,6 +62,9 @@ type RecordingsHandler struct {
 	// commercials returns comskip's breaks for a recording file (see
 	// SetCommercials).
 	commercials func(outputPath string) []models.CommercialBreak
+
+	// images serves a recording's picture (see SetImages).
+	images func(w http.ResponseWriter, r *http.Request, rec models.Recording, width int)
 }
 
 func NewRecordingsHandler(service recordingService, users recordingUsersProvider) *RecordingsHandler {

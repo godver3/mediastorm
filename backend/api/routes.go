@@ -556,6 +556,8 @@ func Register(
 		protected.HandleFunc("/live/recordings/{recordingID}/stream", recordingsHandler.Options).Methods(http.MethodOptions)
 		protected.HandleFunc("/live/recordings/{recordingID}/cancel", recordingsHandler.Cancel).Methods(http.MethodPost)
 		protected.HandleFunc("/live/recordings/{recordingID}/cancel", recordingsHandler.Options).Methods(http.MethodOptions)
+		protected.HandleFunc("/live/recordings/{recordingID}/image", recordingsHandler.Image).Methods(http.MethodGet)
+		protected.HandleFunc("/live/recordings/{recordingID}/image", recordingsHandler.Options).Methods(http.MethodOptions)
 	}
 
 	// EPG (Electronic Program Guide) endpoints

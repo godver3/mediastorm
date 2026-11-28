@@ -177,10 +177,17 @@ func TestExtractTokenRestrictsQueryTokensToMediaRoutes(t *testing.T) {
 		"/api/subtitles/download?token=media-token&subtitleId=sub-1",
 		"/api/subtitles/translate?token=media-token&sourceUrl=https://example.test/sub.vtt",
 		"/api/live/recordings/recording-1/stream?token=media-token",
+		"/api/live/recordings/recording-1/image?token=media-token",
 	} {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
 		if got := extractToken(req); got != "media-token" {
 			t.Errorf("media query token for %q = %q, want media-token", target, got)
+		}
+	}
+
+	for _, target := range []string{"/api/live/recordings/recording-1?token=leaked-token", "/api/live/recordings?token=leaked-token"} {
+		if got := extractToken(httptest.NewRequest(http.MethodGet, target, nil)); got != "" {
+			t.Errorf("recordings API %q accepted query token %q", target, got)
 		}
 	}
 

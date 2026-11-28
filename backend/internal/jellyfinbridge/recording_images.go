@@ -59,19 +59,29 @@ func (s *Server) recordingImage(rec models.Recording) (source, tag string) {
 	if rec.Guide != nil && rec.Guide.Image != "" {
 		return rec.Guide.Image, imageTag(rec.Guide.Image)
 	}
-	if rec.OutputPath == "" || s.deps.RecordingFrame == nil {
+	source = s.recordingFrameSource(rec)
+	if source == "" {
 		return "", ""
+	}
+	return source, imageTag(source)
+}
+
+// recordingFrameSource is the source of a still from a recording's file, ""
+// without a file.
+func (s *Server) recordingFrameSource(rec models.Recording) string {
+	if rec.OutputPath == "" || s.deps.RecordingFrame == nil {
+		return ""
 	}
 	// The status is part of the source (and so of the tag): once the
 	// recording finishes, clients fetch a still of the whole recording
 	// instead of the one taken early on.
-	source = recordingFramePrefix + rec.ID + "|" + string(rec.Status)
+	source := recordingFramePrefix + rec.ID + "|" + string(rec.Status)
 	if rec.Status == models.RecordingStatusRunning || rec.Status == models.RecordingStatusStarting {
 		// While recording the still is renewed (recordingFrameRunningTTL);
 		// a new tag each period makes clients that cache by tag fetch it.
 		source += "|" + strconv.FormatInt(time.Now().Unix()/int64(recordingFrameRunningTTL.Seconds()), 10)
 	}
-	return source, imageTag(source)
+	return source
 }
 
 func (s *Server) serveRecordingFrame(w http.ResponseWriter, r *http.Request, frame string) {
@@ -147,4 +157,110 @@ func (s *Server) recordingFrameJPEG(ctx context.Context, recordingID string, sta
 	delete(c.busy, key)
 	c.mu.Unlock()
 	return entry.jpeg, !entry.err
+}
+
+// RecordingImage serves a recording's picture to mediastorm's own API (the web
+// client's recordings list) as the bridge serves it: the guide image (large
+// originals scaled down), else - also when the guide image cannot be had - a
+// still from the file. It works whether or not the bridge runs; the caller has
+// checked access to the recording.
+func (c *Controller) RecordingImage(w http.ResponseWriter, r *http.Request, rec models.Recording, width int) {
+	deps := c.images.Load()
+	if deps == nil {
+		http.Error(w, "image not available", http.StatusNotFound)
+		return
+	}
+	// recordingImage, serveRecordingFrame and proxyImage use only the deps.
+	s := &Server{deps: *deps}
+	serve := func(source string) bool {
+		out := newRecordingImageWriter(w)
+		if frame, ok := strings.CutPrefix(source, recordingFramePrefix); ok {
+			s.serveRecordingFrame(out, r, frame)
+		} else {
+			s.proxyImage(out, r, source, width, 0)
+		}
+		return out.served()
+	}
+	source, _ := s.recordingImage(rec)
+	if source != "" && serve(source) {
+		return
+	}
+	if still := s.recordingFrameSource(rec); still != "" && still != source && serve(still) {
+		return
+	}
+	http.Error(w, "image not available", http.StatusNotFound)
+}
+
+// recordingImageWriter passes a recording's picture on to mediastorm's own
+// origin, where the web client keeps its session: raster images only (an SVG
+// from a guide's image host could run script there), cached privately (the
+// request carries the session token). A failed answer is held back, so the
+// caller can serve another picture instead.
+type recordingImageWriter struct {
+	w      http.ResponseWriter
+	header http.Header
+	status int // 0 until the answer starts
+	failed bool
+}
+
+func newRecordingImageWriter(w http.ResponseWriter) *recordingImageWriter {
+	return &recordingImageWriter{w: w, header: http.Header{}}
+}
+
+func (rw *recordingImageWriter) Header() http.Header { return rw.header }
+
+func (rw *recordingImageWriter) WriteHeader(code int) {
+	if rw.status != 0 {
+		return
+	}
+	rw.status = code
+	if code != http.StatusNotModified && (code >= 300 || !rasterImageType(rw.header.Get("Content-Type"))) {
+		rw.failed = true
+		return
+	}
+	h := rw.w.Header()
+	for key, values := range rw.header {
+		h[key] = values
+	}
+	h.Set("Cache-Control", privateCacheControl(rw.header.Get("Cache-Control")))
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("X-Content-Type-Options", "nosniff")
+	rw.w.WriteHeader(code)
+}
+
+func (rw *recordingImageWriter) Write(p []byte) (int, error) {
+	if rw.status == 0 {
+		rw.WriteHeader(http.StatusOK)
+	}
+	if rw.failed {
+		return len(p), nil
+	}
+	return rw.w.Write(p)
+}
+
+// served tells whether the picture went out.
+func (rw *recordingImageWriter) served() bool { return rw.status != 0 && !rw.failed }
+
+func rasterImageType(contentType string) bool {
+	mediaType, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(contentType)), ";")
+	switch strings.TrimSpace(mediaType) {
+	case "image/jpeg", "image/png", "image/gif", "image/webp", "image/avif":
+		return true
+	}
+	return false
+}
+
+// privateCacheControl keeps a picture's lifetime but out of shared caches.
+func privateCacheControl(value string) string {
+	var parts []string
+	for _, part := range strings.Split(value, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" && !strings.EqualFold(part, "public") && !strings.EqualFold(part, "private") {
+			parts = append(parts, part)
+		}
+	}
+	if len(parts) == 0 {
+		parts = []string{"max-age=600"}
+	}
+	return strings.Join(append([]string{"private"}, parts...), ", ")
 }

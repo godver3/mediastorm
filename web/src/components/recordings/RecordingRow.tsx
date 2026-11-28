@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   canCancel,
   canDelete,
@@ -7,6 +8,7 @@ import {
   sizeText,
   startMs,
   endMs,
+  recordingImageUrl,
   STATUS_LABELS,
   visibleError,
   type Recording,
@@ -77,6 +79,10 @@ export function RecordingRow({
     sizeText(r.outputSizeBytes) ?? null,
   ].filter(Boolean);
   const h = hue(r.channelName || r.channelId);
+  const image = recordingImageUrl(r, now);
+  // A picture that fails (none yet, say) leaves the channel tile; a new URL tries again.
+  const [broken, setBroken] = useState<string>();
+  const showImage = !!image && broken !== image;
 
   return (
     <li className="group flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3 transition hover:border-line-strong sm:flex-row sm:items-center">
@@ -90,9 +96,27 @@ export function RecordingRow({
           background: `linear-gradient(135deg, hsl(${h} 55% 32%), hsl(${(h + 40) % 360} 60% 18%))`,
         }}
       >
-        <span className="px-3 text-center text-sm font-semibold opacity-90 drop-shadow">
-          {r.channelName || 'Recording'}
-        </span>
+        {showImage ? (
+          <>
+            <img
+              src={image}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onError={() => setBroken(image)}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            {r.channelName && (
+              <span className="absolute left-1.5 top-1.5 max-w-[85%] truncate rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold">
+                {r.channelName}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="px-3 text-center text-sm font-semibold opacity-90 drop-shadow">
+            {r.channelName || 'Recording'}
+          </span>
+        )}
         {playable && (
           <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-black">

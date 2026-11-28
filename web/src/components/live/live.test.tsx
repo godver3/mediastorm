@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+﻿import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { EPGProgram, LiveChannel } from '@/api/live';
@@ -95,5 +95,27 @@ describe('RecordingRow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete Doctor Who' }));
     expect(onDelete).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('shows the picture, the channel tile when it fails, and tries again with a new URL', () => {
+    const rec = (status: string) =>
+      mapRecording({
+        id: 'r1',
+        status,
+        channelName: 'BBC One',
+        title: 'Doctor Who',
+        startAt: '2026-11-21T18:00:00Z',
+        endAt: '2026-11-21T19:00:00Z',
+        outputPath: '/x.ts',
+      })!;
+    const props = { now, onPlay: () => {}, onCancel: () => {}, onDelete: () => {} };
+    const { container, rerender } = render(<RecordingRow recording={rec('running')} {...props} />);
+    const img = container.querySelector('img')!;
+    expect(img.getAttribute('src')).toMatch(/\/live\/recordings\/r1\/image\?v=running-/);
+    fireEvent.error(img);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('BBC One')).toBeInTheDocument();
+    rerender(<RecordingRow recording={rec('completed')} {...props} />);
+    expect(container.querySelector('img')?.getAttribute('src')).toMatch(/\?v=completed/);
   });
 });

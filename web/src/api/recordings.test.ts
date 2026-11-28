@@ -10,6 +10,7 @@ import {
   matchesFilter,
   normalizedTitle,
   recordingFor,
+  recordingImageUrl,
   recordingPlaybackParams,
   ruleCovers,
   seriesRuleFor,
@@ -125,5 +126,40 @@ describe('rule matching', () => {
     expect(
       recordingFor([rec({ status: 'completed' })], channel, { start, stop: start + 1 }),
     ).toBeUndefined();
+  });
+});
+
+describe('recordingImageUrl', () => {
+  it('asks the server for the guide image or a still, not for a recording without either', () => {
+    const now = Date.parse('2026-11-21T19:00:00Z');
+    const guide = recordingImageUrl(rec({ guideImage: 'https://img.example/a.jpg' }), now);
+    expect(guide).toMatch(/\/live\/recordings\/r1\/image\?v=g[0-9a-z]+(&|$)/);
+    // Another guide image is another URL (the server lets browsers keep a picture for long).
+    expect(recordingImageUrl(rec({ guideImage: 'https://img.example/b.jpg' }), now)).not.toBe(
+      guide,
+    );
+    expect(recordingImageUrl(rec(), now)).toMatch(
+      /\/live\/recordings\/r1\/image\?v=completed(&|$)/,
+    );
+    expect(
+      recordingImageUrl(rec({ status: 'pending', outputPath: undefined }), now),
+    ).toBeUndefined();
+  });
+
+  it('renews the still of a running recording every ten minutes', () => {
+    const running = rec({ status: 'running' });
+    const t = Date.parse('2026-11-21T18:30:00Z');
+    expect(recordingImageUrl(running, t)).toBe(recordingImageUrl(running, t + 60_000));
+    expect(recordingImageUrl(running, t)).not.toBe(recordingImageUrl(running, t + 600_000));
+    // A still that failed while the recording was starting is asked for again once it runs.
+    expect(recordingImageUrl(rec({ status: 'starting' }), t)).not.toBe(
+      recordingImageUrl(running, t),
+    );
+  });
+
+  it('maps the guide image', () => {
+    expect(
+      mapRecording({ id: 'x', guide: { image: 'https://img.example/a.jpg' } })!.guideImage,
+    ).toBe('https://img.example/a.jpg');
   });
 });
