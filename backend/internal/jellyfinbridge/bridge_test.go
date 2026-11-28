@@ -818,7 +818,7 @@ func TestLiveTV(t *testing.T) {
 	}
 	// Full pass-through keeps the channel's own audio: no timeshift.
 	h.srv.deps.Settings = func() (config.JellyfinBridgeSettings, error) {
-		return config.JellyfinBridgeSettings{DisableVideoTranscoding: true, DisableAudioTranscoding: true}, nil
+		return config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOn, DisableAudioTranscoding: config.TranscodingOn}, nil
 	}
 	h.srv.live.mu.Lock()
 	h.srv.live.loaded = time.Time{}

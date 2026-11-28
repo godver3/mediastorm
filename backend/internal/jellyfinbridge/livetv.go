@@ -654,7 +654,7 @@ func (s *Server) ensureLiveHLS(ctx context.Context, p *principal, sess *playSess
 		q.Set("timeshiftBacklog", "0")
 	}
 	var resp hlsStartResponse
-	if code, err := callJSON(s.deps.Handlers.LiveHLSStart, internalRequest(ctx, p, http.MethodGet, "/api/live/hls/start?"+q.Encode(), nil, nil), &resp); err != nil {
+	if code, err := callJSON(s.deps.Handlers.LiveHLSStart, internalRequest(s.transcodeAllow(ctx), p, http.MethodGet, "/api/live/hls/start?"+q.Encode(), nil, nil), &resp); err != nil {
 		return "", "", classifyStartError(code, err)
 	}
 	if resp.SessionID == "" {
@@ -681,5 +681,6 @@ func (s *Server) forwardLiveStream(w http.ResponseWriter, r *http.Request, p *pr
 	if ch.SourceID != "" {
 		q.Set("liveSourceId", ch.SourceID)
 	}
-	forward(w, r, p, s.deps.Handlers.LiveStream, "/api/live/stream?"+q.Encode(), nil)
+	// The bridge's own switches may allow an audio encode the server-wide setting refuses.
+	forward(w, r.WithContext(s.transcodeAllow(r.Context())), p, s.deps.Handlers.LiveStream, "/api/live/stream?"+q.Encode(), nil)
 }

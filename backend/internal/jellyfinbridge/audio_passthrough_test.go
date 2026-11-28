@@ -1,8 +1,10 @@
 package jellyfinbridge
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"testing"
@@ -10,6 +12,7 @@ import (
 
 	"novastream/config"
 	"novastream/internal/jellyfinbridge/dto"
+	"novastream/internal/transcodepolicy"
 	"novastream/models"
 	"novastream/services/playback"
 )
@@ -119,7 +122,7 @@ func TestHLSStartCarriesClientCaps(t *testing.T) {
 }
 
 func TestDisableTranscodingForcesCopy(t *testing.T) {
-	h := newHarness(t, config.JellyfinBridgeSettings{DisableVideoTranscoding: true, DisableAudioTranscoding: true})
+	h := newHarness(t, config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOn, DisableAudioTranscoding: config.TranscodingOn})
 	sess := &playSession{copyFailed: true}
 	var caps hlsClientCaps
 	if err := json.Unmarshal([]byte(h.srv.clientCapsParam(sess, nil, -1)), &caps); err != nil || !caps.ForceVideoCopy || !caps.ForceAudioCopy || caps.NoVideoCopy {
@@ -127,7 +130,7 @@ func TestDisableTranscodingForcesCopy(t *testing.T) {
 	}
 
 	// Audio only: the video may still fall back to a transcode after a failure.
-	audioOnly := newHarness(t, config.JellyfinBridgeSettings{DisableAudioTranscoding: true})
+	audioOnly := newHarness(t, config.JellyfinBridgeSettings{DisableAudioTranscoding: config.TranscodingOn})
 	caps = hlsClientCaps{}
 	if err := json.Unmarshal([]byte(audioOnly.srv.clientCapsParam(&playSession{copyFailed: true}, nil, -1)), &caps); err != nil || caps.ForceVideoCopy || !caps.ForceAudioCopy || !caps.NoVideoCopy {
 		t.Fatalf("audio-only caps = %+v (%v)", caps, err)
@@ -142,18 +145,80 @@ func TestDisableTranscodingForcesCopy(t *testing.T) {
 	if normal.srv.liveTarget() != "web" || normal.srv.clientCapsParam(&playSession{}, nil, -1) != "" {
 		t.Fatal("defaults changed")
 	}
+
+	// The bridge's switches inherit the server-wide ones by default: Jellyfin apps get copies
+	// too, and Live TV keeps its timeshift (with AAC).
+	server := newHarness(t, config.JellyfinBridgeSettings{ServerVideoCopy: true, ServerAudioCopy: true})
+	caps = hlsClientCaps{}
+	if err := json.Unmarshal([]byte(server.srv.clientCapsParam(&playSession{}, nil, -1)), &caps); err != nil || !caps.ForceVideoCopy || !caps.ForceAudioCopy {
+		t.Fatalf("server-wide caps = %+v (%v)", caps, err)
+	}
+	if !server.srv.liveTimeshift() || server.srv.liveTarget() != "web" {
+		t.Fatal("inherited server-wide switches: want timeshift kept and live TV as a web copy (AAC audio)")
+	}
+	if allow := transcodepolicy.From(server.srv.transcodeAllow(context.Background())); allow.Video || allow.Audio {
+		t.Fatalf("inherit allows %+v, want nothing", allow)
+	}
+
+	// Off in the bridge: Jellyfin apps transcode although the server-wide switches refuse.
+	off := newHarness(t, config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOff, DisableAudioTranscoding: config.TranscodingOff, ServerVideoCopy: true, ServerAudioCopy: true})
+	if off.srv.clientCapsParam(&playSession{}, nil, -1) != "" || off.srv.liveTarget() != "web" {
+		t.Fatal("bridge switches off still copy only")
+	}
+	if allow := transcodepolicy.From(off.srv.transcodeAllow(context.Background())); !allow.Video || !allow.Audio {
+		t.Fatalf("off allows %+v, want video and audio", allow)
+	}
+
+	// A channel played directly (/api/live/stream) carries the allowance too.
+	var forwarded transcodepolicy.Allow
+	off.srv.deps.Handlers.LiveStream = func(w http.ResponseWriter, r *http.Request) {
+		forwarded = transcodepolicy.From(r.Context())
+	}
+	off.srv.forwardLiveStream(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/Videos/x/stream", nil),
+		&principal{Profile: models.User{ID: "p1"}}, &playSession{live: &liveChannel{URL: "http://tuner.example/1"}})
+	if !forwarded.Audio || !forwarded.Video {
+		t.Fatalf("direct-played channel allows %+v, want video and audio", forwarded)
+	}
+}
+
+// Settings saved before the switches had three states read true as on and false as inherit.
+func TestTranscodingSwitchReadsOldSettings(t *testing.T) {
+	for raw, want := range map[string]config.TranscodingSwitch{
+		`true`: config.TranscodingOn, `false`: config.TranscodingInherit, `"off"`: config.TranscodingOff,
+		`"ON"`: config.TranscodingOn, `"inherit"`: config.TranscodingInherit, `"bogus"`: config.TranscodingInherit,
+	} {
+		var got config.TranscodingSwitch
+		if err := json.Unmarshal([]byte(raw), &got); err != nil || got != want {
+			t.Errorf("%s: %q (%v), want %q", raw, got, err, want)
+		}
+	}
+	// Inherit and on stay booleans, so an older version can still read the settings.
+	for sw, want := range map[config.TranscodingSwitch]string{
+		"": `false`, config.TranscodingInherit: `false`, config.TranscodingOn: `true`, config.TranscodingOff: `"off"`,
+	} {
+		if out, _ := json.Marshal(sw); string(out) != want {
+			t.Errorf("switch %q written as %s, want %s", sw, out, want)
+		}
+	}
+	var old struct {
+		DisableVideoTranscoding bool `json:"disableVideoTranscoding"`
+	}
+	raw, _ := json.Marshal(config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOn})
+	if err := json.Unmarshal(raw, &old); err != nil || !old.DisableVideoTranscoding {
+		t.Errorf("an older version reads %s as %v (%v)", raw, old.DisableVideoTranscoding, err)
+	}
 }
 
 func TestSettingsApplyWithoutRestart(t *testing.T) {
 	h := newHarness(t, config.JellyfinBridgeSettings{Port: 8096, ServerName: "test"})
 	current := config.JellyfinBridgeSettings{Port: 9999, ServerName: "renamed"}
 	h.srv.deps.Settings = func() (config.JellyfinBridgeSettings, error) { return current, nil }
-	if h.srv.settings().DisableVideoTranscoding || h.srv.liveTarget() != "web" {
+	if h.srv.settings().VideoCopyOnly() || h.srv.liveTarget() != "web" {
 		t.Fatal("transcoding disabled before the setting changed")
 	}
-	current.DisableVideoTranscoding = true
+	current.DisableVideoTranscoding = config.TranscodingOn
 	h.srv.live.loaded = time.Time{} // skip the re-read interval
-	if !h.srv.settings().DisableVideoTranscoding || h.srv.liveTarget() != "native" {
+	if !h.srv.settings().VideoCopyOnly() || h.srv.liveTarget() != "native" {
 		t.Fatal("Disable Transcoding needs a restart")
 	}
 	if got := h.srv.settings(); got.Port != 8096 || got.ServerName != "renamed" {

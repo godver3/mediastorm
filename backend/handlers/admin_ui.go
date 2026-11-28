@@ -1385,8 +1385,22 @@ var SettingsSchema = map[string]interface{}{
 		"icon":        "film",
 		"group":       "server",
 		"order":       2,
-		"description": "Controls server-side FFmpeg encoding for the browser player. Changes apply to the next web playback session.",
+		"description": "Controls server-side FFmpeg video encoding for playback. Changes apply to the next playback session.",
 		"fields": map[string]interface{}{
+			"disableVideoTranscoding": map[string]interface{}{
+				"type":        "boolean",
+				"label":       "Disable Video Transcoding",
+				"description": "Never re-encode video, for any app or player (web player, native apps, Jellyfin apps, Live TV). Video is always copied, even when the player cannot decode it (it may then play without picture), and playback that needs an encode does not start: Chromecast, DLNA renderers that want H.264. YouTube trailers are still encoded. Live TV channels keep their own video; browsers still get AAC audio. Audio conversion is not affected. Jellyfin apps follow Jellyfin Bridge → Playback → Disable Video Transcoding, which inherits this setting unless set to On or Off there.",
+				"order":       -2,
+				"globalOnly":  true,
+			},
+			"disableAudioTranscoding": map[string]interface{}{
+				"type":        "boolean",
+				"label":       "Disable Audio Transcoding",
+				"description": "Never convert audio, for any app or player; this also overrides Force AAC Transcoding. Every track is copied as it is; tracks the player cannot decode (e.g. TrueHD, DTS or E-AC-3 in a browser) then play silently, and DLNA renderers that want AC-3 do not play. Exceptions: Chromecast keeps AAC (receivers decode few surround codecs), Blu-ray/DVD PCM is converted in HLS (no segment format holds it), and Live TV with rewind (timeshift) keeps converting to stereo AAC: a channel's audio changes between programmes, and one rewindable stream must not change codec. A Live TV channel whose audio the stream format cannot hold (e.g. LATM AAC in fragmented MP4) does not play. Jellyfin apps follow Jellyfin Bridge → Playback → Disable Audio Transcoding, which inherits this setting unless set to On or Off there.",
+				"order":       -1,
+				"globalOnly":  true,
+			},
 			"enabled":          map[string]interface{}{"type": "boolean", "label": "Enabled", "description": "Enable video transmuxing for HLS streaming", "hidden": true},
 			"ffmpegPath":       map[string]interface{}{"type": "text", "label": "FFmpeg Binary Path", "description": "FFmpeg executable used for web player probing and transcoding. Changes require a backend restart.", "order": 1, "globalOnly": true},
 			"ffprobePath":      map[string]interface{}{"type": "text", "label": "FFprobe Binary Path", "description": "FFprobe executable used to inspect media streams. Changes require a backend restart.", "order": 2, "globalOnly": true},

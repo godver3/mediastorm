@@ -185,6 +185,13 @@ func (m *HLSManager) ForceLiveVideoEncode(sessionID string) (switched bool, enco
 		session.mu.Unlock()
 		return false, 0, errLiveEncodeNotApplicable
 	}
+	if m.videoTranscodingDisabled() {
+		// Video transcoding is disabled server-wide: nothing to switch to (the player shows its
+		// error instead).
+		encodedFrom = session.liveEncodedFrom
+		session.mu.Unlock()
+		return false, encodedFrom, nil
+	}
 	// Nothing to switch: the session encodes already, or its supervisor has ended and nothing
 	// would rebuild it (the player shows its error at once instead of waiting).
 	// Only a session decided to copy copies: an undecided one (its check failed, or a proxied

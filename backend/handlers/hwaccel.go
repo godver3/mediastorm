@@ -77,6 +77,26 @@ type videoEncodePlan struct {
 
 const hwAccelFailureRetryDelay = 5 * time.Minute
 
+// videoTranscodingDisabled reports the server-wide "Disable Video Transcoding"
+// setting (Transmux): video is copied for every client, never re-encoded.
+func (m *HLSManager) videoTranscodingDisabled() bool {
+	if m == nil || m.configManager == nil {
+		return false
+	}
+	settings, err := m.configManager.Load()
+	return err == nil && settings.Transmux.DisableVideoTranscoding
+}
+
+// audioTranscodingDisabled reports the server-wide "Disable Audio Transcoding"
+// setting (Transmux): audio is copied for every client, never converted.
+func (m *HLSManager) audioTranscodingDisabled() bool {
+	if m == nil || m.configManager == nil {
+		return false
+	}
+	settings, err := m.configManager.Load()
+	return err == nil && settings.Transmux.DisableAudioTranscoding
+}
+
 // hwAccelCaps lazily detects hardware support and caches it by configured
 // preference. Changing the setting therefore takes effect on the next web
 // transcode without restarting the server.

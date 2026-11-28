@@ -37,6 +37,7 @@ import (
 	"novastream/internal/netproxy"
 	"novastream/internal/requestsecurity"
 	"novastream/internal/streamheaders"
+	"novastream/internal/transcodepolicy"
 	"novastream/internal/ytdlp"
 	"novastream/models"
 	"novastream/services/credits"
@@ -1167,8 +1168,11 @@ func (h *VideoHandler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 	ext := detectContainerExt(cleanPath)
 	target := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("target")))
 	outputContainer := dlnaStreamProfileFromRequest(r).container()
-	shouldTransmux, overrideTransmux, transmuxReason := h.shouldTransmux(r, cleanPath, ext)
-	if transmuxReason != "" {
+	shouldTransmux, overrideTransmux, _ := h.shouldTransmux(r, cleanPath, ext)
+	if parseDLNAStreamProfile(r.URL.Query().Get("dlnaProfile")) == dlnaProfileAVCTS && (h.videoTranscodingDisabled() || h.audioTranscodingDisabled()) {
+		// The avc-ts profile is an H.264/AC-3 encode for legacy DLNA renderers.
+		http.Error(w, "transcoding is disabled on this server; this renderer needs H.264 with AC-3", http.StatusUnprocessableEntity)
+		return
 	}
 	forceAAC := target == "web" || target == "browser"
 	// Check global setting for forced AAC transcoding (for Bluetooth compatibility)
@@ -2898,6 +2902,11 @@ func (h *VideoHandler) ProbeVideo(w http.ResponseWriter, r *http.Request) {
 // buildTransmuxPlan produces the default fragmented MP4 plan: video is stream
 // copied and only incompatible audio is re-encoded.
 func (h *VideoHandler) buildTransmuxPlan(meta *ffprobeOutput, inputSpecifier string, forceAAC bool, fallbackReason string) transmuxPlan {
+	audioOff := h.audioTranscodingDisabled()
+	if audioOff {
+		// Audio transcoding is disabled server-wide: nothing asks for AAC.
+		forceAAC = false
+	}
 	plan := transmuxPlan{
 		container: outputFmp4,
 		videoMap:  "0:v:0",
@@ -2913,6 +2922,9 @@ func (h *VideoHandler) buildTransmuxPlan(meta *ffprobeOutput, inputSpecifier str
 
 	plan.movflags = computeMovflags(plan.audio)
 	plan.args = buildLegacyArgs(inputSpecifier, plan.movflags, forceAAC, plan.videoCodec, plan.hasDolbyVision, plan.dolbyVisionProfile)
+	if audioOff {
+		plan.args = copyTransmuxAudio(plan.args)
+	}
 	plan.duration = 0
 
 	if meta == nil {
@@ -2936,8 +2948,17 @@ func (h *VideoHandler) buildTransmuxPlan(meta *ffprobeOutput, inputSpecifier str
 	}
 
 	plan.audio = determineAudioPlan(meta, forceAAC)
+	if plan.audio.mode == audioPlanTranscode && plan.audio.stream != nil && audioOff {
+		// Audio transcoding is disabled server-wide: the track is copied as it is.
+		plan.audio = audioPlan{mode: audioPlanCopy, stream: plan.audio.stream, reason: "audio transcoding disabled"}
+	}
 	plan.movflags = computeMovflags(plan.audio)
 	plan.args = buildArgsWithProbe(inputSpecifier, plan.videoMap, plan.audio, textSubtitleMaps(meta), plan.movflags, plan.videoCodec, plan.hasDolbyVision, plan.dolbyVisionProfile)
+	if audioOff {
+		// Every audio track is copied (a copy plan maps them all): the MP4 muxer
+		// takes TrueHD and some other codecs only as experimental.
+		plan.args = withOutputOption(plan.args, "-strict", "experimental")
+	}
 	plan.duration = parseFloat(meta.Format.Duration)
 	return plan
 }
@@ -3341,6 +3362,53 @@ func sourceNeedsToneMapping(stream *ffprobeStream) (bool, string) {
 		return true, transfer
 	}
 	return transfer == "smpte2084" || transfer == "arib-std-b67", transfer
+}
+
+// copyTransmuxAudio turns the legacy transmux's AAC encode into a copy (audio
+// transcoding disabled), with the MP4 muxer's experimental codecs allowed.
+func copyTransmuxAudio(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-c:a" && i+1 < len(args) && args[i+1] == "aac" {
+			out = append(out, "-c:a", "copy")
+			i++
+			if i+2 < len(args) && args[i+1] == "-b:a" {
+				i += 2
+			}
+			continue
+		}
+		out = append(out, args[i])
+	}
+	return withOutputOption(out, "-strict", "experimental")
+}
+
+// withOutputOption inserts an output option before the output (the last argument).
+func withOutputOption(args []string, option ...string) []string {
+	if len(args) == 0 {
+		return append(args, option...)
+	}
+	out := make([]string, 0, len(args)+len(option))
+	out = append(out, args[:len(args)-1]...)
+	out = append(out, option...)
+	return append(out, args[len(args)-1])
+}
+
+// videoTranscodingDisabled reports the server-wide "Disable Video Transcoding" setting.
+func (h *VideoHandler) videoTranscodingDisabled() bool {
+	if h.configManager == nil {
+		return false
+	}
+	settings, err := h.configManager.Load()
+	return err == nil && settings.Transmux.DisableVideoTranscoding
+}
+
+// audioTranscodingDisabled reports the server-wide "Disable Audio Transcoding" setting.
+func (h *VideoHandler) audioTranscodingDisabled() bool {
+	if h.configManager == nil {
+		return false
+	}
+	settings, err := h.configManager.Load()
+	return err == nil && settings.Transmux.DisableAudioTranscoding
 }
 
 // dlnaEncodeCaps returns the hardware encode capabilities for the DLNA MPEG-TS
@@ -5515,6 +5583,10 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 		// timeshiftBacklog=0: the window only from the tune-in on (no backlog).
 		NoTimeshiftBacklog: strings.TrimSpace(r.URL.Query().Get("timeshiftBacklog")) == "0",
 	}
+	// The Jellyfin bridge's own switches may allow what the server-wide ones refuse (only an
+	// in-process caller can set this).
+	allow := transcodepolicy.From(r.Context())
+	tuning.AllowVideoEncode, tuning.AllowAudioEncode = allow.Video, allow.Audio
 	playbackTarget := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("target")))
 	clientID := requestClientID(r)
 	liveCCEnabled := h.liveClosedCaptionExtractionEnabled(profileID, clientID)

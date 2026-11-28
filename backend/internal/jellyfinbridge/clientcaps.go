@@ -1,12 +1,15 @@
 package jellyfinbridge
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"strconv"
 	"strings"
 	"time"
 
+	"novastream/config"
+	"novastream/internal/transcodepolicy"
 	"novastream/services/playback"
 )
 
@@ -170,6 +173,16 @@ func (sess *playSession) selectedAudioChannels(status *playback.PrequeueStatusRe
 	return 0
 }
 
+// transcodeAllow is what the bridge's own switches set to off allow although
+// the server-wide settings disable it: Jellyfin apps then get the encode.
+func (s *Server) transcodeAllow(ctx context.Context) context.Context {
+	cfg := s.settings()
+	return transcodepolicy.With(ctx, transcodepolicy.Allow{
+		Video: cfg.DisableVideoTranscoding == config.TranscodingOff,
+		Audio: cfg.DisableAudioTranscoding == config.TranscodingOff,
+	})
+}
+
 // clientCapsParam is the clientCaps value for an HLS start, or "" to let
 // mediastorm fall back to its defaults (H.264 copy, everything else
 // transcoded). A play session that failed with a copy, or a request that
@@ -179,7 +192,7 @@ func (s *Server) clientCapsParam(sess *playSession, status *playback.PrequeueSta
 	caps, failed := sess.caps, sess.copyFailed
 	sess.mu.Unlock()
 	cfg := s.settings()
-	forceVideo, forceAudio := cfg.DisableVideoTranscoding, cfg.DisableAudioTranscoding
+	forceVideo, forceAudio := cfg.VideoCopyOnly(), cfg.AudioCopyOnly()
 	if !forceVideo && !forceAudio {
 		if failed {
 			return `{"noVideoCopy":true}`
@@ -288,7 +301,7 @@ func dvRangeType(status *playback.PrequeueStatusResponse) string {
 // promises the channel's own audio.
 func (s *Server) liveTimeshift() bool {
 	cfg := s.settings()
-	return !(cfg.DisableVideoTranscoding && cfg.DisableAudioTranscoding)
+	return !(cfg.DisableVideoTranscoding == config.TranscodingOn && cfg.DisableAudioTranscoding == config.TranscodingOn)
 }
 
 // liveTarget is the mediastorm playback target for Live TV: browsers get the
@@ -296,7 +309,7 @@ func (s *Server) liveTimeshift() bool {
 // which case channels are passed through as received (native transmux, the
 // audio included: the live pipeline converts both or neither).
 func (s *Server) liveTarget() string {
-	if s.settings().DisableVideoTranscoding {
+	if s.settings().DisableVideoTranscoding == config.TranscodingOn {
 		return "native"
 	}
 	return "web"

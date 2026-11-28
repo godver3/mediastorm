@@ -445,6 +445,79 @@ type LogConfig struct {
 	Compress   bool   `json:"compress"`
 }
 
+// TranscodingSwitch is one of the Jellyfin bridge's "Disable … Transcoding"
+// choices: inherit (the server-wide setting, the default), on (transcoding
+// disabled for Jellyfin apps) or off (allowed for them, also when the
+// server-wide setting disables it). Inherit and on are stored as false and
+// true, as the switch was a boolean before: settings saved by older versions
+// read as before, and older versions read these settings (only off is new).
+type TranscodingSwitch string
+
+const (
+	TranscodingInherit TranscodingSwitch = "inherit"
+	TranscodingOn      TranscodingSwitch = "on"
+	TranscodingOff     TranscodingSwitch = "off"
+)
+
+// UnmarshalJSON reads a switch, or the boolean of older settings.
+func (s *TranscodingSwitch) UnmarshalJSON(data []byte) error {
+	var old bool
+	if json.Unmarshal(data, &old) == nil {
+		*s = TranscodingInherit
+		if old {
+			*s = TranscodingOn
+		}
+		return nil
+	}
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*s = TranscodingSwitch(strings.ToLower(strings.TrimSpace(value))).normalized()
+	return nil
+}
+
+// MarshalJSON writes inherit and on as false and true, off as "off".
+func (s TranscodingSwitch) MarshalJSON() ([]byte, error) {
+	switch s.normalized() {
+	case TranscodingOn:
+		return []byte("true"), nil
+	case TranscodingOff:
+		return json.Marshal(string(TranscodingOff))
+	}
+	return []byte("false"), nil
+}
+
+func (s TranscodingSwitch) normalized() TranscodingSwitch {
+	switch s {
+	case TranscodingOn, TranscodingOff:
+		return s
+	}
+	return TranscodingInherit
+}
+
+// Disabled tells whether transcoding is disabled, given the server-wide setting.
+func (s TranscodingSwitch) Disabled(server bool) bool {
+	switch s.normalized() {
+	case TranscodingOn:
+		return true
+	case TranscodingOff:
+		return false
+	}
+	return server
+}
+
+// VideoCopyOnly and AudioCopyOnly tell whether Jellyfin apps get their video
+// or audio copied only: the bridge's own switch, or the server-wide one it
+// inherits.
+func (s JellyfinBridgeSettings) VideoCopyOnly() bool {
+	return s.DisableVideoTranscoding.Disabled(s.ServerVideoCopy)
+}
+
+func (s JellyfinBridgeSettings) AudioCopyOnly() bool {
+	return s.DisableAudioTranscoding.Disabled(s.ServerAudioCopy)
+}
+
 // TransmuxSettings describes optional container conversion for browser playback
 type TransmuxSettings struct {
 	Enabled          bool   `json:"enabled"`
@@ -458,6 +531,20 @@ type TransmuxSettings struct {
 	// For Docker deployments the relevant device must be passed through
 	// (e.g. --device /dev/dri for VAAPI/QSV, or the NVIDIA container runtime).
 	HardwareAcceleration string `json:"hardwareAcceleration,omitempty"`
+	// DisableVideoTranscoding never re-encodes video for playback, for any
+	// client: it is copied whatever the client can decode, and a session that
+	// needs an encode (Cast, a DLNA H.264 profile) does not play. Live TV keeps
+	// the channel's video (browsers still get AAC audio). The Jellyfin bridge's
+	// own switch of the same name applies on top for its apps.
+	DisableVideoTranscoding bool `json:"disableVideoTranscoding"`
+	// DisableAudioTranscoding never converts audio for playback: every track is
+	// copied as it is, whatever the client can decode. Exceptions: Cast keeps
+	// its AAC, Blu-ray/DVD PCM is converted in HLS (no segment format holds it),
+	// and Live TV with a timeshift window keeps its uniform stereo AAC (a
+	// channel's audio changes between programmes, and one playlist must not
+	// change codec). The Jellyfin bridge's own switch of the same name applies
+	// on top for its apps.
+	DisableAudioTranscoding bool `json:"disableAudioTranscoding"`
 }
 
 var validHardwareAccelerationValues = map[string]struct{}{
@@ -2021,13 +2108,20 @@ type JellyfinBridgeSettings struct {
 	CopyHEVC        bool `json:"copyHevc"`
 	CopyHDR         bool `json:"copyHdr"`
 	CopyDolbyVision bool `json:"copyDolbyVision"`
-	// DisableVideoTranscoding never re-encodes video for Jellyfin clients:
-	// it is copied whatever the client declared, and a stream that cannot be
-	// copied does not play. Live TV is then passed through as received.
-	DisableVideoTranscoding bool `json:"disableVideoTranscoding"`
+	// DisableVideoTranscoding never re-encodes video for Jellyfin clients
+	// when on: it is copied whatever the client declared, and a stream that
+	// cannot be copied does not play; Live TV is then passed through as
+	// received. Inherit follows the server-wide setting (Transmux), off
+	// transcodes for Jellyfin apps even when the server-wide setting refuses.
+	DisableVideoTranscoding TranscodingSwitch `json:"disableVideoTranscoding"`
 	// DisableAudioTranscoding keeps every audio track as it is, also when
-	// the video is transcoded.
-	DisableAudioTranscoding bool `json:"disableAudioTranscoding"`
+	// the video is transcoded; inherit and off as for the video.
+	DisableAudioTranscoding TranscodingSwitch `json:"disableAudioTranscoding"`
+	// ServerVideoCopy and ServerAudioCopy are the server-wide switches
+	// (Transmux), filled in when the bridge reads its settings, for the
+	// switches above that inherit them.
+	ServerVideoCopy bool `json:"-"`
+	ServerAudioCopy bool `json:"-"`
 	// AutoAvoidVideoTranscoding makes the automatic version skip down
 	// mediastorm's ranking to a release whose video the client can play
 	// without transcoding, when the first choice would need it.
@@ -2385,6 +2479,8 @@ func DefaultSettings() Settings {
 			CopyDolbyVision:           true,
 			AutoAvoidVideoTranscoding: true,
 			ReleaseVersions:           15,
+			DisableVideoTranscoding:   TranscodingInherit,
+			DisableAudioTranscoding:   TranscodingInherit,
 		},
 		UI: UISettings{
 			LoadingAnimationEnabled:                   true,
