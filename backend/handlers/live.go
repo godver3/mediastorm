@@ -580,6 +580,21 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
+	// The guide's preview already streams this channel: the native player rides its provider
+	// connection. Matched by the channel as asked for too, since a Stremio resource resolves to
+	// a fresh URL on every tune (and joining skips that resolve).
+	if !hdHomeRunInput && isNativeLiveStreamRequest(r) && !isWebLiveStreamRequest(r) {
+		query := r.URL.Query()
+		key := liveUpstreamShareKey(targetURL.String(), LiveTuningSettings{ProxyURL: h.resolveProxyURLForStream(r, targetURL)})
+		alias := liveShareAlias(query.Get("sourceId"), query.Get("url"), query.Get("stremioStreamIndex"))
+		if sub, joinedKey := sharedLiveUpstreams.JoinChannel(key, alias); sub != nil {
+			defer sub.Close()
+			log.Printf("[live-request] id=%d joined shared upstream (%d viewer(s))", requestID, sharedLiveUpstreams.Subscribers(joinedKey))
+			h.relayLiveBody(w, r, joinedLiveBody(ctx, sub), "video/mp2t", targetURL, requestID, requestStartedAt)
+			return
+		}
+	}
+
 	var stremioRequestHeaders map[string]string
 	stremioHLS := false
 
@@ -856,6 +871,17 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *LiveHandler) proxyStreamWithHTTPClient(w http.ResponseWriter, r *http.Request, ctx context.Context, targetURL *url.URL, proxyURL string, requestHeaders map[string]string, requestID uint64, requestStartedAt time.Time, hdHomeRunInput bool) {
+	// Another session (the guide's preview) already holds this channel's provider connection:
+	// ride it instead of opening a second one (see liveUpstreamHub.Join).
+	if !hdHomeRunInput {
+		key := liveUpstreamShareKey(targetURL.String(), LiveTuningSettings{ProxyURL: proxyURL, RequestHeaders: requestHeaders})
+		if sub := sharedLiveUpstreams.Join(key); sub != nil {
+			defer sub.Close()
+			log.Printf("[live-request] id=%d joined shared upstream (%d viewer(s))", requestID, sharedLiveUpstreams.Subscribers(key))
+			h.relayLiveBody(w, r, joinedLiveBody(ctx, sub), "video/mp2t", targetURL, requestID, requestStartedAt)
+			return
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL.String(), nil)
 	if err != nil {
 		http.Error(w, "failed to prepare live stream", http.StatusInternalServerError)
@@ -894,9 +920,18 @@ func (h *LiveHandler) proxyStreamWithHTTPClient(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// The status waits for the provider's first body bytes (see liveDirectFirstByteTimeout).
+	contentType := resp.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "video/mp2t"
+	}
+	h.relayLiveBody(w, r, resp.Body, contentType, targetURL, requestID, requestStartedAt)
+}
+
+// relayLiveBody streams a live provider body (its own connection, or a joined shared upstream) to
+// the client. The status waits for the first body bytes (see liveDirectFirstByteTimeout).
+func (h *LiveHandler) relayLiveBody(w http.ResponseWriter, r *http.Request, body io.ReadCloser, contentType string, targetURL *url.URL, requestID uint64, requestStartedAt time.Time) {
 	buf := make([]byte, 256*1024)
-	firstN, firstErr := readFirstLiveChunk(resp.Body, buf, liveDirectFirstByteTimeout, func() { _ = resp.Body.Close() })
+	firstN, firstErr := readFirstLiveChunk(body, buf, liveDirectFirstByteTimeout, func() { _ = body.Close() })
 	if firstN == 0 {
 		status := http.StatusBadGateway
 		if errors.Is(firstErr, errLiveFirstByteTimeout) {
@@ -907,10 +942,6 @@ func (h *LiveHandler) proxyStreamWithHTTPClient(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	contentType := resp.Header.Get("Content-Type")
-	if contentType == "" {
-		contentType = "video/mp2t"
-	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
 	w.Header().Set("Pragma", "no-cache")
@@ -932,7 +963,7 @@ func (h *LiveHandler) proxyStreamWithHTTPClient(w http.ResponseWriter, r *http.R
 		if firstN > 0 {
 			firstN, firstErr = 0, nil
 		} else {
-			n, readErr = resp.Body.Read(buf)
+			n, readErr = body.Read(buf)
 		}
 		if n > 0 {
 			if _, writeErr := w.Write(buf[:n]); writeErr != nil {

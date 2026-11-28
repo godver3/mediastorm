@@ -27,8 +27,10 @@ type liveDirectTarget struct {
 	AccountID      string
 	Provider       string
 	BucketKey      string
-	ExpiresAt      time.Time
-	Active         int
+	// ShareAlias is the channel as the client asked for it (liveShareAlias).
+	ShareAlias string
+	ExpiresAt  time.Time
+	Active     int
 }
 
 func (h *VideoHandler) registerLiveDirectTarget(target liveDirectTarget) string {
@@ -137,6 +139,16 @@ func (h *VideoHandler) ServeLiveDirect(w http.ResponseWriter, r *http.Request) {
 	// No overall deadline: the request context ends the stream when the client goes.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+
+	// The guide's preview already streams this channel: ride its provider connection.
+	shareKey := liveUpstreamShareKey(target.URL, LiveTuningSettings{ProxyURL: target.ProxyURL, RequestHeaders: target.RequestHeaders})
+	if sub, joinedKey := sharedLiveUpstreams.JoinChannel(shareKey, target.ShareAlias); sub != nil {
+		defer sub.Close()
+		log.Printf("[video] live direct joined shared upstream (%d viewer(s))", sharedLiveUpstreams.Subscribers(joinedKey))
+		h.relayLiveDirect(w, r, joinedLiveBody(ctx, sub), "video/mp2t", target, cancel)
+		return
+	}
+
 	client, err := netproxy.NewHTTPClientWithOptions(netproxy.HTTPClientOptions{
 		ResponseHeaderTimeout: defaultStreamOpenTimeout,
 	}, target.ProxyURL)
@@ -172,9 +184,18 @@ func (h *VideoHandler) ServeLiveDirect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The status waits for the provider's first body bytes (see liveDirectFirstByteTimeout).
+	contentType := strings.TrimSpace(response.Header.Get("Content-Type"))
+	if contentType == "" || strings.EqualFold(contentType, "application/octet-stream") {
+		contentType = "video/mp2t"
+	}
+	h.relayLiveDirect(w, r, response.Body, contentType, target, cancel)
+}
+
+// relayLiveDirect streams a Stalker channel's body (its own connection, or a joined shared
+// upstream) to the client. The status waits for the first body bytes (see liveDirectFirstByteTimeout).
+func (h *VideoHandler) relayLiveDirect(w http.ResponseWriter, r *http.Request, body io.ReadCloser, contentType string, target liveDirectTarget, cancel context.CancelFunc) {
 	buffer := make([]byte, 256*1024)
-	firstN, firstErr := readFirstLiveChunk(response.Body, buffer, liveDirectFirstByteTimeout, func() { _ = response.Body.Close() })
+	firstN, firstErr := readFirstLiveChunk(body, buffer, liveDirectFirstByteTimeout, func() { _ = body.Close() })
 	if firstN == 0 {
 		status := http.StatusBadGateway
 		if errors.Is(firstErr, errLiveFirstByteTimeout) {
@@ -185,10 +206,6 @@ func (h *VideoHandler) ServeLiveDirect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	contentType := strings.TrimSpace(response.Header.Get("Content-Type"))
-	if contentType == "" || strings.EqualFold(contentType, "application/octet-stream") {
-		contentType = "video/mp2t"
-	}
 	setLiveDirectResponseHeaders(w.Header(), contentType)
 	w.WriteHeader(http.StatusOK)
 
@@ -204,7 +221,7 @@ func (h *VideoHandler) ServeLiveDirect(w http.ResponseWriter, r *http.Request) {
 		if firstN > 0 {
 			firstN, firstErr = 0, nil
 		} else {
-			n, readErr = response.Body.Read(buffer)
+			n, readErr = body.Read(buffer)
 		}
 		if n > 0 {
 			if _, writeErr := w.Write(buffer[:n]); writeErr != nil {

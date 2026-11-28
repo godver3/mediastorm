@@ -67,7 +67,7 @@ func newLiveTSServer(t *testing.T, dropAfter int) (*liveTSServer, *httptest.Serv
 }
 
 func newTestLiveUpstreamHub() *liveUpstreamHub {
-	return &liveUpstreamHub{streams: make(map[string]*liveUpstream)}
+	return newLiveUpstreamHub()
 }
 
 func readAtLeast(t *testing.T, r io.Reader, n int) []byte {
@@ -386,4 +386,83 @@ func TestLiveSessionsOnOneChannelTranscodeFromOneProviderConnection(t *testing.T
 	cancel()
 	<-tvDone
 	<-phoneDone
+}
+
+// The direct stream joins only a connection another session already holds; it never opens one,
+// and the joined viewer keeps the connection after the original session (the preview) leaves.
+func TestLiveUpstreamJoinRidesExistingConnectionOnly(t *testing.T) {
+	state, server := newLiveTSServer(t, 0)
+	hub := newTestLiveUpstreamHub()
+	session := liveTestSession(server.URL + "/live/user/pass/1.ts")
+	key := liveUpstreamShareKey(session.Path, session.LiveTuning)
+
+	if sub := hub.Join(key); sub != nil {
+		t.Fatal("join opened a connection nobody held")
+	}
+	preview, _, err := hub.Subscribe(key, "test", openLiveUpstream(session))
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	readAtLeast(t, preview, 10*mpegTSPacketSize)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sub := hub.Join(key)
+	if sub == nil {
+		t.Fatal("join did not attach to the held connection")
+	}
+	joined := joinedLiveBody(ctx, sub)
+	readAtLeast(t, joined, 10*mpegTSPacketSize)
+
+	preview.Close()
+	readAtLeast(t, joined, 10*mpegTSPacketSize)
+	if got := state.requests.Load(); got != 1 {
+		t.Fatalf("provider saw %d connections, want 1", got)
+	}
+
+	cancel()
+	deadline := time.After(2 * time.Second)
+	for hub.Subscribers(key) != 0 {
+		select {
+		case <-deadline:
+			t.Fatal("cancelled request did not release its subscriber")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// A Stalker link or Stremio resource resolves to a fresh URL on every tune: the second viewer
+// finds the first one's connection through the channel as asked for.
+func TestLiveUpstreamJoinChannelFindsConnectionThroughAlias(t *testing.T) {
+	state, server := newLiveTSServer(t, 0)
+	hub := newTestLiveUpstreamHub()
+	session := liveTestSession(server.URL + "/live/play.php?token=first")
+	key := liveUpstreamShareKey(session.Path, session.LiveTuning)
+	alias := liveShareAlias("stalker-1", "stalker://channel/42", "")
+	hub.Alias(alias, key)
+
+	preview, _, err := hub.Subscribe(key, "test", openLiveUpstream(session))
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	defer preview.Close()
+	readAtLeast(t, preview, 10*mpegTSPacketSize)
+
+	otherKey := liveUpstreamShareKey(server.URL+"/live/play.php?token=second", LiveTuningSettings{})
+	if !hub.Streaming(otherKey, alias) {
+		t.Fatal("alias did not report the channel as streaming")
+	}
+	sub, joinedKey := hub.JoinChannel(otherKey, alias)
+	if sub == nil || joinedKey != key {
+		t.Fatalf("join through alias: sub=%v key=%q", sub != nil, joinedKey)
+	}
+	defer sub.Close()
+	readAtLeast(t, sub, 10*mpegTSPacketSize)
+	if got := state.requests.Load(); got != 1 {
+		t.Fatalf("provider saw %d connections, want 1", got)
+	}
+
+	if sub, _ := hub.JoinChannel(otherKey, liveShareAlias("stalker-1", "stalker://channel/43", "")); sub != nil {
+		t.Fatal("another channel's alias joined this connection")
+	}
 }

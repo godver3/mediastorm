@@ -5341,7 +5341,11 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 	mediaMetadata := parseStreamMediaMetadata(r)
 	target := h.resolveLiveStreamTargetForSource(profileID, r.URL.Query().Get("sourceId"))
 
-	if target.MaxStreams > 0 {
+	// A channel another session already streams (the guide's preview) takes no new provider
+	// slot: the direct stream joins that connection (liveUpstreamHub.Join).
+	shareAlias := liveShareAlias(r.URL.Query().Get("sourceId"), requestedURL, r.URL.Query().Get("stremioStreamIndex"))
+	joinsShared := sharedLiveUpstreams.Streaming(liveUpstreamShareKey(liveURL, LiveTuningSettings{ProxyURL: target.ProxyURL}), shareAlias)
+	if target.MaxStreams > 0 && !joinsShared {
 		usage := h.buildLiveUsageSummary(target)
 		if usage.AtLimit {
 			w.Header().Set("Content-Type", "application/json")
@@ -5444,6 +5448,7 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 				AccountID:      auth.GetAccountID(r),
 				Provider:       target.Provider,
 				BucketKey:      target.BucketKey,
+				ShareAlias:     shareAlias,
 			})
 			directURL = fmt.Sprintf("/video/live-direct/%s/stream.ts", ticket)
 			if encoded := encodePlayerQuery(proxyParams); encoded != "" {
@@ -5500,6 +5505,7 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 		LowLatency:         target.LowLatency,
 		ProxyURL:           target.ProxyURL,
 		RequestHeaders:     stremioRequestHeaders,
+		ShareAlias:         shareAlias,
 		ForceHLSInput:      stremioHLSInput,
 		HDHomeRunInput:     hdHomeRunInput,
 		// Multiscreen and the HLS fallback ask for format=hls and play it in AVPlayer.
@@ -5518,6 +5524,9 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 		http.Error(w, fmt.Sprintf("failed to create live HLS session: %v", err), http.StatusInternalServerError)
 		return
 	}
+	// The direct stream for this channel finds the session's provider connection through the
+	// channel as asked for, since Stalker and Stremio resolve to a fresh URL on every tune.
+	sharedLiveUpstreams.Alias(shareAlias, session.LiveUpstreamKey)
 	session.mu.Lock()
 	session.MediaMetadata = mediaMetadata
 	session.ClientID = clientID

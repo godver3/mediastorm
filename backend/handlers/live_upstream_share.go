@@ -65,9 +65,80 @@ type liveUpstreamSource struct {
 type liveUpstreamHub struct {
 	mu      sync.Mutex
 	streams map[string]*liveUpstream
+	// aliases maps a channel as a client asked for it (liveShareAlias) to the provider connection
+	// a session resolved it to. Stalker links and Stremio resources resolve to a fresh URL on every
+	// tune, so the direct stream for the same channel can only find the session's connection
+	// through the channel it asked for.
+	aliases map[string]liveUpstreamAlias
 }
 
-var sharedLiveUpstreams = &liveUpstreamHub{streams: make(map[string]*liveUpstream)}
+type liveUpstreamAlias struct {
+	key string
+	at  time.Time
+}
+
+// liveUpstreamAliasTTL bounds how long an alias whose connection is gone is kept.
+const liveUpstreamAliasTTL = time.Minute
+
+var sharedLiveUpstreams = newLiveUpstreamHub()
+
+func newLiveUpstreamHub() *liveUpstreamHub {
+	return &liveUpstreamHub{streams: make(map[string]*liveUpstream), aliases: make(map[string]liveUpstreamAlias)}
+}
+
+// liveShareAlias names a channel as the client asked for it: its live source, the channel URL
+// before any Stalker or Stremio resolution, and the Stremio stream picked.
+func liveShareAlias(sourceID, requestedURL, stremioStreamIndex string) string {
+	requestedURL = strings.TrimSpace(requestedURL)
+	if requestedURL == "" {
+		return ""
+	}
+	return strings.TrimSpace(sourceID) + "\x00" + requestedURL + "\x00" + strings.TrimSpace(stremioStreamIndex)
+}
+
+// Alias records that alias resolved to the connection for key.
+func (h *liveUpstreamHub) Alias(alias, key string) {
+	if alias == "" || key == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now()
+	for name, entry := range h.aliases {
+		if h.streams[entry.key] == nil && now.Sub(entry.at) > liveUpstreamAliasTTL {
+			delete(h.aliases, name)
+		}
+	}
+	h.aliases[alias] = liveUpstreamAlias{key: key, at: now}
+}
+
+// AliasKey returns the connection key alias resolved to, or "".
+func (h *liveUpstreamHub) AliasKey(alias string) string {
+	if alias == "" {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.aliases[alias].key
+}
+
+// JoinChannel joins the connection for key, or else the one alias resolved to (see Join).
+func (h *liveUpstreamHub) JoinChannel(key, alias string) (*liveUpstreamSubscriber, string) {
+	if sub := h.Join(key); sub != nil {
+		return sub, key
+	}
+	if aliased := h.AliasKey(alias); aliased != "" && aliased != key {
+		if sub := h.Join(aliased); sub != nil {
+			return sub, aliased
+		}
+	}
+	return nil, ""
+}
+
+// Streaming reports whether a connection for key, or the one alias resolved to, is open.
+func (h *liveUpstreamHub) Streaming(key, alias string) bool {
+	return h.Subscribers(key) > 0 || h.Subscribers(h.AliasKey(alias)) > 0
+}
 
 type liveUpstream struct {
 	hub    *liveUpstreamHub
@@ -180,6 +251,44 @@ func (h *liveUpstreamHub) Subscribe(key, label string, source liveUpstreamSource
 		// Ended between lookup and attach (last viewer left, upstream died). Open a fresh one.
 		upstream.waitRemoved()
 	}
+}
+
+// Join attaches to the channel's upstream only when another session already holds it open, and
+// returns nil otherwise. The direct live stream uses it so a channel opened full screen from the
+// guide's preview rides the preview's connection (starting at once from the primed bytes) rather
+// than opening a second one; with nobody on the channel it keeps its own private connection.
+func (h *liveUpstreamHub) Join(key string) *liveUpstreamSubscriber {
+	if key == "" {
+		return nil
+	}
+	h.mu.Lock()
+	upstream := h.streams[key]
+	h.mu.Unlock()
+	if upstream == nil {
+		return nil
+	}
+	select {
+	case <-upstream.ready:
+	default:
+		return nil
+	}
+	if upstream.openErr != nil {
+		return nil
+	}
+	return upstream.attach()
+}
+
+// joinedLiveBody ends a joined subscriber with the request, so a blocked Read returns when the
+// client goes away.
+func joinedLiveBody(ctx context.Context, sub *liveUpstreamSubscriber) io.ReadCloser {
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = sub.Close()
+		case <-sub.done:
+		}
+	}()
+	return sub
 }
 
 // Subscribers reports how many sessions currently read the upstream for key.

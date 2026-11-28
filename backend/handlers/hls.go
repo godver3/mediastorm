@@ -614,6 +614,10 @@ type LiveTuningSettings struct {
 	// SOCKS5 proxies (which ffmpeg cannot use natively) are honored by fetching
 	// the stream with the Go HTTP client and piping it into ffmpeg's stdin.
 	ProxyURL string
+	// ShareAlias is the channel as the client asked for it (liveShareAlias); not part of the
+	// connection key. A Stalker link or Stremio resource resolves to a fresh URL per tune, so a
+	// second session on the channel finds the first one's provider connection through it.
+	ShareAlias string
 	// TimeshiftWindow, when set, keeps that much of the channel listed and on disk so the
 	// player can pause and seek back (hls_live_timeshift.go). Zero for an ordinary live session.
 	TimeshiftWindow time.Duration
@@ -2877,6 +2881,13 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 	// Share the provider connection with any other session on this channel; see
 	// live_upstream_share.go. HLS inputs are left to FFmpeg below.
 	if key := liveUpstreamShareKey(session.Path, session.LiveTuning); key != "" {
+		if aliased := sharedLiveUpstreams.AliasKey(session.LiveTuning.ShareAlias); aliased != "" && aliased != key && sharedLiveUpstreams.Subscribers(aliased) > 0 {
+			// Same channel, resolved to another URL this tune: ride the open connection.
+			key = aliased
+			session.mu.Lock()
+			session.LiveUpstreamKey = key
+			session.mu.Unlock()
+		}
 		sub, shared, err := sharedLiveUpstreams.Subscribe(key, requestsecurity.URLForLog(session.Path), openLiveUpstream(session))
 		switch {
 		case err == nil:
