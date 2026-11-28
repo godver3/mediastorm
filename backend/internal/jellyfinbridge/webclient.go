@@ -16,16 +16,35 @@ import (
 // them.
 const defaultWebClientDir = "/app/jellyfin-web"
 
-// webClientDir returns the jellyfin-web directory to serve, or "".
-func (s *Server) webClientDir() string {
-	dir := strings.TrimSpace(s.settings().WebClientDir)
+// webClientDirs returns the jellyfin-web directories to serve, none
+// without a web client: the automatically updated copy (and its previous
+// version) when that is on and downloaded, else the configured folder.
+func (s *Server) webClientDirs() []string {
+	settings := s.settings()
+	if settings.WebClientAutoUpdate && s.deps.ManagedWebClient != nil {
+		if dirs := s.deps.ManagedWebClient(); len(dirs) > 0 {
+			return dirs
+		}
+	}
+	dir := strings.TrimSpace(settings.WebClientDir)
 	if dir == "" {
 		dir = defaultWebClientDir
 	}
 	if st, err := os.Stat(filepath.Join(dir, "index.html")); err != nil || st.IsDir() {
-		return ""
+		return nil
 	}
-	return dir
+	return []string{dir}
+}
+
+// webClientFile finds rel in the first directory that has it.
+func webClientFile(dirs []string, rel string) (string, bool) {
+	for _, dir := range dirs {
+		file := filepath.Join(dir, filepath.FromSlash(rel))
+		if st, err := os.Stat(file); err == nil && !st.IsDir() {
+			return file, true
+		}
+	}
+	return "", false
 }
 
 // webClient serves /web/* from the jellyfin-web build with the request's
@@ -39,8 +58,8 @@ func (s *Server) webClient(api http.Handler) http.Handler {
 			api.ServeHTTP(w, r)
 			return
 		}
-		dir := s.webClientDir()
-		if dir == "" {
+		dirs := s.webClientDirs()
+		if len(dirs) == 0 {
 			api.ServeHTTP(w, r)
 			return
 		}
@@ -52,15 +71,20 @@ func (s *Server) webClient(api http.Handler) http.Handler {
 		if rel == "/" {
 			rel = "/index.html"
 		}
-		file := filepath.Join(dir, filepath.FromSlash(rel))
-		st, err := os.Stat(file)
-		if err != nil || st.IsDir() {
+		// Files from the first version that has them: a page loaded before
+		// an update asks for the previous version's chunks. Client-side
+		// routes (no extension) always get the version served.
+		file, found := webClientFile(dirs[:1], rel)
+		if !found && path.Ext(rel) != "" {
+			file, found = webClientFile(dirs[1:], rel)
+		}
+		if !found {
 			if path.Ext(rel) != "" {
 				http.NotFound(w, r)
 				return
 			}
 			// Client-side routes fall back to the app.
-			file = filepath.Join(dir, "index.html")
+			file = filepath.Join(dirs[0], "index.html")
 		}
 		f, err := os.Open(file)
 		if err != nil {
@@ -68,7 +92,7 @@ func (s *Server) webClient(api http.Handler) http.Handler {
 			return
 		}
 		defer f.Close()
-		st, err = f.Stat()
+		st, err := f.Stat()
 		if err != nil {
 			http.NotFound(w, r)
 			return

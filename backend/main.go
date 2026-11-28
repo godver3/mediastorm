@@ -28,6 +28,7 @@ import (
 	"novastream/internal/importer"
 	"novastream/internal/integration"
 	"novastream/internal/jellyfinbridge"
+	"novastream/internal/jellyfinweb"
 	"novastream/internal/mediaidentity"
 	"novastream/internal/netproxy"
 	"novastream/internal/nzbfetch"
@@ -1464,9 +1465,21 @@ func main() {
 	r.HandleFunc("/admin/paired-devices", adminUIHandler.RequireMasterAuth(adminUIHandler.PairedDevicesPage)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/jellyfin-devices", adminUIHandler.RequireMasterAuth(adminUIHandler.JellyfinDevicesPage)).Methods(http.MethodGet)
 	jellyfinBridgeAdmin := handlers.NewJellyfinBridgeAdmin(cfgManager, jellyfinBridgeController{jellyfinBridge})
+	// Automatic jellyfin-web updates (Jellyfin Bridge → Web Client), checked daily while on.
+	jellyfinWeb, jellyfinWebErr := jellyfinweb.New(filepath.Join(settings.Cache.Directory, "jellyfin-web"))
+	if jellyfinWebErr != nil {
+		log.Printf("[jellyfin-web] automatic updates unavailable: %v", jellyfinWebErr)
+	} else {
+		jellyfinBridgeAdmin.SetWebClientUpdater(jellyfinWeb)
+		go jellyfinWeb.Run(context.Background(), func() bool {
+			s, err := cfgManager.Load()
+			return err == nil && s.JellyfinBridge.Enabled && s.JellyfinBridge.WebClientAutoUpdate
+		})
+	}
 	r.HandleFunc("/admin/api/jellyfin-bridge", adminUIHandler.RequireMasterAuth(jellyfinBridgeAdmin.Get)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/api/jellyfin-bridge", adminUIHandler.RequireMasterAuth(jellyfinBridgeAdmin.Put)).Methods(http.MethodPut)
 	r.HandleFunc("/admin/api/jellyfin-bridge/test", adminUIHandler.RequireMasterAuth(jellyfinBridgeAdmin.Test)).Methods(http.MethodPost)
+	r.HandleFunc("/admin/api/jellyfin-bridge/web-client/update", adminUIHandler.RequireMasterAuth(jellyfinBridgeAdmin.UpdateWebClient)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/api/jellyfin-devices", adminUIHandler.RequireMasterAuth(adminUIHandler.GetJellyfinDevices)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/api/jellyfin-devices/{deviceID}", adminUIHandler.RequireMasterAuth(adminUIHandler.RevokeJellyfinDevice)).Methods(http.MethodDelete)
 	r.HandleFunc("/admin/notifications", adminUIHandler.RequireAuth(adminUIHandler.NotificationsPage)).Methods(http.MethodGet)
@@ -2305,6 +2318,8 @@ func main() {
 				RecordingStream:     bridgeRecordings(recordingsService, recordingsHandler.Stream),
 				QualityPresets:      qualityPresetsHandler.ClientList,
 			},
+
+			ManagedWebClient: jellyfinWeb.Dirs,
 		}, func() (config.JellyfinBridgeSettings, error) {
 			return jellyfinbridge.EnsureServerID(cfgManager, settings.Cache.Directory)
 		})

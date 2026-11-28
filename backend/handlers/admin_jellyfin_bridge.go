@@ -5,9 +5,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"novastream/config"
+	"novastream/internal/jellyfinweb"
 )
 
 // JellyfinBridgeStatus is the bridge listener's state.
@@ -29,6 +32,7 @@ type JellyfinBridgeController interface {
 type JellyfinBridgeAdmin struct {
 	cfg  *config.Manager
 	ctrl JellyfinBridgeController
+	web  WebClientUpdater // nil: no automatic jellyfin-web updates
 	// testBaseURL overrides the address the self-test dials (tests only).
 	testBaseURL string
 }
@@ -36,6 +40,18 @@ type JellyfinBridgeAdmin struct {
 func NewJellyfinBridgeAdmin(cfg *config.Manager, ctrl JellyfinBridgeController) *JellyfinBridgeAdmin {
 	return &JellyfinBridgeAdmin{cfg: cfg, ctrl: ctrl}
 }
+
+// WebClientUpdater keeps the automatically updated jellyfin-web copy
+// (jellyfinweb.Updater).
+type WebClientUpdater interface {
+	Dir() string
+	Status() jellyfinweb.Status
+	// Start begins an update in the background unless one is running.
+	Start(timeout time.Duration)
+}
+
+// SetWebClientUpdater enables the automatic jellyfin-web updates.
+func (a *JellyfinBridgeAdmin) SetWebClientUpdater(u WebClientUpdater) { a.web = u }
 
 // maxJellyfinReleaseVersions caps the version list (mediastorm's search
 // returns at most 50 results).
@@ -51,6 +67,7 @@ var jellyfinBridgeFields = []map[string]any{
 	{"key": "showUserList", "type": "boolean", "group": "Sign-in", "warning": true, "label": "Show Profile List", "description": "Security warning: think this through before turning it on. Lists every profile as account/profile (e.g. \"household/Anna\") on the Jellyfin sign-in screen to anyone who can reach the bridge port, so the account login names are public and only the password is left to guess. Use it only on a LAN or behind a VPN with people you trust, never when the port is reachable from the internet. Off, users type account/profile (or the profile name) or use Quick Connect."},
 	{"key": "allowPinLogin", "type": "boolean", "group": "Sign-in", "label": "Allow PIN Login", "description": "Accept a profile's PIN alone as the Jellyfin password. Weaker than the account password: a 4-digit PIN is easy to guess. With Enforce Profile PINs on and this off, PIN-locked profiles sign in with the account password followed by the PIN."},
 	{"key": "quickConnect", "type": "boolean", "group": "Sign-in", "label": "Quick Connect", "description": "Let a signed-in user approve another device (e.g. a TV) by entering the code it shows, instead of typing the password on the TV."},
+	{"key": "webClientAutoUpdate", "type": "boolean", "group": "Web Client", "label": "Download and Update Automatically", "description": "Download the official jellyfin-web build (Jellyfin's signed jellyfin-web package from repo.jellyfin.org) into the cache, check for a new release daily and serve it at /web. Only " + strconv.Itoa(jellyfinweb.SupportedMajor) + ".x releases are taken, the version the bridge is tested with. Replaces Web Client Directory while on."},
 	{"key": "webClientDir", "type": "text", "group": "Web Client", "label": "Web Client Directory", "placeholder": defaultJellyfinWebDir, "description": "Folder containing a jellyfin-web build (with index.html), as seen from inside the mediastorm container. Leave empty for " + defaultJellyfinWebDir + "."},
 	{"key": "playbackInfoWaitSeconds", "type": "number", "group": "Playback", "label": "Resolve Wait (seconds)", "description": "How long to wait for stream resolution before answering the client (default: 20)."},
 	{"key": "releaseVersions", "type": "number", "group": "Playback", "label": "Release Versions", "min": 0, "max": maxJellyfinReleaseVersions, "description": "How many of mediastorm's top-ranked releases movies and episodes offer as versions to pick from, in ranking order (default: 15). 0 removes the version choice; the Auto version is played as before."},
@@ -70,6 +87,10 @@ const defaultJellyfinWebDir = "/app/jellyfin-web"
 type jellyfinWebClient struct {
 	Dir   string `json:"dir"`
 	Found bool   `json:"found"`
+	// Managed: the automatically updated copy is served.
+	Managed bool `json:"managed,omitempty"`
+	// AutoUpdate is the state of the automatic updates (when available).
+	AutoUpdate *jellyfinweb.Status `json:"autoUpdate,omitempty"`
 }
 
 type jellyfinBridgeResponse struct {
@@ -79,19 +100,30 @@ type jellyfinBridgeResponse struct {
 	Fields    []map[string]any              `json:"fields"`
 }
 
-func webClientState(s config.JellyfinBridgeSettings) jellyfinWebClient {
-	dir := strings.TrimSpace(s.WebClientDir)
-	if dir == "" {
-		dir = defaultJellyfinWebDir
+// webClientState mirrors the bridge's choice (jellyfinbridge webClientDir).
+func (a *JellyfinBridgeAdmin) webClientState(s config.JellyfinBridgeSettings) jellyfinWebClient {
+	var state jellyfinWebClient
+	if a.web != nil {
+		status := a.web.Status()
+		state.AutoUpdate = &status
+		if dir := a.web.Dir(); s.WebClientAutoUpdate && dir != "" {
+			state.Dir, state.Found, state.Managed = dir, true, true
+			return state
+		}
 	}
-	st, err := os.Stat(filepath.Join(dir, "index.html"))
-	return jellyfinWebClient{Dir: dir, Found: err == nil && !st.IsDir()}
+	state.Dir = strings.TrimSpace(s.WebClientDir)
+	if state.Dir == "" {
+		state.Dir = defaultJellyfinWebDir
+	}
+	st, err := os.Stat(filepath.Join(state.Dir, "index.html"))
+	state.Found = err == nil && !st.IsDir()
+	return state
 }
 
 func (a *JellyfinBridgeAdmin) write(w http.ResponseWriter, status int, s config.JellyfinBridgeSettings) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(jellyfinBridgeResponse{Settings: s, Status: a.ctrl.Status(), WebClient: webClientState(s), Fields: jellyfinBridgeFields})
+	_ = json.NewEncoder(w).Encode(jellyfinBridgeResponse{Settings: s, Status: a.ctrl.Status(), WebClient: a.webClientState(s), Fields: jellyfinBridgeFields})
 }
 
 func writeBridgeError(w http.ResponseWriter, status int, msg string) {
@@ -140,8 +172,10 @@ func (a *JellyfinBridgeAdmin) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	in.TrustedProxies = proxies
 
+	wasAutoUpdate := false
 	if err := a.cfg.Update(func(s *config.Settings) error {
 		in.ServerID = s.JellyfinBridge.ServerID // the clients' identity of this server
+		wasAutoUpdate = s.JellyfinBridge.WebClientAutoUpdate
 		s.JellyfinBridge = in
 		return nil
 	}); err != nil {
@@ -151,5 +185,31 @@ func (a *JellyfinBridgeAdmin) Put(w http.ResponseWriter, r *http.Request) {
 	// A listener that cannot start (port in use) is reported in the status;
 	// the settings stay saved.
 	_ = a.ctrl.Apply(in)
+	if in.WebClientAutoUpdate && !wasAutoUpdate && a.web != nil {
+		// Turned on: download now rather than at the next daily check.
+		a.web.Start(webClientUpdateTimeout)
+	}
 	a.write(w, http.StatusOK, in)
+}
+
+const webClientUpdateTimeout = 15 * time.Minute
+
+// UpdateWebClient starts looking for a new jellyfin-web release now (the
+// page follows the status until it is done).
+func (a *JellyfinBridgeAdmin) UpdateWebClient(w http.ResponseWriter, r *http.Request) {
+	if a.web == nil {
+		writeBridgeError(w, http.StatusNotFound, "automatic web client updates are not available")
+		return
+	}
+	s, err := a.cfg.Load()
+	if err != nil {
+		writeBridgeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !s.JellyfinBridge.WebClientAutoUpdate {
+		writeBridgeError(w, http.StatusConflict, "turn on Download and Update Automatically first")
+		return
+	}
+	a.web.Start(webClientUpdateTimeout)
+	a.write(w, http.StatusAccepted, s.JellyfinBridge)
 }

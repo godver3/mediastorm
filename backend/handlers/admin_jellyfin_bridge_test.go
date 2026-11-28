@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"novastream/config"
+	"novastream/internal/jellyfinweb"
 )
 
 type fakeBridgeController struct {
@@ -79,5 +81,74 @@ func TestJellyfinBridgeAdminSaveApplies(t *testing.T) {
 	admin.Put(rec, httptest.NewRequest(http.MethodPut, "/admin/api/jellyfin-bridge", bytes.NewReader(body)))
 	if rec.Code != http.StatusBadRequest || len(ctrl.applied) != 1 {
 		t.Fatalf("invalid port accepted: %d", rec.Code)
+	}
+}
+
+type fakeWebClientUpdater struct {
+	dir     string
+	updates chan struct{}
+}
+
+func (f *fakeWebClientUpdater) Dir() string { return f.dir }
+func (f *fakeWebClientUpdater) Status() jellyfinweb.Status {
+	return jellyfinweb.Status{Installed: filepath.Base(f.dir), Major: jellyfinweb.SupportedMajor}
+}
+func (f *fakeWebClientUpdater) Start(time.Duration) { f.updates <- struct{}{} }
+
+// Turning automatic updates on downloads at once; the page reports the managed copy, and
+// "Update now" checks again.
+func TestJellyfinBridgeAdminWebClientUpdates(t *testing.T) {
+	mgr := config.NewManager(filepath.Join(t.TempDir(), "settings.json"))
+	admin := NewJellyfinBridgeAdmin(mgr, &fakeBridgeController{})
+	web := &fakeWebClientUpdater{updates: make(chan struct{}, 4)}
+	admin.SetWebClientUpdater(web)
+
+	put := func(s config.JellyfinBridgeSettings) jellyfinBridgeResponse {
+		body, _ := json.Marshal(s)
+		rec := httptest.NewRecorder()
+		admin.Put(rec, httptest.NewRequest(http.MethodPut, "/admin/api/jellyfin-bridge", bytes.NewReader(body)))
+		var got jellyfinBridgeResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("put = %d %s", rec.Code, rec.Body.String())
+		}
+		return got
+	}
+	got := put(config.JellyfinBridgeSettings{Port: 8096, WebClientAutoUpdate: true})
+	select {
+	case <-web.updates:
+	case <-time.After(5 * time.Second):
+		t.Fatal("turning automatic updates on did not download")
+	}
+	if got.WebClient.Managed || got.WebClient.AutoUpdate == nil {
+		t.Fatalf("before the download: %+v", got.WebClient)
+	}
+
+	web.dir = filepath.Join(t.TempDir(), "12.4")
+	got = put(config.JellyfinBridgeSettings{Port: 8096, WebClientAutoUpdate: true})
+	if !got.WebClient.Managed || !got.WebClient.Found || got.WebClient.Dir != web.dir || got.WebClient.AutoUpdate.Installed != "12.4" {
+		t.Fatalf("after the download: %+v", got.WebClient)
+	}
+	select {
+	case <-web.updates:
+		t.Fatal("saving again downloaded again")
+	default:
+	}
+
+	updateNow := func() int {
+		rec := httptest.NewRecorder()
+		admin.UpdateWebClient(rec, httptest.NewRequest(http.MethodPost, "/admin/api/jellyfin-bridge/web-client/update", nil))
+		return rec.Code
+	}
+	if code := updateNow(); code != http.StatusAccepted || len(web.updates) != 1 {
+		t.Fatalf("update now = %d, %d updates", code, len(web.updates))
+	}
+	<-web.updates
+
+	// Off: the configured folder again, and no downloads.
+	if got := put(config.JellyfinBridgeSettings{Port: 8096}); got.WebClient.Managed || got.WebClient.Dir != defaultJellyfinWebDir {
+		t.Fatalf("automatic updates off: %+v", got.WebClient)
+	}
+	if code := updateNow(); code != http.StatusConflict || len(web.updates) != 0 {
+		t.Fatalf("update now while off = %d, %d updates", code, len(web.updates))
 	}
 }

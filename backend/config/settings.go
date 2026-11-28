@@ -2170,6 +2170,10 @@ type JellyfinBridgeSettings struct {
 	// WebClientDir is the jellyfin-web build served at /web (default: the
 	// copy shipped in the image, /app/jellyfin-web).
 	WebClientDir string `json:"webClientDir,omitempty"`
+	// WebClientAutoUpdate downloads the official jellyfin-web build of the
+	// supported major version into the cache, keeps it updated (daily) and
+	// serves it at /web instead of WebClientDir.
+	WebClientAutoUpdate bool `json:"webClientAutoUpdate,omitempty"`
 }
 
 // JellyfinAccount represents a connected Jellyfin server account.
