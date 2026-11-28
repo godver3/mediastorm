@@ -3,6 +3,9 @@ package jellyfinbridge
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -183,5 +186,110 @@ func TestRecordingCommercialSegments(t *testing.T) {
 				t.Fatalf("segments without breaks = %v %+v", src.HasSegments, segs.Items)
 			}
 		}
+	}
+}
+
+// mediastorm's own API serves a recording's picture through the controller, also while the
+// bridge does not run: the guide image through the image proxy, else a still from the file.
+func TestControllerRecordingImage(t *testing.T) {
+	resetFrameCache()
+	c := NewController()
+	get := func(rec models.Recording) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c.RecordingImage(w, httptest.NewRequest(http.MethodGet, "/api/live/recordings/"+rec.ID+"/image", nil), rec, 480)
+		return w
+	}
+	guide := models.Recording{ID: "rec-guide", Status: models.RecordingStatusCompleted, OutputPath: "/rec/a.ts",
+		Guide: &models.RecordingGuide{Image: "https://img.tmdb.example/show.jpg"}}
+	still := models.Recording{ID: "rec-still", Status: models.RecordingStatusCompleted, OutputPath: "/rec/b.ts"}
+	if w := get(guide); w.Code != http.StatusNotFound {
+		t.Fatalf("before Configure: %d", w.Code)
+	}
+
+	var proxied []string
+	c.Configure(Deps{
+		Handlers: Handlers{ImageProxy: func(w http.ResponseWriter, r *http.Request) {
+			proxied = append(proxied, r.URL.RawQuery)
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write([]byte("GUIDE"))
+		}},
+		RecordingFrame: func(_ context.Context, id string, width int) ([]byte, error) {
+			if id != still.ID || width != recordingFrameWidth {
+				t.Errorf("still of %s at width %d", id, width)
+			}
+			return []byte("STILL"), nil
+		},
+	}, nil)
+	if w := get(guide); w.Code != http.StatusOK || w.Body.String() != "GUIDE" {
+		t.Fatalf("guide image: %d %q", w.Code, w.Body.String())
+	}
+	if want := (url.Values{"url": {guide.Guide.Image}, "w": {"480"}}).Encode(); len(proxied) != 1 || proxied[0] != want {
+		t.Fatalf("proxied %q, want %q", proxied, want)
+	}
+	if w := get(still); w.Code != http.StatusOK || w.Body.String() != "STILL" || w.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("still: %d %q", w.Code, w.Body.String())
+	}
+	if w := get(models.Recording{ID: "rec-pending", Status: models.RecordingStatusPending}); w.Code != http.StatusNotFound {
+		t.Fatalf("nothing recorded yet: %d", w.Code)
+	}
+}
+
+// The web client's pictures come from mediastorm's own origin, with the session token in the URL:
+// only raster images, kept out of shared caches, and a guide image that cannot be had (or is no
+// raster image) gives way to the still.
+func TestControllerRecordingImageOnTheMainOrigin(t *testing.T) {
+	resetFrameCache()
+	answer := func(w http.ResponseWriter, contentType, body string) {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "public, max-age=2592000")
+		_, _ = w.Write([]byte(body))
+	}
+	var guide func(w http.ResponseWriter)
+	c := NewController()
+	c.Configure(Deps{
+		Handlers: Handlers{ImageProxy: func(w http.ResponseWriter, _ *http.Request) { guide(w) }},
+		RecordingFrame: func(context.Context, string, int) ([]byte, error) {
+			return []byte("STILL"), nil
+		},
+	}, nil)
+	get := func(rec models.Recording) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c.RecordingImage(w, httptest.NewRequest(http.MethodGet, "/api/live/recordings/"+rec.ID+"/image", nil), rec, 480)
+		return w
+	}
+	rec := models.Recording{ID: "rec-1", Status: models.RecordingStatusCompleted, OutputPath: "/rec/a.ts",
+		Guide: &models.RecordingGuide{Image: "https://img.tmdb.example/show.jpg"}}
+
+	guide = func(w http.ResponseWriter) { answer(w, "image/jpeg", "GUIDE") }
+	w := get(rec)
+	if w.Code != http.StatusOK || w.Body.String() != "GUIDE" {
+		t.Fatalf("guide image: %d %q", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Cache-Control"); got != "private, max-age=2592000" {
+		t.Errorf("Cache-Control %q", got)
+	}
+	if got := w.Header().Get("Content-Security-Policy"); !strings.Contains(got, "sandbox") {
+		t.Errorf("Content-Security-Policy %q", got)
+	}
+
+	// An SVG could run script on mediastorm's origin: the still instead.
+	guide = func(w http.ResponseWriter) { answer(w, "image/svg+xml", "<svg><script>alert(1)</script></svg>") }
+	if w := get(rec); w.Code != http.StatusOK || w.Body.String() != "STILL" || w.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("SVG guide image: %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body.String())
+	} else if got := w.Header().Get("Cache-Control"); got != "private, max-age=600" {
+		t.Errorf("still Cache-Control %q", got)
+	}
+
+	// A guide image that cannot be had (the proxy and the external fetch fail): the still.
+	guide = func(w http.ResponseWriter) { http.Error(w, "gone", http.StatusNotFound) }
+	rec.Guide.Image = "http://127.0.0.1:1/icon.png" // the SSRF guard refuses it
+	if w := get(rec); w.Code != http.StatusOK || w.Body.String() != "STILL" {
+		t.Fatalf("unreachable guide image: %d %q", w.Code, w.Body.String())
+	}
+
+	// Without a file there is nothing to fall back on.
+	rec.OutputPath = ""
+	if w := get(rec); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "svg") {
+		t.Fatalf("no file: %d %q", w.Code, w.Body.String())
 	}
 }

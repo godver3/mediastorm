@@ -1392,6 +1392,8 @@ func main() {
 
 	// Register admin UI routes
 	jellyfinBridge := jellyfinbridge.NewController()
+	// The web client's recordings list shows the pictures the bridge serves.
+	recordingsHandler.SetImages(jellyfinBridge.RecordingImage)
 	adminUIHandler := handlers.NewAdminUIHandler(configPath, settings.Log.File, videoHandler.GetHLSManager(), userService, userSettingsService, cfgManager)
 	adminUIHandler.GuideChanged = reconcileProfileLiveGuide
 	adminUIHandler.SetUsenetPoolManager(poolManager)

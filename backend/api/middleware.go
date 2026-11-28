@@ -271,7 +271,7 @@ func queryTokenAllowed(path string) bool {
 	if strings.HasPrefix(path, "/api/live/hls/") || path == "/api/live/stream" {
 		return true
 	}
-	if strings.HasPrefix(path, "/api/live/recordings/") && strings.HasSuffix(path, "/stream") {
+	if strings.HasPrefix(path, "/api/live/recordings/") && (strings.HasSuffix(path, "/stream") || strings.HasSuffix(path, "/image")) {
 		return true
 	}
 	// Native image renderers cannot attach the API Authorization header. These

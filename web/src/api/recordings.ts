@@ -1,3 +1,4 @@
+import { artworkUrl } from '@/lib/artwork';
 import { apiRequest } from './client';
 import type { EPGProgram, LiveChannel } from './live';
 
@@ -27,6 +28,8 @@ export interface Recording {
   outputSizeBytes?: number;
   actualStartAt?: string;
   error?: string;
+  /** The guide's image of the programme (the server serves it scaled, see recordingImageUrl). */
+  guideImage?: string;
 }
 
 export interface RecordingRule {
@@ -83,6 +86,7 @@ export function mapRecording(raw: unknown): Recording | null {
     outputSizeBytes: num(r.outputSizeBytes),
     actualStartAt: str(r.actualStartAt),
     error: str(r.error),
+    guideImage: str((r.guide as Record<string, unknown> | undefined)?.image),
   };
 }
 
@@ -131,6 +135,30 @@ export const canPlay = (r: Recording) =>
 export const canCancel = (r: Recording) => ['pending', 'starting', 'running'].includes(r.status);
 /** Everything but a scheduled recording a rule made (the rule owns those). */
 export const canDelete = (r: Recording) => !(r.ruleId && r.status === 'pending');
+
+/** A short, stable hash (FNV-1a) of s, so a URL changes with what it shows. */
+function shortHash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * The recording's picture: the programme's guide image, else a still from the file
+ * (undefined when it has neither yet). The URL changes with the guide image, and for a
+ * still with the status and, while recording, every ten minutes (the server takes it
+ * again then; a finished recording's replaces it).
+ */
+export function recordingImageUrl(r: Recording, now: number): string | undefined {
+  if (!r.guideImage && !r.outputPath) return undefined;
+  const live = r.status === 'running' || r.status === 'starting';
+  const v = r.guideImage
+    ? `g${shortHash(r.guideImage)}`
+    : live
+      ? `${r.status}-${Math.floor(now / 600_000)}`
+      : r.status;
+  return artworkUrl(`/api/live/recordings/${encodeURIComponent(r.id)}/image?v=${v}`);
+}
 
 const clean = (v: string) => v.replace(/\+/g, ' ').split(/\s+/).filter(Boolean).join(' ');
 

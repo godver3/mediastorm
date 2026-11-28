@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"novastream/config"
@@ -21,6 +22,9 @@ type Controller struct {
 	server   *Server
 	running  config.JellyfinBridgeSettings // settings the running server was started with
 	lastErr  error
+	// images holds deps for RecordingImage, which must not wait on mu while
+	// the bridge starts or stops.
+	images atomic.Pointer[Deps]
 }
 
 // ControllerStatus describes the bridge for the admin page.
@@ -40,6 +44,7 @@ func (c *Controller) Configure(deps Deps, ensureID func() (config.JellyfinBridge
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.deps, c.ensureID = &deps, ensureID
+	c.images.Store(c.deps)
 }
 
 // Apply starts, stops or restarts the bridge for cfg.
