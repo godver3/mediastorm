@@ -1262,14 +1262,7 @@ func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Reco
 	if backfill.active() {
 		inputOptions = append(inputOptions, "-live_start_index", strconv.Itoa(backfill.liveStartIndex))
 	}
-	inputs := streams.inputs
-	if len(inputs) == 0 {
-		inputs = []string{recording.SourceURL}
-	}
-	for _, input := range inputs {
-		args = append(args, inputOptions...)
-		args = append(args, "-i", input)
-	}
+	args = append(args, streams.inputArgs(recording.SourceURL, inputOptions)...)
 	args = append(args, streams.args()...)
 	if backfill.active() {
 		args = append(args, "-t", strconv.FormatFloat(backfill.contentLimit(stopAt).Seconds(), 'f', 3, 64))

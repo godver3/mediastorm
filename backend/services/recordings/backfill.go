@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/text/language"
 )
 
 // A recording that starts after its time (created while its programme is on, or picked up late)
@@ -158,13 +160,31 @@ func audioMatchesSegments(ctx context.Context, streams recordingStreamChoice, ta
 // hlsAudioRenditions lists the audio renditions (resolved URLs) of the variant at variantURL in a
 // master playlist.
 func hlsAudioRenditions(master string, base *url.URL, variantURL string) []string {
-	resolve := func(raw string) string {
-		ref, err := url.Parse(raw)
-		if err != nil {
-			return raw
+	var uris []string
+	for _, rendition := range hlsAudioRenditionList(master, base, hlsAudioGroup(master, base, variantURL)) {
+		if rendition.uri != "" {
+			uris = append(uris, rendition.uri)
 		}
-		return base.ResolveReference(ref).String()
 	}
+	return uris
+}
+
+// hlsRendition is an audio rendition of a master playlist.
+type hlsRendition struct {
+	uri      string // resolved; "" for sound muxed into the variants (an EXT-X-MEDIA without URI)
+	language string // LANGUAGE as a three-letter code (recordingLanguage), "" when it has none
+}
+
+func resolveHLSReference(base *url.URL, raw string) string {
+	ref, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	return base.ResolveReference(ref).String()
+}
+
+// hlsAudioGroup is the AUDIO group of the first variant at variantURL in a master playlist.
+func hlsAudioGroup(master string, base *url.URL, variantURL string) string {
 	group, pending := "", ""
 	for _, line := range strings.Split(master, "\n") {
 		line = strings.TrimSpace(line)
@@ -173,23 +193,49 @@ func hlsAudioRenditions(master string, base *url.URL, variantURL string) []strin
 			pending = hlsAttribute(strings.TrimPrefix(line, "#EXT-X-STREAM-INF:"), "AUDIO")
 		case line == "" || strings.HasPrefix(line, "#"):
 		default:
-			if group == "" && resolve(line) == variantURL {
+			if group == "" && resolveHLSReference(base, line) == variantURL {
 				group = pending
 			}
 			pending = ""
 		}
 	}
+	return group
+}
+
+// hlsAudioRenditionList lists the audio renditions of group in a master playlist, in the master's
+// order; nil without a group.
+func hlsAudioRenditionList(master string, base *url.URL, group string) []hlsRendition {
 	if group == "" {
 		return nil
 	}
-	var renditions []string
+	var renditions []hlsRendition
 	for _, line := range strings.Split(master, "\n") {
 		attrs, ok := strings.CutPrefix(strings.TrimSpace(line), "#EXT-X-MEDIA:")
-		if ok && strings.EqualFold(hlsAttribute(attrs, "TYPE"), "AUDIO") && hlsAttribute(attrs, "GROUP-ID") == group && hlsAttribute(attrs, "URI") != "" {
-			renditions = append(renditions, resolve(hlsAttribute(attrs, "URI")))
+		if !ok || !strings.EqualFold(hlsAttribute(attrs, "TYPE"), "AUDIO") || hlsAttribute(attrs, "GROUP-ID") != group {
+			continue
 		}
+		rendition := hlsRendition{language: recordingLanguage(hlsAttribute(attrs, "LANGUAGE"))}
+		if uri := hlsAttribute(attrs, "URI"); uri != "" {
+			rendition.uri = resolveHLSReference(base, uri)
+		}
+		renditions = append(renditions, rendition)
 	}
 	return renditions
+}
+
+// recordingLanguage turns a master's LANGUAGE (a language tag such as "de" or "deu") into the
+// three-letter code a recording carries: MPEG-TS stores only those, so "de" would be dropped.
+// "" when it names no language: no language tag, or "und" (x/text would guess English for it).
+func recordingLanguage(s string) string {
+	tag, err := language.Parse(strings.TrimSpace(s))
+	if err != nil {
+		return ""
+	}
+	base, confidence := tag.Base()
+	if confidence != language.Exact {
+		return ""
+	}
+	return base.ISO3()
 }
 
 // firstHLSVariant is the first variant a master playlist lists; "" for a media playlist.
