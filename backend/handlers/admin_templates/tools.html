@@ -2447,6 +2447,7 @@
     #jellyfinBridgeSection .jf-webclient-state { margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border); font-weight: 500; }
     #jellyfinBridgeSection .jf-webclient-state.found { color: var(--success, #22c55e); border-color: rgba(34, 197, 94, 0.35); }
     #jellyfinBridgeSection .jf-webclient-state.missing { color: var(--warning, #f59e0b); border-color: rgba(245, 158, 11, 0.35); }
+    #jellyfinBridgeSection .jf-webclient-update { margin: 0 0 0.6rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     #jellyfinBridgeSection .jf-webclient summary { cursor: pointer; font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem; }
     #jellyfinBridgeSection .jf-webclient ol { margin: 0.5rem 0 0.5rem 1.25rem; padding: 0; }
     #jellyfinBridgeSection .jf-webclient li { margin-bottom: 0.6rem; }
@@ -3288,6 +3289,34 @@
         return wrap;
     }
 
+    // Redraws only the web client box, keeping unsaved edits in the form.
+    function refreshJellyfinWebClient(webClient) {
+        jellyfinBridgeState.webClient = webClient;
+        const old = document.querySelector('#jellyfinBridgeFields .jf-webclient');
+        if (old) old.replaceWith(jellyfinWebClientHelp());
+    }
+
+    // While a web client update runs, follow its status and report the outcome.
+    let jellyfinWebPoll = null;
+    function watchJellyfinWebUpdate(au) {
+        clearTimeout(jellyfinWebPoll);
+        if (!au.running) return;
+        jellyfinWebPoll = setTimeout(async () => {
+            try {
+                const response = await fetch(basePath + '/api/jellyfin-bridge');
+                if (!response.ok) throw new Error(await response.text());
+                const webClient = (await response.json()).webClient || {};
+                refreshJellyfinWebClient(webClient);
+                const s = webClient.autoUpdate || {};
+                if (!s.running) {
+                    showToast(s.error ? 'Web client update failed: ' + s.error : 'Web client ' + (s.installed || '') + ' is up to date', s.error ? 'error' : undefined);
+                }
+            } catch (err) {
+                watchJellyfinWebUpdate(au); // try again
+            }
+        }, 3000);
+    }
+
     // Setup steps for jellyfin-web, which mediastorm does not ship (it is
     // GPL-2.0 licensed), and whether a build was found.
     function jellyfinWebClientHelp() {
@@ -3296,15 +3325,48 @@
         box.className = 'jf-webclient';
         const state = document.createElement('p');
         state.className = 'jf-webclient-state ' + (wc.found ? 'found' : 'missing');
-        state.textContent = wc.found
+        state.textContent = wc.managed
+            ? 'Web client ' + ((wc.autoUpdate || {}).installed || '') + ' (updated automatically). Jellyfin apps can open /web.'
+            : wc.found
             ? 'Web client found in ' + wc.dir + '. Jellyfin apps can open /web.'
             : 'No web client found in ' + (wc.dir || '/app/jellyfin-web') + '. The Jellyfin Android app will not work; other clients might have issues.';
         box.appendChild(state);
+        if (wc.autoUpdate && jellyfinBridgeState.settings.webClientAutoUpdate) {
+            const au = wc.autoUpdate;
+            const line = document.createElement('p');
+            line.className = 'jf-webclient-update';
+            const checked = au.checkedAt ? new Date(au.checkedAt).toLocaleString() : 'not yet';
+            line.textContent = au.running
+                ? 'Looking for a new jellyfin-web ' + au.major + '.x release…'
+                : 'Last check: ' + checked + (au.latest ? ' (newest ' + au.major + '.x release: ' + au.latest + ')' : '') + (au.error ? '. Error: ' + au.error : '.');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-secondary btn-sm';
+            btn.textContent = 'Update now';
+            btn.disabled = !!au.running;
+            btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                btn.textContent = 'Updating…';
+                try {
+                    const response = await fetch(basePath + '/api/jellyfin-bridge/web-client/update', { method: 'POST' });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(data.error || 'Update failed');
+                    refreshJellyfinWebClient(data.webClient || {});
+                } catch (err) {
+                    showToast(err.message, 'error');
+                    btn.disabled = false;
+                    btn.textContent = 'Update now';
+                }
+            });
+            line.append(' ', btn);
+            box.appendChild(line);
+            watchJellyfinWebUpdate(au);
+        }
         const details = document.createElement('details');
-        details.open = !wc.found;
+        details.open = !wc.found && !jellyfinBridgeState.settings.webClientAutoUpdate;
         details.innerHTML =
             '<summary>How to set it up</summary>' +
-            '<p>mediastorm does not include jellyfin-web: it is a separate project under the GPL-2.0 license. Use an unmodified build from a current Jellyfin release (tested with Jellyfin 12.2).</p>' +
+            '<p>mediastorm does not include jellyfin-web: it is a separate project under the GPL-2.0 license. The easiest way is <strong>Download and Update Automatically</strong> below: mediastorm then fetches Jellyfin\'s signed jellyfin-web package itself and keeps it updated. Or use an unmodified build from a current Jellyfin release (tested with Jellyfin 12.2):</p>' +
             '<ol>' +
             '<li><strong>Copy a build</strong> out of the official Jellyfin image (from the Docker host, next to your compose file):' +
             '<pre><code>docker create --name jellyfin-web-src jellyfin/jellyfin:12\n' +

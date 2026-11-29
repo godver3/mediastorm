@@ -169,6 +169,12 @@ type Deps struct {
 	// RecordingCommercials returns the commercial breaks comskip found in a
 	// recording file (nil: none known, or comskip is off).
 	RecordingCommercials func(outputPath string) []models.CommercialBreak
+
+	// ManagedWebClient lists the folders of the automatically updated
+	// jellyfin-web copy, none before its first download: the version served,
+	// then the previous one, whose files pages loaded before an update still
+	// ask for.
+	ManagedWebClient func() []string
 }
 
 // StreamPlan is the output plan of a mediastorm HLS session, as shown in the
