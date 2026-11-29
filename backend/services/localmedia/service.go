@@ -2389,30 +2389,65 @@ func applyFolderSeason(detected *detectedTitle, libraryType models.LocalMediaLib
 
 func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 	var files []scanFileCandidate
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	// filepath.WalkDir never follows symlinks: a symlinked library root or a
+	// symlinked folder inside it would be skipped, and a symlinked file would
+	// report the link's size. Follow links, guarding against cycles.
+	visited := map[string]bool{}
+	var walk func(dir, relBase string) error
+	walk = func(dir, relBase string) error {
+		real, err := filepath.EvalSymlinks(dir)
 		if err != nil {
+			return err
+		}
+		if visited[real] {
 			return nil
 		}
-		if d.IsDir() {
-			return nil
-		}
-		if isVideoFile(path) {
-			info, infoErr := d.Info()
-			if infoErr != nil {
+		visited[real] = true
+		// Walk the resolved directory but report paths under the library's
+		// own (possibly symlinked) path.
+		return filepath.WalkDir(real, func(realPath string, d os.DirEntry, err error) error {
+			if err != nil {
 				return nil
 			}
-			relativePath, relErr := filepath.Rel(root, path)
+			if d.IsDir() {
+				return nil
+			}
+			rel, relErr := filepath.Rel(real, realPath)
 			if relErr != nil {
+				return nil
+			}
+			path := filepath.Join(dir, rel)
+			relativePath := filepath.Join(relBase, rel)
+			var size int64
+			if d.Type()&os.ModeSymlink != 0 {
+				target, statErr := os.Stat(path)
+				if statErr != nil {
+					return nil
+				}
+				if target.IsDir() {
+					_ = walk(path, relativePath)
+					return nil
+				}
+				size = target.Size()
+			} else {
+				info, infoErr := d.Info()
+				if infoErr != nil {
+					return nil
+				}
+				size = info.Size()
+			}
+			if !isVideoFile(path) {
 				return nil
 			}
 			files = append(files, scanFileCandidate{
 				path:         path,
 				relativePath: relativePath,
-				sizeBytes:    info.Size(),
+				sizeBytes:    size,
 			})
-		}
-		return nil
-	})
+			return nil
+		})
+	}
+	err := walk(root, "")
 	return files, err
 }
 
