@@ -93,7 +93,7 @@ export function useShelfCards(
   });
   const dashboard = useQuery({
     queryKey: homeKeys.dashboard(profileId),
-    queryFn: ({ signal }) => getDashboardStreams(signal),
+    queryFn: ({ signal }) => getDashboardStreams(profileId, signal),
     enabled: kind === 'dashboard',
     refetchInterval: 15_000,
   });

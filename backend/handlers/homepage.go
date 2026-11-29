@@ -212,19 +212,27 @@ func (h *HomepageHandler) GetDashboardShelf(w http.ResponseWriter, r *http.Reque
 	if h.streamsProvider != nil {
 		active := h.streamsProvider.ActiveStreams()
 		privacy := newDashboardShelfPrivacyIndex(h.userService)
+		limits := dashboardShelfKidsLimitsFor(privacy, r.URL.Query().Get("userId"))
 		streams = make([]DashboardShelfStream, 0, len(active.Streams))
 		for _, source := range active.Streams {
+			if limits.blockAll {
+				break
+			}
 			profileNames := privacy.visibleProfileNames(source)
 			if len(profileNames) == 0 {
 				continue
 			}
 			stream := dashboardShelfStreamFromDashboard(source, profileNames)
+			var art shelfArtwork
 			if h.metadataService != nil && stream.MediaType != "" && stream.Title != "" {
-				posterURL, backdropURL := h.fetchShelfArtwork(r.Context(), homepageProgressForShelfArtwork(stream))
+				art = h.fetchShelfArtworkDetails(r.Context(), homepageProgressForShelfArtwork(stream))
 				if stream.PosterURL == "" {
-					stream.PosterURL = posterURL
+					stream.PosterURL = art.posterURL
 				}
-				stream.BackdropURL = backdropURL
+				stream.BackdropURL = art.backdropURL
+			}
+			if !limits.allows(stream.MediaType, art.certification) {
+				continue
 			}
 			streams = append(streams, stream)
 		}
@@ -448,8 +456,20 @@ func (h *HomepageHandler) fetchPosterURL(ctx context.Context, progress *models.P
 }
 
 func (h *HomepageHandler) fetchShelfArtwork(ctx context.Context, progress *models.PlaybackProgress) (string, string) {
+	art := h.fetchShelfArtworkDetails(ctx, progress)
+	return art.posterURL, art.backdropURL
+}
+
+// shelfArtwork is the artwork and certification of a stream's title.
+type shelfArtwork struct {
+	posterURL     string
+	backdropURL   string
+	certification string
+}
+
+func (h *HomepageHandler) fetchShelfArtworkDetails(ctx context.Context, progress *models.PlaybackProgress) shelfArtwork {
 	if h.metadataService == nil || progress == nil {
-		return "", ""
+		return shelfArtwork{}
 	}
 
 	// Parse external IDs
@@ -479,14 +499,7 @@ func (h *HomepageHandler) fetchShelfArtwork(ctx context.Context, progress *model
 			TVDBID: tvdbID,
 		}
 		if title, err := h.metadataService.MovieDetails(ctx, query); err == nil && title != nil {
-			var posterURL, backdropURL string
-			if title.Poster != nil {
-				posterURL = title.Poster.URL
-			}
-			if title.Backdrop != nil {
-				backdropURL = title.Backdrop.URL
-			}
-			return posterURL, backdropURL
+			return shelfArtworkFromTitle(*title)
 		}
 	case "episode":
 		query := models.SeriesDetailsQuery{
@@ -495,18 +508,22 @@ func (h *HomepageHandler) fetchShelfArtwork(ctx context.Context, progress *model
 			TVDBID: tvdbID,
 		}
 		if details, err := h.metadataService.SeriesDetails(ctx, query); err == nil && details != nil {
-			var posterURL, backdropURL string
-			if details.Title.Poster != nil {
-				posterURL = details.Title.Poster.URL
-			}
-			if details.Title.Backdrop != nil {
-				backdropURL = details.Title.Backdrop.URL
-			}
-			return posterURL, backdropURL
+			return shelfArtworkFromTitle(details.Title)
 		}
 	}
 
-	return "", ""
+	return shelfArtwork{}
+}
+
+func shelfArtworkFromTitle(title models.Title) shelfArtwork {
+	art := shelfArtwork{certification: title.Certification}
+	if title.Poster != nil {
+		art.posterURL = title.Poster.URL
+	}
+	if title.Backdrop != nil {
+		art.backdropURL = title.Backdrop.URL
+	}
+	return art
 }
 
 // deduplicateStreams removes duplicate streams based on profileName + filename

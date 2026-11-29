@@ -442,8 +442,9 @@ export async function getHomeCalendar(profileId: string, limit: number, signal?:
   return (res?.items ?? []).filter(Boolean);
 }
 
-export async function getDashboardStreams(signal?: AbortSignal) {
+export async function getDashboardStreams(profileId: string, signal?: AbortSignal) {
   const res = await apiRequest<{ streams?: DashboardStream[] | null }>('/dashboard/shelf', {
+    query: { userId: profileId },
     signal,
   });
   return res?.streams ?? [];
