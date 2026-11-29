@@ -184,7 +184,7 @@ func (s *DirectStremioScraper) fetchStreams(ctx context.Context, mediaType, id s
 		}
 		streams = append(streams, entry)
 	}
-	if len(streams) == 0 && len(addonErrors) > 0 {
+	if len(streams) == 0 && len(addonErrors) > 0 && !AddonErrorsAreOnlyNoResults(addonErrors) {
 		return nil, fmt.Errorf("addon reported an error: %s", addonErrors[0])
 	}
 	return streams, nil

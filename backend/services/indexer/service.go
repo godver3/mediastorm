@@ -1521,6 +1521,32 @@ func (s *Service) getCachedSearchResults(key string, now time.Time) ([]models.NZ
 }
 
 func (s *Service) setCachedSearchResults(key string, results []models.NZBResult, now time.Time) {
+	s.setCachedSearchResultsFor(key, results, now, searchResultsCacheTTL)
+}
+
+// partialSearchCacheTTL holds results from a search where some provider failed
+// or came back incomplete. Long enough that clients warming the same title
+// together share one indexer search, short enough that the failed provider is
+// asked again soon.
+const partialSearchCacheTTL = 2 * time.Minute
+
+// cacheSearchOutcome caches a complete search for the normal TTL and a partial
+// one (some results despite a failure) briefly.
+func (s *Service) cacheSearchOutcome(key, query string, results []models.NZBResult, complete bool) {
+	now := time.Now()
+	if complete {
+		s.setCachedSearchResults(key, results, now)
+		return
+	}
+	if len(results) > 0 {
+		log.Printf("[indexer] caching partial results for query=%q for %s because one or more providers failed", query, partialSearchCacheTTL)
+		s.setCachedSearchResultsFor(key, results, now, partialSearchCacheTTL)
+		return
+	}
+	log.Printf("[indexer] skipping raw search cache for query=%q because one or more providers failed", query)
+}
+
+func (s *Service) setCachedSearchResultsFor(key string, results []models.NZBResult, now time.Time, ttl time.Duration) {
 	if s == nil || key == "" {
 		return
 	}
@@ -1535,7 +1561,7 @@ func (s *Service) setCachedSearchResults(key string, results []models.NZBResult,
 	}
 	s.searchCache[key] = searchCacheEntry{
 		results:   cloneNZBResults(results),
-		expiresAt: now.Add(searchResultsCacheTTL),
+		expiresAt: now.Add(ttl),
 	}
 }
 
@@ -2355,11 +2381,7 @@ func (s *Service) SearchWithScoringSplit(ctx context.Context, opts SearchOptions
 
 		// Preserve searchRawResults' cache write semantics: write the aggregate
 		// only when every source succeeded and none reported an incomplete search.
-		if errCount == 0 && !incompleteSearch {
-			s.setCachedSearchResults(cacheKey, aggregated, time.Now())
-		} else {
-			log.Printf("[indexer] skipping raw search cache for query=%q because one or more providers failed", opts.Query)
-		}
+		s.cacheSearchOutcome(cacheKey, opts.Query, aggregated, errCount == 0 && !incompleteSearch)
 		close(usenetOut)
 		close(debridOut)
 
@@ -2878,11 +2900,7 @@ func (s *Service) searchRawResults(ctx context.Context, opts SearchOptions) ([]m
 		return nil, fmt.Errorf("all search sources failed")
 	}
 
-	if errCount == 0 && !incompleteSearch {
-		s.setCachedSearchResults(cacheKey, aggregated, time.Now())
-	} else {
-		log.Printf("[indexer] skipping raw search cache for query=%q because one or more providers failed", opts.Query)
-	}
+	s.cacheSearchOutcome(cacheKey, opts.Query, aggregated, errCount == 0 && !incompleteSearch)
 	return aggregated, nil
 }
 

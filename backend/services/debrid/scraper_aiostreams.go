@@ -368,7 +368,7 @@ func (a *AIOStreamsScraper) fetchStreams(ctx context.Context, mediaType, id stri
 
 	// Only AIO's error notice came back: surface it as a scraper failure so the
 	// search logs say why instead of reporting a silent "0 streams".
-	if len(streams) == 0 && len(aioErrors) > 0 {
+	if len(streams) == 0 && len(aioErrors) > 0 && !AddonErrorsAreOnlyNoResults(aioErrors) {
 		return nil, fmt.Errorf("AIOStreams reported an error (check the URL is the full configured manifest URL): %s", aioErrors[0])
 	}
 

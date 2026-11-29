@@ -61,3 +61,31 @@ func looksLikeMediaURL(rawURL string) bool {
 	}
 	return false
 }
+
+// noResultsNotices are addon "error" entries that only say the title has no
+// streams. They are an empty answer, not a failure: treating them as a failed
+// provider stops the whole search being cached, so every client re-searches
+// every indexer for the same title.
+var noResultsNotices = []string{"no streams found", "no results found", "no streams available", "no results"}
+
+// AddonErrorsAreOnlyNoResults reports whether every addon error message is a
+// "no streams" notice (and there is at least one).
+func AddonErrorsAreOnlyNoResults(messages []string) bool {
+	if len(messages) == 0 {
+		return false
+	}
+	for _, msg := range messages {
+		lower := strings.ToLower(msg)
+		matched := false
+		for _, notice := range noResultsNotices {
+			if strings.Contains(lower, notice) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
+}

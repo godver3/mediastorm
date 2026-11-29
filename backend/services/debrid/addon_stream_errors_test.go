@@ -65,3 +65,21 @@ func TestDirectStremioSearchSurfacesErrorEntry(t *testing.T) {
 		t.Fatalf("expected addon error to surface, got results=%d err=%v", len(results), err)
 	}
 }
+
+func TestAddonErrorsAreOnlyNoResults(t *testing.T) {
+	cases := []struct {
+		msgs []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"No streams found for this title"}, true},
+		{[]string{"No streams found", "no results found"}, true},
+		{[]string{"No streams found", "Invalid API key"}, false},
+		{[]string{"Debrid service unavailable"}, false},
+	}
+	for _, tc := range cases {
+		if got := AddonErrorsAreOnlyNoResults(tc.msgs); got != tc.want {
+			t.Errorf("%v: got %v, want %v", tc.msgs, got, tc.want)
+		}
+	}
+}
