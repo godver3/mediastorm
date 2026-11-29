@@ -172,10 +172,10 @@ func (a *JellyfinBridgeAdmin) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	in.TrustedProxies = proxies
 
-	wasAutoUpdate := false
+	wasActive := false
 	if err := a.cfg.Update(func(s *config.Settings) error {
 		in.ServerID = s.JellyfinBridge.ServerID // the clients' identity of this server
-		wasAutoUpdate = s.JellyfinBridge.WebClientAutoUpdate
+		wasActive = s.JellyfinBridge.Enabled && s.JellyfinBridge.WebClientAutoUpdate
 		s.JellyfinBridge = in
 		return nil
 	}); err != nil {
@@ -185,8 +185,9 @@ func (a *JellyfinBridgeAdmin) Put(w http.ResponseWriter, r *http.Request) {
 	// A listener that cannot start (port in use) is reported in the status;
 	// the settings stay saved.
 	_ = a.ctrl.Apply(in)
-	if in.WebClientAutoUpdate && !wasAutoUpdate && a.web != nil {
-		// Turned on: download now rather than at the next daily check.
+	if in.Enabled && in.WebClientAutoUpdate && !wasActive && a.web != nil {
+		// Turned on (with the bridge on, as the daily check requires):
+		// download now rather than at the next daily check.
 		a.web.Start(webClientUpdateTimeout)
 	}
 	a.write(w, http.StatusOK, in)

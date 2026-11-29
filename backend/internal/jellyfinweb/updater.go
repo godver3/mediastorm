@@ -223,7 +223,9 @@ func (u *Updater) Start(timeout time.Duration) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
-		_ = u.runLocked(ctx) // the outcome is in the status
+		if err := u.runLocked(ctx); err != nil {
+			log.Printf("[jellyfin-web] update failed: %v", err)
+		}
 	}()
 }
 

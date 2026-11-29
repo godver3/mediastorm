@@ -113,7 +113,12 @@ func TestJellyfinBridgeAdminWebClientUpdates(t *testing.T) {
 		}
 		return got
 	}
-	got := put(config.JellyfinBridgeSettings{Port: 8096, WebClientAutoUpdate: true})
+	// With the bridge off nothing is downloaded (the daily check skips it too).
+	put(config.JellyfinBridgeSettings{Port: 8096, WebClientAutoUpdate: true})
+	if len(web.updates) != 0 {
+		t.Fatal("downloaded with the bridge off")
+	}
+	got := put(config.JellyfinBridgeSettings{Enabled: true, Port: 8096, WebClientAutoUpdate: true})
 	select {
 	case <-web.updates:
 	case <-time.After(5 * time.Second):
@@ -124,7 +129,7 @@ func TestJellyfinBridgeAdminWebClientUpdates(t *testing.T) {
 	}
 
 	web.dir = filepath.Join(t.TempDir(), "12.4")
-	got = put(config.JellyfinBridgeSettings{Port: 8096, WebClientAutoUpdate: true})
+	got = put(config.JellyfinBridgeSettings{Enabled: true, Port: 8096, WebClientAutoUpdate: true})
 	if !got.WebClient.Managed || !got.WebClient.Found || got.WebClient.Dir != web.dir || got.WebClient.AutoUpdate.Installed != "12.4" {
 		t.Fatalf("after the download: %+v", got.WebClient)
 	}
