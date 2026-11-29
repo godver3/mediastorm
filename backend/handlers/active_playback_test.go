@@ -268,3 +268,31 @@ func TestKeepAliveOnStableCopyCountsItsSegments(t *testing.T) {
 		t.Fatalf("MaxSegmentRequested = %d, want 4 (the segment holding 1015s)", got)
 	}
 }
+
+// An external URL is tracked after its query is re-encoded, but the player
+// heartbeats the URL it was given; those must still reach notifications.
+func TestStreamTrackerObservePlaybackActivityMatchesExternalURLClientPath(t *testing.T) {
+	observer := &capturePlaybackActivityObserver{calls: make(chan models.PlaybackProgressUpdate, 1)}
+	tracker := newTestTracker()
+	tracker.playbackObserver = observer
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/video/stream?profileId=profile&mediaType=episode&itemId=tmdb:tv:290826:s01e04",
+		nil,
+	)
+	clientURL := "https://cdn.example/f?X-Amz-Date=1&response-content-disposition=attachment%3B%20filename%3D%22a.mkv%22&X-Amz-Signature=s"
+	trackedURL := "https://cdn.example/f?X-Amz-Date=1&X-Amz-Signature=s&response-content-disposition=attachment%3B+filename%3D%22a.mkv%22"
+	streamID, _, _ := tracker.StartStream(request, trackedURL, 1000, 0, 999)
+	tracker.SetStreamClientPath(streamID, clientURL)
+
+	update := models.PlaybackProgressUpdate{MediaType: "episode", ItemID: "tmdb:tv:290826:s01e04", SourcePath: clientURL}
+	if matched := tracker.ObservePlaybackActivity("profile", update, 95); matched != 1 {
+		t.Fatalf("ObservePlaybackActivity() matched %d streams, want the externally proxied stream", matched)
+	}
+	select {
+	case <-observer.calls:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for playback observer update")
+	}
+}

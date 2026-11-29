@@ -232,7 +232,7 @@ func (t *StreamTracker) directLinkCoveredLocked(playback *DirectLinkPlayback) bo
 // already represents the playback identified by source path or profile+media.
 func (t *StreamTracker) trackedStreamCoversLocked(pathKey, controlKey string) bool {
 	for _, stream := range t.streams {
-		if pathKey != "" && normalizeStreamFailurePath(stream.Path) == pathKey {
+		if pathKey != "" && stream.matchesSourcePath(pathKey) {
 			return true
 		}
 		for _, key := range streamPlaybackControlKeys(stream) {

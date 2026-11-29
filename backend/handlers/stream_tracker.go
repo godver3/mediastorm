@@ -85,8 +85,12 @@ func playbackMigrationSignalPriority(reason string) int {
 
 // TrackedStream represents an active direct video stream
 type TrackedStream struct {
-	ID              string
-	Path            string
+	ID   string
+	Path string
+	// clientPath is the source path as the player names it, when that differs
+	// from Path (an external URL is tracked after its query is re-encoded).
+	// Player heartbeats report this form, so matching must accept it too.
+	clientPath      string
 	Filename        string
 	ClientIP        string
 	ClientID        string
@@ -318,7 +322,7 @@ func (t *StreamTracker) AssociateClientWithPlayback(userID string, update models
 		if !matches {
 			continue
 		}
-		if update.SourcePath != "" && normalizeStreamFailurePath(stream.Path) != normalizeStreamFailurePath(update.SourcePath) {
+		if update.SourcePath != "" && !stream.matchesSourcePath(update.SourcePath) {
 			continue
 		}
 		stream.ClientID = strings.TrimSpace(clientID)
@@ -349,7 +353,7 @@ func (t *StreamTracker) ObservePlaybackActivity(userID string, update models.Pla
 		if !matches {
 			continue
 		}
-		if update.SourcePath != "" && normalizeStreamFailurePath(stream.Path) != normalizeStreamFailurePath(update.SourcePath) {
+		if update.SourcePath != "" && !stream.matchesSourcePath(update.SourcePath) {
 			continue
 		}
 		if best == nil || stream.LastActivity.After(best.LastActivity) {
@@ -373,7 +377,7 @@ func (t *StreamTracker) ObservePlaybackActivity(userID string, update models.Pla
 			if !matches {
 				continue
 			}
-			if update.SourcePath != "" && normalizeStreamFailurePath(ended.stream.Path) != normalizeStreamFailurePath(update.SourcePath) {
+			if update.SourcePath != "" && !ended.stream.matchesSourcePath(update.SourcePath) {
 				continue
 			}
 			if best == nil || ended.endedAt.After(bestEndedAt) {
@@ -511,6 +515,33 @@ func (t *StreamTracker) StartStreamWithAccount(r *http.Request, path string, con
 
 	t.streams[id] = stream
 	return id, bytesCounter, activityCounter
+}
+
+// SetStreamClientPath records the source path the player uses for a tracked
+// stream whose tracked Path is a rewritten form of it.
+func (t *StreamTracker) SetStreamClientPath(id, clientPath string) {
+	clientPath = strings.TrimSpace(clientPath)
+	if clientPath == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if stream, ok := t.streams[id]; ok {
+		stream.clientPath = clientPath
+	}
+}
+
+// matchesSourcePath reports whether a player-reported (or normalized) source
+// path names this stream, under either its tracked or its client path.
+func (stream *TrackedStream) matchesSourcePath(path string) bool {
+	normalized := normalizeStreamFailurePath(path)
+	if normalized == "" {
+		return false
+	}
+	if normalizeStreamFailurePath(stream.Path) == normalized {
+		return true
+	}
+	return stream.clientPath != "" && normalizeStreamFailurePath(stream.clientPath) == normalized
 }
 
 // SetStreamCancel attaches a cancellation function to a tracked stream.
@@ -902,7 +933,7 @@ func (t *StreamTracker) MarkPlaybackMigrationForPath(path, reason string) int {
 	signal := playbackMigrationSignal{reason: reason, expiresAt: time.Now().Add(playbackMigrationSignalDuration)}
 	marked := 0
 	for _, stream := range t.streams {
-		if normalizeStreamFailurePath(stream.Path) != normalized {
+		if !stream.matchesSourcePath(normalized) {
 			continue
 		}
 		keys := streamPlaybackControlKeys(stream)
@@ -944,7 +975,7 @@ func (t *StreamTracker) ObservePlaybackBandwidth(userID string, update models.Pl
 		if !matchesPlayback {
 			continue
 		}
-		if update.SourcePath != "" && normalizeStreamFailurePath(stream.Path) != normalizeStreamFailurePath(update.SourcePath) {
+		if update.SourcePath != "" && !stream.matchesSourcePath(update.SourcePath) {
 			continue
 		}
 

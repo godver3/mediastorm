@@ -7176,6 +7176,9 @@ func (h *VideoHandler) proxyExternalURL(w http.ResponseWriter, r *http.Request, 
 	}
 	accountID := h.resolveAccountID(r)
 	streamID, bytesCounter, actCounter := tracker.StartStreamWithAccount(r, cleanURL, expectedLength, 0, 0, accountID)
+	if streamPath != cleanURL {
+		tracker.SetStreamClientPath(streamID, streamPath)
+	}
 	defer tracker.EndStream(streamID)
 	var upstreamWatch pipelineBlockWatch
 	stopUpstreamStarvationWatch := monitorPipelineStarvation(
