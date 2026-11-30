@@ -656,6 +656,12 @@ var SettingsSchema = map[string]interface{}{
 				"description": "Sort all search results by source-reported release time, newest first. Supported by Usenet/Newznab, Jackett/Prowlarr, Nyaa, Internet Archive, and Zilean (using its ingestion time). Torrentio, Comet, MediaFusion, AIOStreams, and StremThru do not expose release timestamps; their results are placed after dated results. An explicit profile or device audio language remains first priority. Other ranking criteria are ignored when this is enabled.",
 				"order":       0,
 			},
+			"preferSameRelease": map[string]interface{}{
+				"type":        "boolean",
+				"label":       "Prefer Same Release as Last Episode",
+				"description": "For TV episodes, move results from the release group you last got for that show to the top (same group, source and resolution first), so a season keeps coming from one release line. Falls back to the normal order when no result matches. Pre-queue uses the full ranked search when this applies.",
+				"order":       1,
+			},
 			"splitByService": map[string]interface{}{"type": "boolean", "label": "Split Debrid/Usenet Ranking", "description": "Rank Debrid and Usenet results independently with their service-specific criteria, then merge the two ordered lists using the shared Overall Ranking criteria."},
 		},
 	},

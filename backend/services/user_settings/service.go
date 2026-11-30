@@ -950,6 +950,7 @@ func isSettingsEmpty(s models.UserSettings) bool {
 	// Check Ranking
 	if s.Ranking != nil && (len(s.Ranking.Criteria) > 0 ||
 		s.Ranking.NewestReleaseFirst != nil ||
+		s.Ranking.PreferSameRelease != nil ||
 		s.Ranking.SplitByService != nil ||
 		s.Ranking.Debrid != nil ||
 		s.Ranking.Usenet != nil) {

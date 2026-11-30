@@ -4425,6 +4425,7 @@
     function getClientPropagationFieldLabel(fieldKey) {
         const rankingLabels = {
             newestReleaseFirst: 'Newest Release First',
+            preferSameRelease: 'Prefer Same Release as Last Episode',
             rankingSplitByService: 'Split Debrid/Usenet Ranking',
             rankingCriteria: 'Overall Ranking Criteria',
             debridRankingCriteria: 'Debrid Ranking Criteria',
@@ -5050,9 +5051,10 @@
             label: 'Result Ranking',
             description: 'Release ordering, shared ranking criteria, and service-specific ranking criteria',
             detailSection: 'Result Ranking',
-            detailFields: ['Newest Release First', 'Split Debrid/Usenet Ranking', 'Overall Ranking Criteria', 'Debrid Ranking Criteria', 'Usenet Ranking Criteria'],
+            detailFields: ['Newest Release First', 'Prefer Same Release as Last Episode', 'Split Debrid/Usenet Ranking', 'Overall Ranking Criteria', 'Debrid Ranking Criteria', 'Usenet Ranking Criteria'],
             userPaths: [
                 'ranking.newestReleaseFirst',
+                'ranking.preferSameRelease',
                 'ranking.splitByService',
                 'ranking.criteria',
                 'ranking.debrid.criteria',
@@ -5060,6 +5062,7 @@
             ],
             clientPaths: [
                 'newestReleaseFirst',
+                'preferSameRelease',
                 'rankingSplitByService',
                 'rankingCriteria',
                 'debridRankingCriteria',
@@ -5893,7 +5896,7 @@
         'maxResultsPerResolution',
     ];
     const clientAnimeFilterFields = ['animeLanguageEnabled', 'animePreferredLanguage'];
-    const clientRankingFields = ['newestReleaseFirst', 'rankingSplitByService', 'rankingCriteria', 'debridRankingCriteria', 'usenetRankingCriteria'];
+    const clientRankingFields = ['newestReleaseFirst', 'preferSameRelease', 'rankingSplitByService', 'rankingCriteria', 'debridRankingCriteria', 'usenetRankingCriteria'];
     // Map network field paths to client settings keys
     const clientNetworkFields = ['homeWifiSSID', 'homeBackendUrl', 'remoteBackendUrl'];
 
@@ -5929,6 +5932,7 @@
                 const rankingKey = keys.slice(1).join('.');
                 const rankingClientKeys = {
                     newestReleaseFirst: 'newestReleaseFirst',
+                    preferSameRelease: 'preferSameRelease',
                     splitByService: 'rankingSplitByService',
                     criteria: 'rankingCriteria',
                     'debrid.criteria': 'debridRankingCriteria',
@@ -6251,6 +6255,7 @@
         if (section === 'ranking') {
             const rankingPaths = {
                 newestReleaseFirst: 'ranking.newestReleaseFirst',
+                preferSameRelease: 'ranking.preferSameRelease',
                 rankingSplitByService: 'ranking.splitByService',
                 rankingCriteria: 'ranking.criteria',
                 debridRankingCriteria: 'ranking.debrid.criteria',
