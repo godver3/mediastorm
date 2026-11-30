@@ -3984,6 +3984,9 @@ func (s *Service) searchDailyUsenet(ctx context.Context, settings config.Setting
 			if len(ordered) > budget {
 				ordered = ordered[:budget]
 			}
+			// Shows classified as daily from TVDB genres (e.g. Game Show) are often
+			// released with S##E## naming. Fallbacks run only if no date query matched.
+			ordered = appendDailySeasonEpisodeFallbacks(ordered, candidates, opts, parsed)
 			var matched []models.NZBResult
 
 			var lastErr error

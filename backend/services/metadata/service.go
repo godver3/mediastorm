@@ -7264,6 +7264,12 @@ func (s *Service) fetchAISimilarRecommendations(ctx context.Context, seedTitle, 
 }
 
 // GetAICustomRecommendations generates recommendations from a free-text user query using the configured AI provider.
+// AIConfigured reports whether an AI provider is configured, so clients can offer
+// AI-powered features (the Search page's AI mode) only when they will work.
+func (s *Service) AIConfigured() bool {
+	return s.ai != nil && s.ai.isConfigured()
+}
+
 func (s *Service) GetAICustomRecommendations(ctx context.Context, query string) ([]models.TrendingItem, error) {
 	if s.ai == nil || !s.ai.isConfigured() {
 		return nil, fmt.Errorf("AI provider not configured: select a provider and supply its required model or API key")

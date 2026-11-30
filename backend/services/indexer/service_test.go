@@ -1918,8 +1918,10 @@ func TestDailyUsenetSearchHonorsAttemptCap(t *testing.T) {
 	if len(results) != 0 {
 		t.Fatalf("results = %d, want 0", len(results))
 	}
-	if got := requests.Load(); got != 3 {
-		t.Fatalf("requests = %d, want configured cap 3", got)
+	// Cap bounds the date attempts; when all miss, two season/episode
+	// fallbacks (ID + canonical title) follow.
+	if got := requests.Load(); got != 5 {
+		t.Fatalf("requests = %d, want configured cap 3 + 2 season/episode fallbacks", got)
 	}
 }
 
