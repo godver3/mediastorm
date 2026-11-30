@@ -115,7 +115,7 @@ func pickLiveHLSVariant(playlist string, base *url.URL) (variant, reason string)
 			// A UTF-8 byte order mark is not part of the tag.
 			line = strings.TrimPrefix(line, "\ufeff")
 			if !strings.HasPrefix(line, "#EXTM3U") {
-				return "", fmt.Sprintf("not an HLS playlist (starts %q)", liveHLSPreview(line))
+				return "", fmt.Sprintf(liveHLSReasonNotPlaylist+" (starts %q)", liveHLSPreview(line))
 			}
 			first = false
 			continue
@@ -149,7 +149,7 @@ func pickLiveHLSVariant(playlist string, base *url.URL) (variant, reason string)
 		return "", "empty response"
 	}
 	if !sawVariant {
-		return "", "already a media playlist"
+		return "", liveHLSReasonMediaPlaylist
 	}
 	if bestURI == "" {
 		return "", "no variant URI"
@@ -166,6 +166,19 @@ func pickLiveHLSVariant(playlist string, base *url.URL) (variant, reason string)
 		return "", "variant URI is not http(s)"
 	}
 	return resolved.String(), ""
+}
+
+// Reasons pickLiveHLSVariant gives for an input that is certainly not a master playlist.
+const (
+	liveHLSReasonMediaPlaylist = "already a media playlist"
+	liveHLSReasonNotPlaylist   = "not an HLS playlist"
+)
+
+// liveHLSMaybeMaster reports whether FFmpeg, reading the channel URL after resolveLiveHLSVariant
+// declined for reason, may be reading a master playlist: anything but a media playlist or a
+// non-playlist answer, including a request that failed (FFmpeg's own request then decides).
+func liveHLSMaybeMaster(reason string) bool {
+	return reason != liveHLSReasonMediaPlaylist && !strings.HasPrefix(reason, liveHLSReasonNotPlaylist)
 }
 
 // liveHLSPreview is the first few characters of a response, for a log line.

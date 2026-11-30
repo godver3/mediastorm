@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -150,5 +152,36 @@ func TestLiveLayoutStallRestartDue(t *testing.T) {
 				t.Fatalf("due = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestLiveStallTimeoutForMasterInput(t *testing.T) {
+	dir := t.TempDir()
+	if got := liveStallTimeout(dir, false); got != liveStallTimeoutFloor {
+		t.Fatalf("media input = %v, want %v", got, liveStallTimeoutFloor)
+	}
+	if got := liveStallTimeout(dir, true); got != liveMasterStallTimeout {
+		t.Fatalf("master input = %v, want %v", got, liveMasterStallTimeout)
+	}
+	// Long source keyframe gaps (TARGETDURATION 16) still get three target durations.
+	if err := os.WriteFile(filepath.Join(dir, "stream.m3u8"), []byte(liveTestPlaylist(0, 1, 16, false)), 0o600); err != nil {
+		t.Fatalf("write playlist: %v", err)
+	}
+	if got := liveStallTimeout(dir, true); got != 48*time.Second {
+		t.Fatalf("master input with long segments = %v, want 48s", got)
+	}
+}
+
+func TestLiveHLSMaybeMaster(t *testing.T) {
+	for reason, want := range map[string]bool{
+		"status 503": true,
+		"request failed: context deadline exceeded": true,
+		"variants use separate AUDIO renditions":    true,
+		liveHLSReasonMediaPlaylist:                  false,
+		liveHLSReasonNotPlaylist + ` (starts "G@")`: false,
+	} {
+		if got := liveHLSMaybeMaster(reason); got != want {
+			t.Errorf("liveHLSMaybeMaster(%q) = %v, want %v", reason, got, want)
+		}
 	}
 }

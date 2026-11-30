@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -45,6 +46,27 @@ func liveLayoutStallRestartDue(dataStreamAt, lastProgress, now time.Time) bool {
 		return false
 	}
 	return now.Sub(lastProgress) >= liveLayoutStallTimeout
+}
+
+// liveMasterStallTimeout replaces the 45 s starvation floor while FFmpeg reads a master playlist
+// (the single-variant pick declined): there, FFmpeg's cross-variant interleaving freezes at Pluto
+// ad breaks for good, often without announcing any new stream (reproduced: 11 minutes without a
+// segment from the first ad on). Players give up long before 45 s. The restart re-runs the variant
+// pick, so a pick that failed transiently gets another go.
+const liveMasterStallTimeout = 15 * time.Second
+
+// liveStallTimeout is the starvation budget for a run: liveStallTimeoutForOutputDir, or for a
+// master-playlist input the shorter liveMasterStallTimeout, still at least three output target
+// durations so a source with long keyframe gaps is not restarted between segments.
+func liveStallTimeout(outputDir string, masterInput bool) time.Duration {
+	if !masterInput {
+		return liveStallTimeoutForOutputDir(outputDir)
+	}
+	derived := time.Duration(readLivePlaylistTargetDuration(filepath.Join(outputDir, "stream.m3u8"))*liveStallTargetDurations) * time.Second
+	if derived > liveMasterStallTimeout {
+		return derived
+	}
+	return liveMasterStallTimeout
 }
 
 // liveLayoutRestartLimit caps layout-change restarts inside liveRestartWindow. They are not failures

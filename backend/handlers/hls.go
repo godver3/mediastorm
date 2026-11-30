@@ -3014,6 +3014,8 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 		log.Printf("[hls] live session %s: using segment-normalizing HLS input relay", session.ID)
 	}
 	hlsInput := hlsUpstream || session.LiveTuning.ForceHLSInput || inputLooksLikeHLS(session.Path)
+	// FFmpeg reads a (possibly) master playlist: stalls get the short budget (liveStallTimeout).
+	masterInput := false
 	// One muxed variant instead of FFmpeg's pick across a master's renditions (hls_live_variant.go).
 	if hlsInput && inputArg == session.Path && proxyBody == nil && !session.LiveTuning.HDHomeRunInput &&
 		strings.TrimSpace(session.LiveTuning.ProxyURL) == "" {
@@ -3023,6 +3025,7 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 				session.ID, requestsecurity.URLForLog(variant))
 		} else {
 			log.Printf("[hls] live session %s: reading the channel URL as is (no single variant: %s)", session.ID, reason)
+			masterInput = liveHLSMaybeMaster(reason)
 		}
 	}
 	if proxyURL := strings.TrimSpace(session.LiveTuning.ProxyURL); proxyURL != "" && inputArg == session.Path && proxyBody == nil {
@@ -3407,9 +3410,19 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 						return
 					}
 				}
-				stallTimeout := liveStallTimeoutForOutputDir(session.OutputDir)
+				stallTimeout := liveStallTimeout(session.OutputDir, masterInput)
 				if time.Since(lastProgress) < stallTimeout {
 					continue
+				}
+				// A master-playlist stall is the ad-break freeze, not a failing provider: restart as a
+				// layout change so a multi-ad break does not spend the failure budget.
+				if masterInput && session.liveLayout.claim(time.Now()) {
+					log.Printf("[hls] live session %s: STARVED reading the master playlist - no new segment for %v (budget=%v), restarting FFmpeg",
+						session.ID, time.Since(lastProgress).Round(time.Second), stallTimeout)
+					if cmd.Process != nil {
+						_ = cmd.Process.Kill()
+					}
+					return
 				}
 				log.Printf("[hls] live session %s: STARVED - no new segment for %v (budget=%v), restarting FFmpeg",
 					session.ID, time.Since(lastProgress), stallTimeout)
