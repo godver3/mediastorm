@@ -186,7 +186,7 @@ func clientSettingPath(globalPath string) (string, bool) {
 			return field, true
 		}
 	case "ranking":
-		if field == "newestReleaseFirst" {
+		if field == "newestReleaseFirst" || field == "preferSameRelease" {
 			return field, true
 		}
 	}

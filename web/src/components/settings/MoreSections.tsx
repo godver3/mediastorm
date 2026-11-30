@@ -98,6 +98,12 @@ export function FilteringSection({ data, update }: SectionProps) {
           checked={!!getPath<boolean>(data, 'ranking.newestReleaseFirst')}
           onChange={(v) => update(['ranking.newestReleaseFirst', v])}
         />
+        <ToggleRow
+          label="Prefer same release as last episode"
+          description="For TV, put results from the release group you last got for that show first."
+          checked={!!getPath<boolean>(data, 'ranking.preferSameRelease')}
+          onChange={(v) => update(['ranking.preferSameRelease', v])}
+        />
       </SettingsCard>
     </div>
   );

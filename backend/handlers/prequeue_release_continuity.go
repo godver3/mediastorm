@@ -1,0 +1,204 @@
+package handlers
+
+import (
+	"log"
+	"strings"
+	"sync"
+	"time"
+
+	"novastream/internal/arr"
+	"novastream/models"
+	"novastream/services/playback"
+)
+
+// Release continuity ("prefer same release as last episode").
+//
+// When enabled, a series prequeue moves candidates from the release group
+// (and, more strongly, the same group + source + resolution) that the profile
+// last got for that series to the front of the ranked list. Episodes of one
+// show then keep coming from the same release line instead of flipping between
+// groups whenever another group happens to win on Resolution or Size for a
+// single episode. When no candidate matches, the normal ranking is untouched.
+
+// releaseFingerprint is the part of a release that identifies its "line":
+// who released it and how it was captured.
+type releaseFingerprint struct {
+	Group      string // lower-cased release group, e.g. "btw"
+	Source     int    // arr source class (WEB-DL, WEBRip, HDTV, ...); 0 = unknown
+	Resolution int    // vertical resolution; 0 = unknown
+	Title      string // original release title, for logging
+}
+
+func (f releaseFingerprint) valid() bool { return f.Group != "" }
+
+// fingerprintRelease extracts the release group, source and resolution from a
+// release title using the Sonarr-compatible parser, which also strips
+// re-poster suffixes such as "-Obfuscated".
+func fingerprintRelease(title string) releaseFingerprint {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return releaseFingerprint{}
+	}
+	rel := arr.Parse(arr.AppSonarr, title)
+	return releaseFingerprint{
+		Group:      strings.ToLower(strings.TrimSpace(rel.ReleaseGroup)),
+		Source:     int(rel.Quality.Source),
+		Resolution: rel.Quality.Resolution,
+		Title:      title,
+	}
+}
+
+// continuityTier scores how closely a candidate continues the previous
+// release: 3 = same group, source and resolution; 2 = same group and source;
+// 1 = same group only; 0 = no match.
+func continuityTier(prev, candidate releaseFingerprint) int {
+	if !prev.valid() || candidate.Group != prev.Group {
+		return 0
+	}
+	if prev.Source == 0 || candidate.Source != prev.Source {
+		return 1
+	}
+	if prev.Resolution == 0 || candidate.Resolution != prev.Resolution {
+		return 2
+	}
+	return 3
+}
+
+// preferSameReleaseOrder stably reorders results so candidates continuing the
+// previous release come first (best tier first). Everything else keeps its
+// ranked order after them. It returns the number of matching candidates.
+func preferSameReleaseOrder(results []models.NZBResult, prev releaseFingerprint) ([]models.NZBResult, int) {
+	if !prev.valid() || len(results) == 0 {
+		return results, 0
+	}
+	buckets := make([][]models.NZBResult, 4)
+	for _, r := range results {
+		tier := continuityTier(prev, fingerprintRelease(r.Title))
+		buckets[tier] = append(buckets[tier], r)
+	}
+	matched := len(buckets[1]) + len(buckets[2]) + len(buckets[3])
+	if matched == 0 {
+		return results, 0
+	}
+	out := make([]models.NZBResult, 0, len(results))
+	for tier := 3; tier >= 0; tier-- {
+		out = append(out, buckets[tier]...)
+	}
+	return out, matched
+}
+
+type releaseContinuityRecord struct {
+	fingerprint releaseFingerprint
+	recordedAt  time.Time
+}
+
+// releaseContinuityMemory remembers, per profile and series, the release the
+// last series prequeue settled on. It is in-memory; after a restart the
+// lookup falls back to the persisted prequeue entries.
+type releaseContinuityMemory struct {
+	mu      sync.Mutex
+	records map[string]releaseContinuityRecord
+}
+
+func newReleaseContinuityMemory() *releaseContinuityMemory {
+	return &releaseContinuityMemory{records: make(map[string]releaseContinuityRecord)}
+}
+
+func releaseContinuityKey(titleID, userID string) string {
+	return strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(titleID)
+}
+
+// record stores the release selected for a series episode. Non-series titles
+// and releases without a recognisable group are ignored.
+func (m *releaseContinuityMemory) record(titleID, userID, mediaType string, result *models.NZBResult) {
+	if m == nil || result == nil || !isSeriesMediaType(mediaType) || titleID == "" || userID == "" {
+		return
+	}
+	fp := fingerprintRelease(result.Title)
+	if !fp.valid() {
+		return
+	}
+	m.mu.Lock()
+	m.records[releaseContinuityKey(titleID, userID)] = releaseContinuityRecord{fingerprint: fp, recordedAt: time.Now()}
+	m.mu.Unlock()
+}
+
+// lookup returns the release the profile last got for the series. When
+// nothing is remembered (e.g. after a restart) it falls back to the newest
+// stored prequeue entry for the series that has a selected release.
+func (m *releaseContinuityMemory) lookup(titleID, userID string, store *playback.PrequeueStore) (releaseFingerprint, bool) {
+	if m != nil {
+		m.mu.Lock()
+		rec, ok := m.records[releaseContinuityKey(titleID, userID)]
+		m.mu.Unlock()
+		if ok && rec.fingerprint.valid() {
+			return rec.fingerprint, true
+		}
+	}
+	if store == nil {
+		return releaseFingerprint{}, false
+	}
+	var (
+		best   releaseFingerprint
+		bestAt time.Time
+	)
+	for _, entry := range store.ListAll() {
+		if entry == nil || entry.SelectedResult == nil || entry.TitleID != titleID || entry.UserID != userID {
+			continue
+		}
+		fp := fingerprintRelease(entry.SelectedResult.Title)
+		if !fp.valid() {
+			continue
+		}
+		if !best.valid() || entry.CreatedAt.After(bestAt) {
+			best, bestAt = fp, entry.CreatedAt
+		}
+	}
+	return best, best.valid()
+}
+
+func isSeriesMediaType(mediaType string) bool {
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
+	case "series", "tv", "show", "episode":
+		return true
+	}
+	return false
+}
+
+// preferSameReleaseEnabled resolves the setting with the usual layering:
+// global, then profile, then device.
+func (h *PrequeueHandler) preferSameReleaseEnabled(userID, clientID string) bool {
+	enabled := false
+	if h.configManager != nil {
+		if globalSettings, err := h.configManager.Load(); err == nil {
+			enabled = globalSettings.Ranking.PreferSameRelease
+		}
+	}
+	if h.userSettingsSvc != nil && userID != "" {
+		if userSettings, err := h.userSettingsSvc.Get(userID); err == nil && userSettings != nil &&
+			userSettings.Ranking != nil && userSettings.Ranking.PreferSameRelease != nil {
+			enabled = *userSettings.Ranking.PreferSameRelease
+		}
+	}
+	if h.clientSettingsSvc != nil && clientID != "" && userID != "" {
+		if clientSettings, err := h.clientSettingsSvc.Get(clientID, userID); err == nil && clientSettings != nil &&
+			clientSettings.PreferSameRelease != nil {
+			enabled = *clientSettings.PreferSameRelease
+		}
+	}
+	return enabled
+}
+
+// previousReleaseFor returns the release to continue for a series prequeue,
+// or an invalid fingerprint when the setting is off or nothing is known.
+func (h *PrequeueHandler) previousReleaseFor(titleID, userID, clientID, mediaType string) releaseFingerprint {
+	if !isSeriesMediaType(mediaType) || !h.preferSameReleaseEnabled(userID, clientID) {
+		return releaseFingerprint{}
+	}
+	fp, ok := h.releaseContinuity.lookup(titleID, userID, h.store)
+	if !ok {
+		log.Printf("[prequeue] Prefer same release: no previous release known for title=%s user=%s", titleID, userID)
+		return releaseFingerprint{}
+	}
+	return fp
+}

@@ -14,6 +14,7 @@ type UserRankingCriterion struct {
 type UserRankingSettings struct {
 	Criteria           []UserRankingCriterion `json:"criteria,omitempty"`
 	NewestReleaseFirst *bool                  `json:"newestReleaseFirst,omitempty"`
+	PreferSameRelease  *bool                  `json:"preferSameRelease,omitempty"`
 	SplitByService     *bool                  `json:"splitByService,omitempty"`
 	Debrid             *UserRankingSettings   `json:"debrid,omitempty"`
 	Usenet             *UserRankingSettings   `json:"usenet,omitempty"`

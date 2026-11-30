@@ -1190,6 +1190,10 @@ func stripRanking(r **models.UserRankingSettings, g config.RankingSettings) bool
 		(*r).NewestReleaseFirst = nil
 		changed = true
 	}
+	if (*r).PreferSameRelease != nil && *(*r).PreferSameRelease == g.PreferSameRelease {
+		(*r).PreferSameRelease = nil
+		changed = true
+	}
 
 	debridGlobal := g
 	if g.SplitByService && g.Debrid != nil {
@@ -1237,7 +1241,7 @@ func userRankingCriteriaMatch(criteria []models.UserRankingCriterion, global []c
 }
 
 func userRankingSettingsEmpty(r *models.UserRankingSettings) bool {
-	return r == nil || (len(r.Criteria) == 0 && r.NewestReleaseFirst == nil && r.SplitByService == nil && r.Debrid == nil && r.Usenet == nil)
+	return r == nil || (len(r.Criteria) == 0 && r.NewestReleaseFirst == nil && r.PreferSameRelease == nil && r.SplitByService == nil && r.Debrid == nil && r.Usenet == nil)
 }
 
 // stripClientSettings removes client overrides that match their parent profile's effective value.
@@ -1565,6 +1569,16 @@ func stripClientSettings(cs *models.ClientFilterSettings, eff models.UserSetting
 		}
 		if *cs.NewestReleaseFirst == profileValue {
 			cs.NewestReleaseFirst = nil
+			changed = true
+		}
+	}
+	if cs.PreferSameRelease != nil {
+		profileValue := false
+		if eff.Ranking != nil && eff.Ranking.PreferSameRelease != nil {
+			profileValue = *eff.Ranking.PreferSameRelease
+		}
+		if *cs.PreferSameRelease == profileValue {
+			cs.PreferSameRelease = nil
 			changed = true
 		}
 	}

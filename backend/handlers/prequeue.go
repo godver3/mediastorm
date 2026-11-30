@@ -102,6 +102,7 @@ type PrequeueHandler struct {
 	subtitleExtractor    SubtitlePreExtractor // For pre-extracting subtitles
 	prewarmSvc           PrewarmService       // For checking pre-warmed entries
 	latencyTracker       *PlaybackLatencyTracker
+	releaseContinuity    *releaseContinuityMemory
 	failures             *streamFailureRegistry
 	badStreamsSvc        *badstreams.Service
 	externalURLValidator func(context.Context, string) error
@@ -409,6 +410,7 @@ type prequeueScopeSignature struct {
 	Ranking            *models.UserRankingSettings      `json:"ranking,omitempty"`
 	ClientRanking      *[]models.ClientRankingCriterion `json:"clientRanking,omitempty"`
 	NewestReleaseFirst bool                             `json:"newestReleaseFirst,omitempty"`
+	PreferSameRelease  bool                             `json:"preferSameRelease,omitempty"`
 	Playback           prequeueScopePlayback            `json:"playback"`
 	ContentPreference  *models.ContentPreference        `json:"contentPreference,omitempty"`
 	// TitlePreset is the preset remembered for the title on this device.
@@ -559,6 +561,9 @@ func applyClientScopeOverrides(sig *prequeueScopeSignature, clientSettings *mode
 	if clientSettings.NewestReleaseFirst != nil {
 		sig.NewestReleaseFirst = *clientSettings.NewestReleaseFirst
 	}
+	if clientSettings.PreferSameRelease != nil {
+		sig.PreferSameRelease = *clientSettings.PreferSameRelease
+	}
 	sig.QualityPresets = sig.QualityPresets.withPresets(clientSettings.QualityPresetMovie, clientSettings.QualityPresetSeries,
 		clientSettings.QualityPresetAnimeMovie, clientSettings.QualityPresetAnimeSeries)
 }
@@ -614,6 +619,7 @@ func (h *PrequeueHandler) prequeueSettingsScope(userID, clientID, titleID string
 			global.Filtering = defaults.Filtering
 			global.AnimeFiltering = defaults.AnimeFiltering
 			global.NewestReleaseFirst = globalSettings.Ranking.NewestReleaseFirst
+			global.PreferSameRelease = globalSettings.Ranking.PreferSameRelease
 			global.Playback = prequeueScopePlayback{
 				PreferredAudioLanguage:     defaults.Playback.PreferredAudioLanguage,
 				PreferredSubtitleLanguage:  defaults.Playback.PreferredSubtitleLanguage,
@@ -634,6 +640,9 @@ func (h *PrequeueHandler) prequeueSettingsScope(userID, clientID, titleID string
 			effective.Ranking = userSettings.Ranking
 			if userSettings.Ranking != nil && userSettings.Ranking.NewestReleaseFirst != nil {
 				effective.NewestReleaseFirst = *userSettings.Ranking.NewestReleaseFirst
+			}
+			if userSettings.Ranking != nil && userSettings.Ranking.PreferSameRelease != nil {
+				effective.PreferSameRelease = *userSettings.Ranking.PreferSameRelease
 			}
 			effective.Playback = prequeueScopePlayback{
 				PreferredAudioLanguage:     userSettings.Playback.PreferredAudioLanguage,
@@ -1027,14 +1036,15 @@ func NewPrequeueHandler(
 	store := playback.NewPrequeueStore(30 * time.Minute)
 
 	return &PrequeueHandler{
-		store:       store,
-		indexerSvc:  indexerSvc,
-		playbackSvc: playbackSvc,
-		historySvc:  historySvc,
-		videoProber: videoProber,
-		hlsCreator:  hlsCreator,
-		failures:    defaultStreamFailureRegistry,
-		demoMode:    demoMode,
+		releaseContinuity: newReleaseContinuityMemory(),
+		store:             store,
+		indexerSvc:        indexerSvc,
+		playbackSvc:       playbackSvc,
+		historySvc:        historySvc,
+		videoProber:       videoProber,
+		hlsCreator:        hlsCreator,
+		failures:          defaultStreamFailureRegistry,
+		demoMode:          demoMode,
 	}
 }
 
@@ -1697,6 +1707,10 @@ func (h *PrequeueHandler) AdoptMigration(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "prequeue not found or expired", http.StatusNotFound)
 		return
 	}
+	if req.Result.Title != "" {
+		resultCopy := req.Result
+		h.releaseContinuity.record(current.TitleID, current.UserID, current.MediaType, &resultCopy)
+	}
 	h.refreshAdoptedMigrationMetadata(prequeueID, req.StreamPath, normalizeClientID(r.Header.Get("X-Client-ID")))
 	h.latencyTracker.NotePrequeueReady(prequeueID)
 	if h.prewarmSvc != nil {
@@ -2154,6 +2168,16 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 		}
 	}
 
+	previousRelease := h.previousReleaseFor(titleID, userID, clientID, mediaType)
+	if previousRelease.valid() {
+		log.Printf("[prequeue] Prefer same release: continuing group=%q source=%d resolution=%d from %q",
+			previousRelease.Group, previousRelease.Source, previousRelease.Resolution, previousRelease.Title)
+		if resolveFirstReadySource {
+			log.Printf("[prequeue] Prefer same release needs the complete ranked list; ignoring first-ready-source mode")
+			resolveFirstReadySource = false
+		}
+	}
+
 	if explicitAudioLanguage != "" && resolveFirstReadySource {
 		log.Printf("[prequeue] Explicit audio preference %q requires complete ranked search and sequential resolution; ignoring first-ready-source mode", explicitAudioLanguage)
 		resolveFirstReadySource = false
@@ -2204,7 +2228,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 	} else {
 		// Default/original behavior: wait for every enabled source, combine and
 		// rank globally, then preserve that complete ordered list for migration.
-		allResults, badStreamCount, totalResults, searchErr := h.searchCombinedPrequeueCandidates(ctx, searchOpts, targetEpisode)
+		allResults, badStreamCount, totalResults, searchErr := h.searchCombinedPrequeueCandidates(ctx, searchOpts, targetEpisode, previousRelease)
 		if searchErr != nil {
 			h.failPrequeue(prequeueID, searchErr.Error())
 			return
@@ -2337,6 +2361,12 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 			e.MigrationCandidates = append([]models.NZBResult(nil), choice.migrationCandidates...)
 		}
 	})
+
+	if selectedResult != nil {
+		if entry, ok := h.store.Get(prequeueID); ok && entry != nil {
+			h.releaseContinuity.record(titleID, userID, entry.MediaType, selectedResult)
+		}
+	}
 
 	// Tag the latency sample with the exact release so benchmark runs can be
 	// compared per release (a different release = a different measurement).
@@ -3613,7 +3643,7 @@ func combinedPrequeueSearchOptions(opts indexer.SearchOptions) indexer.SearchOpt
 	}
 }
 
-func (h *PrequeueHandler) searchCombinedPrequeueCandidates(ctx context.Context, opts indexer.SearchOptions, targetEpisode *models.EpisodeReference) ([]models.NZBResult, int, int, error) {
+func (h *PrequeueHandler) searchCombinedPrequeueCandidates(ctx context.Context, opts indexer.SearchOptions, targetEpisode *models.EpisodeReference, previousRelease releaseFingerprint) ([]models.NZBResult, int, int, error) {
 	scoredResults, err := h.indexerSvc.SearchWithScoring(ctx, combinedPrequeueSearchOptions(opts))
 	if err != nil {
 		return nil, 0, 0, err
@@ -3644,6 +3674,16 @@ func (h *PrequeueHandler) searchCombinedPrequeueCandidates(ctx context.Context, 
 		candidate := scored.NZBResult
 		annotateResultEpisode(&candidate, targetEpisode)
 		results = append(results, candidate)
+	}
+	if previousRelease.valid() {
+		var matched int
+		results, matched = preferSameReleaseOrder(results, previousRelease)
+		if matched > 0 {
+			log.Printf("[prequeue] Prefer same release: moved %d candidate(s) from group %q to the front (first: %q)",
+				matched, previousRelease.Group, results[0].Title)
+		} else {
+			log.Printf("[prequeue] Prefer same release: no candidate from group %q; keeping normal ranking", previousRelease.Group)
+		}
 	}
 	if opts.MaxResults > 0 && len(results) > opts.MaxResults {
 		results = results[:opts.MaxResults]

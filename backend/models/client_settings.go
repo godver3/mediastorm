@@ -105,6 +105,7 @@ type ClientFilterSettings struct {
 	// Ranking criteria overrides
 	RankingCriteria       *[]ClientRankingCriterion `json:"rankingCriteria,omitempty"`
 	NewestReleaseFirst    *bool                     `json:"newestReleaseFirst,omitempty"`
+	PreferSameRelease     *bool                     `json:"preferSameRelease,omitempty"`
 	RankingSplitByService *bool                     `json:"rankingSplitByService,omitempty"`
 	DebridRankingCriteria *[]ClientRankingCriterion `json:"debridRankingCriteria,omitempty"`
 	UsenetRankingCriteria *[]ClientRankingCriterion `json:"usenetRankingCriteria,omitempty"`
@@ -217,6 +218,7 @@ func (c *ClientFilterSettings) IsEmpty() bool {
 		c.RemoteBackendUrl == nil &&
 		c.RankingCriteria == nil &&
 		c.NewestReleaseFirst == nil &&
+		c.PreferSameRelease == nil &&
 		c.RankingSplitByService == nil &&
 		c.DebridRankingCriteria == nil &&
 		c.UsenetRankingCriteria == nil &&

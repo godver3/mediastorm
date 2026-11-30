@@ -2447,6 +2447,7 @@ type RankingCriterion struct {
 type RankingSettings struct {
 	Criteria           []RankingCriterion `json:"criteria"`
 	NewestReleaseFirst bool               `json:"newestReleaseFirst,omitempty"`
+	PreferSameRelease  bool               `json:"preferSameRelease,omitempty"` // series prequeue keeps the last release group
 	SplitByService     bool               `json:"splitByService,omitempty"`
 	Debrid             *RankingSettings   `json:"debrid,omitempty"`
 	Usenet             *RankingSettings   `json:"usenet,omitempty"`
