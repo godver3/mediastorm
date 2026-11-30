@@ -3017,10 +3017,12 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 	// One muxed variant instead of FFmpeg's pick across a master's renditions (hls_live_variant.go).
 	if hlsInput && inputArg == session.Path && proxyBody == nil && !session.LiveTuning.HDHomeRunInput &&
 		strings.TrimSpace(session.LiveTuning.ProxyURL) == "" {
-		if variant := resolveLiveHLSVariant(ctx, session.Path, inputHeaders); variant != "" {
+		if variant, reason := resolveLiveHLSVariant(ctx, session.Path, inputHeaders); variant != "" {
 			inputArg = variant
 			log.Printf("[hls] live session %s: reading one muxed variant of the master playlist: %s",
 				session.ID, requestsecurity.URLForLog(variant))
+		} else {
+			log.Printf("[hls] live session %s: reading the channel URL as is (no single variant: %s)", session.ID, reason)
 		}
 	}
 	if proxyURL := strings.TrimSpace(session.LiveTuning.ProxyURL); proxyURL != "" && inputArg == session.Path && proxyBody == nil {
@@ -3277,7 +3279,12 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 				// See hls_live_layout.go: a late audio/video stream is one FFmpeg will never map.
 				// Only stitched HLS sources splice in differently muxed segments; a plain MPEG-TS
 				// channel that adds a track late is left alone rather than cycled.
-				if hlsInput && layout.observe(text) {
+				layoutChanged := hlsInput && layout.observe(text)
+				if hlsInput && layout.takeDataStream() {
+					// Restarts only if the output then stalls (liveLayoutStallRestartDue).
+					session.liveLayout.noteDataStream(time.Now())
+				}
+				if layoutChanged {
 					if session.liveLayout.claim(time.Now()) {
 						log.Printf("[hls] live session %s: input stream layout changed; restarting FFmpeg to map the new streams", session.ID)
 						if cmd.Process != nil {
@@ -3387,6 +3394,18 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 					lastSeen = current
 					lastProgress = time.Now()
 					continue
+				}
+				// A late data stream followed by silence is an ad break FFmpeg cannot follow
+				// (hls_live_layout.go): restart now, as a layout change, not after the full budget.
+				if hlsInput && liveLayoutStallRestartDue(session.liveLayout.lastDataStream(), lastProgress, time.Now()) {
+					if session.liveLayout.claim(time.Now()) {
+						log.Printf("[hls] live session %s: no new segment for %v after a new input data stream; restarting FFmpeg to map the new streams",
+							session.ID, time.Since(lastProgress).Round(time.Second))
+						if cmd.Process != nil {
+							_ = cmd.Process.Kill()
+						}
+						return
+					}
 				}
 				stallTimeout := liveStallTimeoutForOutputDir(session.OutputDir)
 				if time.Since(lastProgress) < stallTimeout {

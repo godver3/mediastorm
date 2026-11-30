@@ -105,3 +105,50 @@ func TestLiveLayoutRestartsCapAndHandOff(t *testing.T) {
 		t.Fatal("nil restarts claimed or took")
 	}
 }
+
+func TestLiveLayoutWatchNotesLateDataStream(t *testing.T) {
+	var w liveLayoutWatch
+	// Captured at a Pluto ad break that froze a web session (FFmpeg 7).
+	if w.observe("[in#0/hls @ 0x56249c156e80] New data stream with index 12 at pos:27983236 and DTS:0s\n") {
+		t.Fatal("a data stream alone must not restart FFmpeg")
+	}
+	if !w.takeDataStream() {
+		t.Fatal("data stream not noted")
+	}
+	if w.takeDataStream() {
+		t.Fatal("data stream noted twice")
+	}
+	// Split across reads, FFmpeg <= 6 wording.
+	w.observe("[mpegts @ 0x1] Packet corrupt (stream = 2, dts = 447000), dropping it.\nNew data str")
+	w.observe("eam 0:5 at pos:9 and DTS:3s\n")
+	if !w.takeDataStream() {
+		t.Fatal("split data stream line not noted")
+	}
+	// A later audio/video stream still fires.
+	if !w.observe("New video stream with index 2 at pos:1 and DTS:1s\n") {
+		t.Fatal("video stream after a data stream did not fire")
+	}
+}
+
+func TestLiveLayoutStallRestartDue(t *testing.T) {
+	now := time.Date(2026, 11, 30, 9, 2, 40, 0, time.UTC)
+	cases := []struct {
+		name                       string
+		dataStreamAt, lastProgress time.Time
+		want                       bool
+	}{
+		{"no data stream", time.Time{}, now.Add(-30 * time.Second), false},
+		// The user's log: announced 09:02:28 with the last segment that same second, nothing since.
+		{"stalled after the ad", now.Add(-12 * time.Second), now.Add(-12 * time.Second), true},
+		{"announced just before the last segment", now.Add(-16 * time.Second), now.Add(-13 * time.Second), true},
+		{"not stalled long enough", now.Add(-8 * time.Second), now.Add(-8 * time.Second), false},
+		{"segments kept coming after it", now.Add(-60 * time.Second), now.Add(-20 * time.Second), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := liveLayoutStallRestartDue(tc.dataStreamAt, tc.lastProgress, now); got != tc.want {
+				t.Fatalf("due = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

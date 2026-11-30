@@ -22,6 +22,31 @@ import (
 // supervisor resumes the playlist with a discontinuity, so players reinitialise at the seam.
 var liveNewInputStreamPattern = regexp.MustCompile(`New (?:video|audio) stream (?:with index \d+|\d+:\d+) at pos:`)
 
+// A Pluto ad break can also surface as a late *data* stream (FFmpeg: "New data stream with index 12
+// at pos:… and DTS:0s") with the timestamps reset, after which the output stops cutting segments.
+// Data streams also come and go harmlessly (ID3 timed metadata), so one alone does not restart
+// FFmpeg; one followed by liveLayoutStallTimeout without a new segment does, as a layout restart,
+// long before the 45 s starvation watchdog and before players give up on the stream (a web player
+// was seen leaving for the guide after 37 s).
+var liveNewDataStreamPattern = regexp.MustCompile(`New data stream (?:with index \d+|\d+:\d+) at pos:`)
+
+// liveLayoutStallTimeout is how long the output may go without a new segment after a late data
+// stream before FFmpeg is restarted: six of our 2 s segments.
+const liveLayoutStallTimeout = 12 * time.Second
+
+// liveLayoutStallLookback lets the announcement come slightly before the last segment the watchdog
+// saw: FFmpeg logs it while still flushing the segment that was in progress.
+const liveLayoutStallLookback = 5 * time.Second
+
+// liveLayoutStallRestartDue reports whether the output has stalled after a late data stream:
+// announced at dataStreamAt (zero: never), last segment progress at lastProgress.
+func liveLayoutStallRestartDue(dataStreamAt, lastProgress, now time.Time) bool {
+	if dataStreamAt.IsZero() || dataStreamAt.Before(lastProgress.Add(-liveLayoutStallLookback)) {
+		return false
+	}
+	return now.Sub(lastProgress) >= liveLayoutStallTimeout
+}
+
 // liveLayoutRestartLimit caps layout-change restarts inside liveRestartWindow. They are not failures
 // and do not use liveMaxRestarts, but a source that announces a new stream on every run must not
 // cycle FFmpeg forever: past the cap the session is left running as it would have been before.
@@ -32,17 +57,22 @@ const liveLayoutRestartLimit = 12
 type liveLayoutWatch struct {
 	tail  string
 	fired bool
+	data  bool
 }
 
 const liveLayoutWatchTail = 160
 
-// observe reports true once, for the first chunk that announces a new audio or video stream.
+// observe reports true once, for the first chunk that announces a new audio or video stream. A
+// new data stream is only noted (takeDataStream): see liveLayoutStallRestartDue.
 func (w *liveLayoutWatch) observe(chunk string) bool {
-	if w == nil || w.fired {
+	if w == nil {
 		return false
 	}
 	text := w.tail + chunk
-	if liveNewInputStreamPattern.MatchString(text) {
+	if liveNewDataStreamPattern.MatchString(text) {
+		w.data = true
+	}
+	if !w.fired && liveNewInputStreamPattern.MatchString(text) {
 		w.fired = true
 		w.tail = ""
 		return true
@@ -58,12 +88,42 @@ func (w *liveLayoutWatch) observe(chunk string) bool {
 	return false
 }
 
+// takeDataStream reports whether a new data stream was announced since the last call.
+func (w *liveLayoutWatch) takeDataStream() bool {
+	if w == nil || !w.data {
+		return false
+	}
+	w.data = false
+	return true
+}
+
 // liveLayoutRestarts is a session's record of layout-change restarts: the request the stderr
 // watcher raises before it kills FFmpeg, and the recent restarts that count toward the cap.
 type liveLayoutRestarts struct {
-	mu        sync.Mutex
-	requested bool
-	recent    []time.Time
+	mu           sync.Mutex
+	requested    bool
+	recent       []time.Time
+	dataStreamAt time.Time
+}
+
+// noteDataStream records that FFmpeg announced a late data stream at now.
+func (r *liveLayoutRestarts) noteDataStream(now time.Time) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.dataStreamAt = now
+	r.mu.Unlock()
+}
+
+// lastDataStream is when the latest late data stream was announced (zero: never).
+func (r *liveLayoutRestarts) lastDataStream() time.Time {
+	if r == nil {
+		return time.Time{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.dataStreamAt
 }
 
 // claim records a layout-change restart at now and reports whether it is allowed under

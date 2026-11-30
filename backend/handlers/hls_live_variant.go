@@ -3,6 +3,8 @@ package handlers
 import (
 	"bufio"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,7 +19,8 @@ import (
 const liveHLSMasterLimit = 1 << 20
 
 // resolveLiveHLSVariant returns the single media playlist FFmpeg should read for a live HLS source
-// whose URL answers with a master playlist, or "" to keep reading the URL as before.
+// whose URL answers with a master playlist, or "" to keep reading the URL as before; reason then
+// says why, for the log (it never carries the URL, whose query holds the provider's session token).
 //
 // Given a master playlist, FFmpeg's default stream selection takes video from the highest
 // resolution variant and audio from whichever variant ranks first, often a different one, plus any
@@ -30,40 +33,72 @@ const liveHLSMasterLimit = 1 << 20
 // Only masters whose variants carry their own audio qualify: a variant that names an AUDIO group
 // needs the master's renditions, so the master is kept. Redirects are followed and the variant is
 // resolved against the final URL, which also spares redirectors such as pluto-for-channels a second
-// tune (each /watch request starts a new Pluto session).
-func resolveLiveHLSVariant(ctx context.Context, rawURL string, headers map[string]string) string {
+// tune (each /watch request starts a new Pluto session). A request that fails outright or answers
+// 5xx/429 is tried once more: falling back to the master is what freezes the channel at its first
+// ad break, so a transient error is worth a second request.
+func resolveLiveHLSVariant(ctx context.Context, rawURL string, headers map[string]string) (variant, reason string) {
 	client, err := netproxy.NewHTTPClientWithOptions(netproxy.HTTPClientOptions{ResponseHeaderTimeout: 15 * time.Second}, "")
 	if err != nil {
-		return ""
+		return "", "client: " + err.Error()
 	}
 	defer client.CloseIdleConnections()
+	for attempt := 1; ; attempt++ {
+		body, finalURL, reason, retry := fetchLiveHLSMaster(ctx, client, rawURL, headers)
+		if reason == "" {
+			return pickLiveHLSVariant(body, finalURL)
+		}
+		if !retry || attempt >= liveHLSVariantAttempts || ctx.Err() != nil {
+			return "", reason
+		}
+		select {
+		case <-ctx.Done():
+			return "", reason
+		case <-time.After(liveHLSVariantRetryDelay):
+		}
+	}
+}
+
+const (
+	liveHLSVariantAttempts   = 2
+	liveHLSVariantRetryDelay = 500 * time.Millisecond
+)
+
+// fetchLiveHLSMaster reads the channel URL. On failure reason is set (without the URL) and retry
+// says whether another request might succeed.
+func fetchLiveHLSMaster(ctx context.Context, client *http.Client, rawURL string, headers map[string]string) (body string, finalURL *url.URL, reason string, retry bool) {
 	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return ""
+		return "", nil, "bad URL", false
 	}
 	req.Header.Set("User-Agent", liveStreamUserAgent)
 	applyRequestHeaders(req.Header, headers)
 	resp, err := client.Do(req)
 	if err != nil {
-		return ""
+		// *url.Error repeats the URL (and its token); keep only the cause.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return "", nil, "request failed: " + err.Error(), true
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= http.StatusBadRequest {
-		return ""
+		retry := resp.StatusCode >= http.StatusInternalServerError || resp.StatusCode == http.StatusTooManyRequests
+		return "", nil, "status " + strconv.Itoa(resp.StatusCode), retry
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, liveHLSMasterLimit))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, liveHLSMasterLimit))
 	if err != nil {
-		return ""
+		return "", nil, "read failed: " + err.Error(), true
 	}
-	return pickLiveHLSVariant(string(body), resp.Request.URL)
+	return string(data), resp.Request.URL, "", false
 }
 
 // pickLiveHLSVariant chooses the highest-bandwidth variant of a master playlist, resolved against
-// base. It returns "" for a media playlist, for a master whose variants use separate audio
-// renditions, or for anything it cannot parse.
-func pickLiveHLSVariant(playlist string, base *url.URL) string {
+// base. It returns "" and the reason for a media playlist, for a master whose variants use separate
+// audio renditions, or for anything it cannot parse.
+func pickLiveHLSVariant(playlist string, base *url.URL) (variant, reason string) {
 	scanner := bufio.NewScanner(strings.NewReader(playlist))
 	scanner.Buffer(make([]byte, 0, 64*1024), liveHLSMasterLimit)
 	first := true
@@ -77,8 +112,10 @@ func pickLiveHLSVariant(playlist string, base *url.URL) string {
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if first {
+			// A UTF-8 byte order mark is not part of the tag.
+			line = strings.TrimPrefix(line, "\ufeff")
 			if !strings.HasPrefix(line, "#EXTM3U") {
-				return ""
+				return "", fmt.Sprintf("not an HLS playlist (starts %q)", liveHLSPreview(line))
 			}
 			first = false
 			continue
@@ -89,7 +126,7 @@ func pickLiveHLSVariant(playlist string, base *url.URL) string {
 		if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") {
 			attrs := parseHLSAttributes(strings.TrimPrefix(line, "#EXT-X-STREAM-INF:"))
 			if strings.TrimSpace(attrs["AUDIO"]) != "" {
-				return ""
+				return "", "variants use separate AUDIO renditions"
 			}
 			bandwidth, _ := strconv.ParseInt(attrs["BANDWIDTH"], 10, 64)
 			pending, pendingBW, sawVariant = true, bandwidth, true
@@ -105,21 +142,39 @@ func pickLiveHLSVariant(playlist string, base *url.URL) string {
 			pending = false
 		}
 	}
-	if scanner.Err() != nil || !sawVariant || bestURI == "" {
-		return ""
+	if err := scanner.Err(); err != nil {
+		return "", "parse: " + err.Error()
+	}
+	if first {
+		return "", "empty response"
+	}
+	if !sawVariant {
+		return "", "already a media playlist"
+	}
+	if bestURI == "" {
+		return "", "no variant URI"
 	}
 	ref, err := url.Parse(bestURI)
 	if err != nil {
-		return ""
+		return "", "unparsable variant URI"
 	}
 	resolved := ref
 	if base != nil {
 		resolved = base.ResolveReference(ref)
 	}
 	if scheme := strings.ToLower(resolved.Scheme); scheme != "http" && scheme != "https" {
-		return ""
+		return "", "variant URI is not http(s)"
 	}
-	return resolved.String()
+	return resolved.String(), ""
+}
+
+// liveHLSPreview is the first few characters of a response, for a log line.
+func liveHLSPreview(line string) string {
+	const max = 24
+	if len(line) > max {
+		return line[:max]
+	}
+	return line
 }
 
 // parseHLSAttributes splits an HLS attribute list (KEY=value,KEY="quoted, value").

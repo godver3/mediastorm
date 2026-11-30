@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 )
 
@@ -58,7 +59,7 @@ func TestPickLiveHLSVariant(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := pickLiveHLSVariant(tc.playlist, base); got != tc.want {
+			if got, _ := pickLiveHLSVariant(tc.playlist, base); got != tc.want {
 				t.Fatalf("variant = %q, want %q", got, tc.want)
 			}
 		})
@@ -92,17 +93,80 @@ func TestResolveLiveHLSVariantFollowsRedirectToMaster(t *testing.T) {
 	}))
 	defer redirector.Close()
 
-	got := resolveLiveHLSVariant(context.Background(), redirector.URL+"/pluto/us/watch/42", nil)
+	got, _ := resolveLiveHLSVariant(context.Background(), redirector.URL+"/pluto/us/watch/42", nil)
 	want := stitcher.URL + "/v2/stitch/hls/channel/42/3321280/playlist.m3u8?terminate=false&sid=abc&jwt=x"
 	if got != want {
 		t.Fatalf("variant = %q, want %q", got, want)
 	}
 
+	var forbiddenRequests atomic.Int32
 	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forbiddenRequests.Add(1)
 		http.Error(w, "nope", http.StatusForbidden)
 	}))
 	defer failing.Close()
-	if got := resolveLiveHLSVariant(context.Background(), failing.URL+"/master.m3u8", nil); got != "" {
-		t.Fatalf("variant for a failing source = %q, want empty", got)
+	got, reason := resolveLiveHLSVariant(context.Background(), failing.URL+"/master.m3u8?jwt=secret", nil)
+	if got != "" || reason != "status 403" {
+		t.Fatalf("failing source = (%q, %q), want (\"\", \"status 403\")", got, reason)
+	}
+	// A refusal is not retried.
+	if n := forbiddenRequests.Load(); n != 1 {
+		t.Fatalf("403 requested %d times, want 1", n)
+	}
+}
+
+// A transient 5xx is retried once: falling back to the master freezes Pluto at its first ad.
+func TestResolveLiveHLSVariantRetriesTransientFailure(t *testing.T) {
+	var requests atomic.Int32
+	stitcher := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, plutoStyleMaster)
+	}))
+	defer stitcher.Close()
+	got, reason := resolveLiveHLSVariant(context.Background(), stitcher.URL+"/master.m3u8", nil)
+	if want := stitcher.URL + "/3321280/playlist.m3u8?terminate=false&sid=abc&jwt=x"; got != want {
+		t.Fatalf("variant = %q (reason %q), want %q", got, reason, want)
+	}
+	if n := requests.Load(); n != 2 {
+		t.Fatalf("requested %d times, want 2", n)
+	}
+
+	var down atomic.Int32
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		down.Add(1)
+		http.Error(w, "busy", http.StatusBadGateway)
+	}))
+	defer dead.Close()
+	if got, reason := resolveLiveHLSVariant(context.Background(), dead.URL+"/master.m3u8", nil); got != "" || reason != "status 502" {
+		t.Fatalf("dead source = (%q, %q)", got, reason)
+	}
+	if n := down.Load(); n != liveHLSVariantAttempts {
+		t.Fatalf("dead source requested %d times, want %d", n, liveHLSVariantAttempts)
+	}
+}
+
+// Declines say why, without the URL (its query carries the provider's session token).
+func TestPickLiveHLSVariantReasons(t *testing.T) {
+	base, _ := url.Parse("https://stitcher.example/v2/master.m3u8?jwt=secret")
+	cases := map[string]struct{ playlist, want string }{
+		"bom":         {"\ufeff" + plutoStyleMaster, ""},
+		"media":       {"#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\nseg.ts\n", "already a media playlist"},
+		"audio group": {"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\nv.m3u8\n", "variants use separate AUDIO renditions"},
+		"html":        {"<html><body>Service Unavailable</body></html>", `not an HLS playlist (starts "<html><body>Service Unav")`},
+		"empty":       {"", "empty response"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, reason := pickLiveHLSVariant(tc.playlist, base)
+			if reason != tc.want {
+				t.Fatalf("reason = %q, want %q (variant %q)", reason, tc.want, got)
+			}
+			if tc.want == "" && got == "" {
+				t.Fatalf("no variant picked")
+			}
+		})
 	}
 }
