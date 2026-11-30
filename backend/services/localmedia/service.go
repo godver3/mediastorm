@@ -2393,6 +2393,14 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 	// symlinked folder inside it would be skipped, and a symlinked file would
 	// report the link's size. Follow links, guarding against cycles.
 	visited := map[string]bool{}
+	var brokenLinks, brokenVideoLinks, walkErrors, otherFiles int
+	var brokenSample, errorSample string
+	noteWalkError := func(err error) {
+		walkErrors++
+		if errorSample == "" {
+			errorSample = err.Error()
+		}
+	}
 	var walk func(dir, relBase string) error
 	walk = func(dir, relBase string) error {
 		real, err := filepath.EvalSymlinks(dir)
@@ -2407,6 +2415,7 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 		// own (possibly symlinked) path.
 		return filepath.WalkDir(real, func(realPath string, d os.DirEntry, err error) error {
 			if err != nil {
+				noteWalkError(err)
 				return nil
 			}
 			if d.IsDir() {
@@ -2422,10 +2431,20 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 			if d.Type()&os.ModeSymlink != 0 {
 				target, statErr := os.Stat(path)
 				if statErr != nil {
+					brokenLinks++
+					if isVideoFile(path) {
+						brokenVideoLinks++
+					}
+					if brokenSample == "" {
+						dest, _ := os.Readlink(path)
+						brokenSample = fmt.Sprintf("%s -> %s (%v)", path, dest, statErr)
+					}
 					return nil
 				}
 				if target.IsDir() {
-					_ = walk(path, relativePath)
+					if err := walk(path, relativePath); err != nil {
+						noteWalkError(err)
+					}
 					return nil
 				}
 				size = target.Size()
@@ -2437,6 +2456,7 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 				size = info.Size()
 			}
 			if !isVideoFile(path) {
+				otherFiles++
 				return nil
 			}
 			files = append(files, scanFileCandidate{
@@ -2448,6 +2468,18 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 		})
 	}
 	err := walk(root, "")
+	if brokenLinks > 0 || walkErrors > 0 || (len(files) == 0 && otherFiles > 0) {
+		log.Printf("[localmedia] walk root=%q videos=%d non_video_files=%d unreadable_symlinks=%d unreadable_video_symlinks=%d walk_errors=%d first_unreadable_symlink=%q first_walk_error=%q",
+			root, len(files), otherFiles, brokenLinks, brokenVideoLinks, walkErrors, brokenSample, errorSample)
+	}
+	// Nothing readable but signs that videos exist (dead video links, e.g. a
+	// symlink target unmounted in the container, or unreadable folders): fail
+	// the scan rather than report an empty root, which would delete every
+	// item in the library until the source comes back.
+	if err == nil && len(files) == 0 && (brokenVideoLinks > 0 || walkErrors > 0) {
+		err = fmt.Errorf("no readable video files under %s (%d unreadable video symlinks, %d unreadable paths); is the media mounted?",
+			root, brokenVideoLinks, walkErrors)
+	}
 	return files, err
 }
 
