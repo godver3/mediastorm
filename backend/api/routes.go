@@ -403,6 +403,8 @@ func Register(
 	protected.HandleFunc("/recommendations/personalized", handleOptions).Methods(http.MethodOptions)
 	protected.HandleFunc("/recommendations/similar", metadataHandler.GetAISimilar).Methods(http.MethodGet)
 	protected.HandleFunc("/recommendations/similar", handleOptions).Methods(http.MethodOptions)
+	protected.HandleFunc("/recommendations/status", metadataHandler.GetAIStatus).Methods(http.MethodGet)
+	protected.HandleFunc("/recommendations/status", handleOptions).Methods(http.MethodOptions)
 	protected.HandleFunc("/recommendations/custom", metadataHandler.GetAICustomRecommendations).Methods(http.MethodGet)
 	protected.HandleFunc("/recommendations/custom", handleOptions).Methods(http.MethodOptions)
 	protected.HandleFunc("/recommendations/surprise", metadataHandler.GetAISurprise).Methods(http.MethodGet)
