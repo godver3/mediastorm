@@ -864,6 +864,7 @@ func (h *VideoHandler) SetThumbnailCacheDir(baseDir string) {
 		return
 	}
 	h.thumbnailManager = NewThumbnailManager(filepath.Join(baseDir, "thumbnails"), h.ffmpegPath)
+	h.thumbnailManager.sourceBridge.streamer = h.streamer
 }
 
 // DetectCredits triggers async credits detection for a video path.
@@ -6086,28 +6087,6 @@ func (h *VideoHandler) SetLocalBaseURL(baseURL string) {
 	h.webdavMu.Lock()
 	h.localBaseURL = strings.TrimRight(parsed.String(), "/")
 	h.webdavMu.Unlock()
-}
-
-func (h *VideoHandler) buildLocalVideoStreamURL(cleanPath string) string {
-	if h == nil {
-		return ""
-	}
-	h.webdavMu.RLock()
-	base := h.localBaseURL
-	h.webdavMu.RUnlock()
-	if base == "" {
-		return ""
-	}
-	u, err := url.Parse(base)
-	if err != nil {
-		return ""
-	}
-	u.Path = "/api/video/internal-stream"
-	q := u.Query()
-	q.Set("path", cleanPath)
-	q.Set("transmux", "0")
-	u.RawQuery = q.Encode()
-	return u.String()
 }
 
 // GetHLSManager returns the HLS manager for admin/monitoring purposes.

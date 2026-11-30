@@ -911,17 +911,22 @@ func (h *VideoHandler) StartThumbnails(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sourceURL, err := h.resolveSeekableURL(r.Context(), cleanPath)
-	if err == nil && sourceURL != "" {
+	switch {
+	case err == nil && isLocalFileSource(sourceURL):
+		// Local library items and recordings: ffmpeg reads the file itself.
+		log.Printf("[thumbnails] using local file key=%s path=%q", thumbnailKey(cleanPath), cleanPath)
+	case err == nil && sourceURL != "":
 		log.Printf("[thumbnails] using seekable direct URL key=%s path=%q", thumbnailKey(cleanPath), cleanPath)
-	} else {
-		sourceURL = h.buildLocalVideoStreamURL(cleanPath)
-		if sourceURL != "" {
-			log.Printf("[thumbnails] using local stream proxy key=%s path=%q", thumbnailKey(cleanPath), cleanPath)
-		} else {
-			log.Printf("[thumbnails] no seekable URL for %q: %v", cleanPath, err)
-			http.Error(w, "no seekable URL available", http.StatusNotImplemented)
-			return
-		}
+	case h.streamer != nil:
+		// Plex/Jellyfin items and anything else without a direct URL are read
+		// through the stream provider in process. The access check above has
+		// already run for this caller.
+		sourceURL = cleanPath
+		log.Printf("[thumbnails] using stream provider key=%s path=%q", thumbnailKey(cleanPath), cleanPath)
+	default:
+		log.Printf("[thumbnails] no seekable URL for %q: %v", cleanPath, err)
+		http.Error(w, "no seekable URL available", http.StatusNotImplemented)
+		return
 	}
 
 	toneMap := parseThumbnailToneMapHint(r, dvProfile) || thumbnailNeedsToneMap(h.getCachedMetadata(cleanPath))

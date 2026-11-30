@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"novastream/internal/torboxrate"
+	"novastream/services/streaming"
 )
 
 const thumbnailSourcePrewarmTimeout = 15 * time.Second
@@ -50,6 +51,10 @@ type thumbnailSourceBridge struct {
 	baseURL  string
 	secret   string
 	err      error
+	// streamer serves sources that have no fetchable URL (Plex and Jellyfin
+	// library items, provider paths without a direct URL) in process, so
+	// generation never needs an unauthenticated loopback request.
+	streamer streaming.Provider
 }
 
 type thumbnailSourceSession struct {
@@ -164,6 +169,9 @@ func (b *thumbnailSourceBridge) serveHTTP(w http.ResponseWriter, r *http.Request
 }
 
 func (b *thumbnailSourceBridge) doRequest(ctx context.Context, method string, session thumbnailSourceSession, sourceHeaders http.Header) (*http.Response, error) {
+	if !isHTTPSourceURL(session.sourceURL) {
+		return b.doProviderRequest(ctx, method, session.sourceURL, sourceHeaders)
+	}
 	isTorboxDownload := torboxrate.IsDownloadURL(session.sourceURL)
 	for attempt := 0; ; attempt++ {
 		if isTorboxDownload {
@@ -197,6 +205,59 @@ func (b *thumbnailSourceBridge) doRequest(ctx context.Context, method string, se
 		}
 		log.Printf("[thumbnails] TorBox CDN rate limited source bridge; retrying after %s", delay.Round(time.Millisecond))
 	}
+}
+
+// doProviderRequest reads a stream path through the backend's own streaming
+// provider and shapes the result like an upstream HTTP response.
+func (b *thumbnailSourceBridge) doProviderRequest(ctx context.Context, method, path string, sourceHeaders http.Header) (*http.Response, error) {
+	if b.streamer == nil {
+		return nil, fmt.Errorf("no stream provider for %q", path)
+	}
+	resp, err := b.streamer.Stream(ctx, streaming.Request{
+		Path:        path,
+		Method:      method,
+		RangeHeader: sourceHeaders.Get("Range"),
+		IfRange:     sourceHeaders.Get("If-Range"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	headers := http.Header{}
+	if resp.Headers != nil {
+		headers = resp.Headers.Clone()
+	}
+	if headers.Get("Content-Length") == "" && resp.ContentLength > 0 {
+		headers.Set("Content-Length", fmt.Sprintf("%d", resp.ContentLength))
+	}
+	status := resp.Status
+	if status == 0 {
+		status = http.StatusOK
+		if headers.Get("Content-Range") != "" {
+			status = http.StatusPartialContent
+		}
+	}
+	body := resp.Body
+	if body == nil {
+		body = http.NoBody
+	}
+	return &http.Response{StatusCode: status, Header: headers, Body: body, ContentLength: resp.ContentLength}, nil
+}
+
+// isHTTPSourceURL reports whether a thumbnail source is fetched over HTTP(S),
+// as opposed to a local file or a provider stream path.
+func isHTTPSourceURL(source string) bool {
+	lower := strings.ToLower(strings.TrimSpace(source))
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+}
+
+// isLocalFileSource reports whether a thumbnail source is a file on this host
+// (local library items and recordings), which ffmpeg reads directly.
+func isLocalFileSource(source string) bool {
+	if isHTTPSourceURL(source) || !filepath.IsAbs(source) {
+		return false
+	}
+	info, err := os.Stat(source)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func applyRawHTTPHeaders(headers http.Header, raw string) {
@@ -297,6 +358,9 @@ func (m *ThumbnailManager) ffmpegHTTPOptions() []string {
 }
 
 func (m *ThumbnailManager) frameInput(key, sourceURL, authHeader string) (string, string, []string) {
+	if isLocalFileSource(sourceURL) {
+		return sourceURL, "", nil
+	}
 	bridgeURL, bridgeErr := m.sourceBridge.register(key, sourceURL, authHeader)
 	httpOptions := m.ffmpegHTTPOptions()
 	if m.sharedProtocolAvailable() {
@@ -413,7 +477,8 @@ func (m *ThumbnailManager) pruneSharedSourceCache(now time.Time) {
 }
 
 func (m *ThumbnailManager) prewarm(cleanPath, sourceURL, authHeader string) {
-	if m == nil || strings.TrimSpace(sourceURL) == "" {
+	// Only remote HTTP sources benefit from a warm connection.
+	if m == nil || !isHTTPSourceURL(sourceURL) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), thumbnailSourcePrewarmTimeout)

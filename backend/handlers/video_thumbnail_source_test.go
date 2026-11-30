@@ -6,12 +6,22 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"novastream/internal/torboxrate"
+	"novastream/services/streaming"
 )
+
+type thumbnailStreamFunc func(context.Context, streaming.Request) (*streaming.Response, error)
+
+func (f thumbnailStreamFunc) Stream(ctx context.Context, req streaming.Request) (*streaming.Response, error) {
+	return f(ctx, req)
+}
 
 type thumbnailRoundTripFunc func(*http.Request) (*http.Response, error)
 
@@ -123,5 +133,112 @@ func TestThumbnailSourceBridgeRetriesTorBox429AfterSharedCooldown(t *testing.T) 
 	}
 	if got := atomic.LoadInt64(&hits); got != 2 {
 		t.Fatalf("upstream hits = %d, want 2", got)
+	}
+}
+
+func TestThumbnailSourceBridgeServesProviderPathsInProcess(t *testing.T) {
+	key := strings.Repeat("b", 24)
+	var gotReq streaming.Request
+	bridge := &thumbnailSourceBridge{
+		secret:   "test-secret",
+		sessions: map[string]thumbnailSourceSession{key: {sourceURL: "plexmedia:item-1"}},
+		client: &http.Client{Transport: thumbnailRoundTripFunc(func(*http.Request) (*http.Response, error) {
+			t.Fatal("provider path must not be fetched over HTTP")
+			return nil, nil
+		})},
+		streamer: thumbnailStreamFunc(func(_ context.Context, req streaming.Request) (*streaming.Response, error) {
+			gotReq = req
+			return &streaming.Response{
+				Body:          io.NopCloser(strings.NewReader("xyz")),
+				Headers:       http.Header{"Content-Range": []string{"bytes 10-12/500"}},
+				ContentLength: 3,
+			}, nil
+		}),
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/thumbnail-source/test-secret/"+key, nil)
+	req.Header.Set("Range", "bytes=10-12")
+	rec := httptest.NewRecorder()
+	bridge.serveHTTP(rec, req)
+
+	if gotReq.Path != "plexmedia:item-1" || gotReq.RangeHeader != "bytes=10-12" || gotReq.Method != http.MethodGet {
+		t.Fatalf("provider request = %+v", gotReq)
+	}
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "xyz" {
+		t.Fatalf("response = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Length"); got != "3" {
+		t.Fatalf("response Content-Length = %q", got)
+	}
+}
+
+func TestThumbnailSourceBridgeProviderPathWithoutStreamerFails(t *testing.T) {
+	key := strings.Repeat("c", 24)
+	bridge := &thumbnailSourceBridge{
+		secret:   "test-secret",
+		sessions: map[string]thumbnailSourceSession{key: {sourceURL: "jellyfinmedia:item-2"}},
+		client:   &http.Client{},
+	}
+	rec := httptest.NewRecorder()
+	bridge.serveHTTP(rec, httptest.NewRequest(http.MethodGet, "/thumbnail-source/test-secret/"+key, nil))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+}
+
+func TestThumbnailFrameInputReadsLocalFilesDirectly(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "Movie (2020).mkv")
+	if err := os.WriteFile(file, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manager := &ThumbnailManager{baseDir: t.TempDir(), sourceBridge: newThumbnailSourceBridge()}
+	input, auth, options := manager.frameInput(strings.Repeat("d", 24), file, "")
+	if input != file || auth != "" || len(options) != 0 {
+		t.Fatalf("frameInput = %q %q %v, want the file path with no HTTP options", input, auth, options)
+	}
+}
+
+func TestThumbnailSourceKinds(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "rec.ts")
+	if err := os.WriteFile(file, []byte("ts"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		source     string
+		http, file bool
+	}{
+		{"https://cdn.example/a.mkv", true, false},
+		{"HTTP://host/webdav/a.mkv", true, false},
+		{file, false, true},
+		{filepath.Dir(file), false, false},
+		{"/debrid/torbox/1/file/2/missing.mkv", false, false},
+		{"plexmedia:item-1", false, false},
+		{"localmedia:item-2", false, false},
+	}
+	for _, tc := range cases {
+		if got := isHTTPSourceURL(tc.source); got != tc.http {
+			t.Errorf("isHTTPSourceURL(%q) = %t", tc.source, got)
+		}
+		if got := isLocalFileSource(tc.source); got != tc.file {
+			t.Errorf("isLocalFileSource(%q) = %t", tc.source, got)
+		}
+	}
+}
+
+func TestThumbnailPrewarmSkipsNonHTTPSources(t *testing.T) {
+	manager := &ThumbnailManager{
+		sourceBridge: &thumbnailSourceBridge{
+			sessions: map[string]thumbnailSourceSession{},
+			streamer: thumbnailStreamFunc(func(context.Context, streaming.Request) (*streaming.Response, error) {
+				t.Fatal("prewarm must not open non-HTTP sources")
+				return nil, nil
+			}),
+		},
+		prewarmed: map[string]time.Time{},
+	}
+	manager.prewarm("localmedia:item", "/srv/media/movie.mkv", "")
+	manager.prewarm("plexmedia:item", "plexmedia:item", "")
+	if len(manager.prewarmed) != 0 {
+		t.Fatalf("prewarmed = %v", manager.prewarmed)
 	}
 }
