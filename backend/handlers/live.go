@@ -728,7 +728,8 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 			args = append(args, "-headers", headerArg)
 		}
 		if stremioHLS {
-			args = append(args, "-allowed_extensions", "ALL", "-allowed_segment_extensions", "ALL", "-extension_picky", "0")
+			args = append(args, "-allowed_extensions", "ALL", "-allowed_segment_extensions", "ALL", "-extension_picky", "0",
+				"-seg_format_options", liveHLSSegmentFormatOptions)
 		}
 	}
 

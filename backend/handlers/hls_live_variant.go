@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -18,28 +19,40 @@ import (
 // liveHLSMasterLimit bounds how much of an upstream playlist is read while choosing a variant.
 const liveHLSMasterLimit = 1 << 20
 
-// resolveLiveHLSVariant returns the single media playlist FFmpeg should read for a live HLS source
-// whose URL answers with a master playlist, or "" to keep reading the URL as before; reason then
-// says why, for the log (it never carries the URL, whose query holds the provider's session token).
+// liveHLSPick is what FFmpeg should read instead of a live channel's master playlist: one muxed
+// variant (Variant), or, when the variants take their audio from renditions, a master trimmed to
+// one variant and its default audio rendition (Master, the playlist text with absolute URIs).
+type liveHLSPick struct {
+	Variant string
+	Master  string
+}
+
+func (p liveHLSPick) found() bool { return p.Variant != "" || p.Master != "" }
+
+// resolveLiveHLSVariant returns what FFmpeg should read for a live HLS source whose URL answers
+// with a master playlist, or nothing to keep reading the URL as before; reason then says why, for
+// the log (it never carries the URL, whose query holds the provider's session token).
 //
 // Given a master playlist, FFmpeg's default stream selection takes video from the highest
 // resolution variant and audio from whichever variant ranks first, often a different one, plus any
-// WebVTT rendition. On Pluto TV (and stitched-ad FAST channels in general) those are three separate
-// live playlists that splice ads in independently: at the first ad break their timestamps jump at
-// different moments, the HLS demuxer's cross-playlist interleaving stalls, and the session stops
-// producing segments for good. One muxed variant keeps audio and video on a single timeline. It is
-// also the bandwidth of one rendition instead of two or three.
+// WebVTT rendition, and it opens every variant's playlist. On Pluto TV (and stitched-ad FAST
+// channels in general) those are separate live playlists that splice ads in independently: at an ad
+// break their timestamps jump at different moments, new streams appear, the HLS demuxer's
+// cross-playlist interleaving stalls, and the session stops producing segments. One muxed variant
+// keeps audio and video on a single timeline. A master whose variants take their audio from
+// renditions (Pluto's US channels) cannot be read as one playlist; it is trimmed to the variant and
+// its one audio rendition, which splice their ads in step. Either is also the bandwidth of one
+// rendition instead of several.
 //
-// Only masters whose variants carry their own audio qualify: a variant that names an AUDIO group
-// needs the master's renditions, so the master is kept. Redirects are followed and the variant is
-// resolved against the final URL, which also spares redirectors such as pluto-for-channels a second
-// tune (each /watch request starts a new Pluto session). A request that fails outright or answers
-// 5xx/429 is tried once more: falling back to the master is what freezes the channel at its first
-// ad break, so a transient error is worth a second request.
-func resolveLiveHLSVariant(ctx context.Context, rawURL string, headers map[string]string) (variant, reason string) {
+// Redirects are followed and URIs are resolved against the final URL, which also spares
+// redirectors such as pluto-for-channels a second tune (each /watch request starts a new Pluto
+// session). A request that fails outright or answers 5xx/429 is tried once more: falling back to
+// the master is what freezes the channel at an ad break, so a transient error is worth a second
+// request.
+func resolveLiveHLSVariant(ctx context.Context, rawURL string, headers map[string]string) (pick liveHLSPick, reason string) {
 	client, err := netproxy.NewHTTPClientWithOptions(netproxy.HTTPClientOptions{ResponseHeaderTimeout: 15 * time.Second}, "")
 	if err != nil {
-		return "", "client: " + err.Error()
+		return liveHLSPick{}, "client: " + err.Error()
 	}
 	defer client.CloseIdleConnections()
 	for attempt := 1; ; attempt++ {
@@ -48,11 +61,11 @@ func resolveLiveHLSVariant(ctx context.Context, rawURL string, headers map[strin
 			return pickLiveHLSVariant(body, finalURL)
 		}
 		if !retry || attempt >= liveHLSVariantAttempts || ctx.Err() != nil {
-			return "", reason
+			return liveHLSPick{}, reason
 		}
 		select {
 		case <-ctx.Done():
-			return "", reason
+			return liveHLSPick{}, reason
 		case <-time.After(liveHLSVariantRetryDelay):
 		}
 	}
@@ -96,18 +109,25 @@ func fetchLiveHLSMaster(ctx context.Context, client *http.Client, rawURL string,
 }
 
 // pickLiveHLSVariant chooses the highest-bandwidth variant of a master playlist, resolved against
-// base. It returns "" and the reason for a media playlist, for a master whose variants use separate
-// audio renditions, or for anything it cannot parse.
-func pickLiveHLSVariant(playlist string, base *url.URL) (variant, reason string) {
+// base: the variant itself when it carries its audio, else a master trimmed to it and the default
+// rendition (else the first) of its audio group. It returns nothing and the reason for a media
+// playlist or for anything it cannot parse.
+func pickLiveHLSVariant(playlist string, base *url.URL) (pick liveHLSPick, reason string) {
 	scanner := bufio.NewScanner(strings.NewReader(playlist))
 	scanner.Buffer(make([]byte, 0, 64*1024), liveHLSMasterLimit)
+	type audioRendition struct {
+		line, uri string
+		isDefault bool
+	}
+	audioGroups := map[string][]audioRendition{}
 	first := true
 	var (
-		pending    bool
-		pendingBW  int64
-		bestBW     int64 = -1
-		bestURI    string
-		sawVariant bool
+		pending              string // the #EXT-X-STREAM-INF line awaiting its URI
+		pendingBW            int64
+		bestBW               int64 = -1
+		bestURI, bestInf     string
+		version, independent string
+		sawVariant           bool
 	)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -115,58 +135,114 @@ func pickLiveHLSVariant(playlist string, base *url.URL) (variant, reason string)
 			// A UTF-8 byte order mark is not part of the tag.
 			line = strings.TrimPrefix(line, "\ufeff")
 			if !strings.HasPrefix(line, "#EXTM3U") {
-				return "", fmt.Sprintf(liveHLSReasonNotPlaylist+" (starts %q)", liveHLSPreview(line))
+				return liveHLSPick{}, fmt.Sprintf(liveHLSReasonNotPlaylist+" (starts %q)", liveHLSPreview(line))
 			}
 			first = false
 			continue
 		}
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") {
+		switch {
+		case line == "":
+		case strings.HasPrefix(line, "#EXT-X-VERSION:"):
+			version = line
+		case line == "#EXT-X-INDEPENDENT-SEGMENTS":
+			independent = line
+		case strings.HasPrefix(line, "#EXT-X-MEDIA:"):
+			attrs := parseHLSAttributes(strings.TrimPrefix(line, "#EXT-X-MEDIA:"))
+			if strings.EqualFold(attrs["TYPE"], "AUDIO") {
+				group := attrs["GROUP-ID"]
+				audioGroups[group] = append(audioGroups[group], audioRendition{
+					line: line, uri: strings.TrimSpace(attrs["URI"]), isDefault: strings.EqualFold(attrs["DEFAULT"], "YES"),
+				})
+			}
+		case strings.HasPrefix(line, "#EXT-X-STREAM-INF:"):
 			attrs := parseHLSAttributes(strings.TrimPrefix(line, "#EXT-X-STREAM-INF:"))
-			if strings.TrimSpace(attrs["AUDIO"]) != "" {
-				return "", "variants use separate AUDIO renditions"
-			}
-			bandwidth, _ := strconv.ParseInt(attrs["BANDWIDTH"], 10, 64)
-			pending, pendingBW, sawVariant = true, bandwidth, true
-			continue
-		}
-		if strings.HasPrefix(line, "#") {
-			continue
-		}
-		if pending {
+			pendingBW, _ = strconv.ParseInt(attrs["BANDWIDTH"], 10, 64)
+			pending, sawVariant = line, true
+		case strings.HasPrefix(line, "#"):
+		case pending != "":
 			if pendingBW > bestBW {
-				bestBW, bestURI = pendingBW, line
+				bestBW, bestURI, bestInf = pendingBW, line, pending
 			}
-			pending = false
+			pending = ""
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return "", "parse: " + err.Error()
+		return liveHLSPick{}, "parse: " + err.Error()
 	}
 	if first {
-		return "", "empty response"
+		return liveHLSPick{}, "empty response"
 	}
 	if !sawVariant {
-		return "", liveHLSReasonMediaPlaylist
+		return liveHLSPick{}, liveHLSReasonMediaPlaylist
 	}
 	if bestURI == "" {
-		return "", "no variant URI"
+		return liveHLSPick{}, "no variant URI"
 	}
-	ref, err := url.Parse(bestURI)
-	if err != nil {
-		return "", "unparsable variant URI"
+	variant, reason := resolveLiveHLSPlaylistURI(base, bestURI)
+	if reason != "" {
+		return liveHLSPick{}, "variant " + reason
 	}
-	resolved := ref
-	if base != nil {
-		resolved = base.ResolveReference(ref)
+	group := strings.TrimSpace(parseHLSAttributes(strings.TrimPrefix(bestInf, "#EXT-X-STREAM-INF:"))["AUDIO"])
+	if group == "" {
+		return liveHLSPick{Variant: variant}, ""
 	}
-	if scheme := strings.ToLower(resolved.Scheme); scheme != "http" && scheme != "https" {
-		return "", "variant URI is not http(s)"
+	renditions := audioGroups[group]
+	if len(renditions) == 0 {
+		return liveHLSPick{}, "the variant's AUDIO group is not in the master"
 	}
-	return resolved.String(), ""
+	chosen := 0
+	for i, rendition := range renditions {
+		if rendition.isDefault && !renditions[chosen].isDefault {
+			chosen = i
+		}
+	}
+	if renditions[chosen].uri == "" {
+		// A rendition without a URI is the variant's own muxed audio.
+		return liveHLSPick{Variant: variant}, ""
+	}
+	audio, reason := resolveLiveHLSPlaylistURI(base, renditions[chosen].uri)
+	if reason != "" {
+		return liveHLSPick{}, "audio rendition " + reason
+	}
+	var master strings.Builder
+	master.WriteString("#EXTM3U\n")
+	for _, tag := range []string{version, independent} {
+		if tag != "" {
+			master.WriteString(tag + "\n")
+		}
+	}
+	master.WriteString(liveHLSURIAttribute.ReplaceAllLiteralString(renditions[chosen].line, `URI="`+audio+`"`) + "\n")
+	// Subtitle and caption renditions stay out: FFmpeg would only open (or refuse) more playlists.
+	attrs := liveHLSRenditionRefs.ReplaceAllString(","+strings.TrimPrefix(bestInf, "#EXT-X-STREAM-INF:"), "")
+	master.WriteString("#EXT-X-STREAM-INF:" + strings.TrimPrefix(attrs, ",") + "\n")
+	master.WriteString(variant + "\n")
+	return liveHLSPick{Master: master.String()}, ""
 }
+
+var (
+	liveHLSURIAttribute  = regexp.MustCompile(`URI="[^"]*"`)
+	liveHLSRenditionRefs = regexp.MustCompile(`,(?:SUBTITLES|CLOSED-CAPTIONS)=(?:"[^"]*"|[^,]*)`)
+)
+
+// resolveLiveHLSPlaylistURI resolves a playlist URI of the master against base; reason says why it
+// cannot be read.
+func resolveLiveHLSPlaylistURI(base *url.URL, uri string) (resolved, reason string) {
+	ref, err := url.Parse(uri)
+	if err != nil {
+		return "", "URI is unparsable"
+	}
+	if base != nil {
+		ref = base.ResolveReference(ref)
+	}
+	if scheme := strings.ToLower(ref.Scheme); scheme != "http" && scheme != "https" {
+		return "", "URI is not http(s)"
+	}
+	return ref.String(), ""
+}
+
+// liveHLSSegmentFormatOptions are the options FFmpeg's HLS demuxer passes to its segment (MPEG-TS)
+// demuxer: keep the streams when a segment's PMT moves them to new PIDs (merge_pmt_versions).
+const liveHLSSegmentFormatOptions = "merge_pmt_versions=1"
 
 // Reasons pickLiveHLSVariant gives for an input that is certainly not a master playlist.
 const (

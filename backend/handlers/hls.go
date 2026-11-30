@@ -3019,10 +3019,24 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 	// One muxed variant instead of FFmpeg's pick across a master's renditions (hls_live_variant.go).
 	if hlsInput && inputArg == session.Path && proxyBody == nil && !session.LiveTuning.HDHomeRunInput &&
 		strings.TrimSpace(session.LiveTuning.ProxyURL) == "" {
-		if variant, reason := resolveLiveHLSVariant(ctx, session.Path, inputHeaders); variant != "" {
-			inputArg = variant
+		pick, reason := resolveLiveHLSVariant(ctx, session.Path, inputHeaders)
+		if pick.Master != "" {
+			// Variants with separate audio: one variant and its audio rendition, served as a
+			// trimmed master. Still two playlists, so a stall keeps the short budget.
+			masterURL, stopMaster, err := serveLiveHLSMaster(ctx, pick.Master)
+			if err != nil {
+				log.Printf("[hls] live session %s: reading the channel URL as is (trimmed master: %v)", session.ID, err)
+				masterInput = true
+			} else {
+				defer stopMaster()
+				inputArg = masterURL
+				masterInput = true
+				log.Printf("[hls] live session %s: reading one variant and its audio rendition of the master playlist", session.ID)
+			}
+		} else if pick.Variant != "" {
+			inputArg = pick.Variant
 			log.Printf("[hls] live session %s: reading one muxed variant of the master playlist: %s",
-				session.ID, requestsecurity.URLForLog(variant))
+				session.ID, requestsecurity.URLForLog(pick.Variant))
 		} else {
 			log.Printf("[hls] live session %s: reading the channel URL as is (no single variant: %s)", session.ID, reason)
 			masterInput = liveHLSMaybeMaster(reason)
@@ -3135,6 +3149,11 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 				"-allowed_extensions", "ALL",
 				"-allowed_segment_extensions", "ALL",
 				"-extension_picky", "0",
+				// Stitched-ad channels (Pluto TV) move the elementary streams to new PIDs at an
+				// ad or bumper boundary. Without this the segment demuxer opens new streams the
+				// output does not map: the output stops (video, audio or both) until a restart,
+				// which on Pluto opens a new session and starts its pre-roll again.
+				"-seg_format_options", liveHLSSegmentFormatOptions,
 			)
 		}
 	}
