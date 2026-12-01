@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -30,9 +31,10 @@ const (
 	LoadModeBalanced LoadMode = "balanced"
 )
 
-// ParseLoadMode reads a config value; anything but "balanced" is fill.
+// ParseLoadMode reads a config value (case-insensitive); anything but
+// "balanced" is fill.
 func ParseLoadMode(s string) LoadMode {
-	if LoadMode(s) == LoadModeBalanced {
+	if LoadMode(strings.ToLower(strings.TrimSpace(s))) == LoadModeBalanced {
 		return LoadModeBalanced
 	}
 	return LoadModeFill

@@ -31,7 +31,7 @@ func hosts(pps []*providerPool) []string {
 }
 
 func TestParseLoadMode(t *testing.T) {
-	for in, want := range map[string]LoadMode{"balanced": LoadModeBalanced, "fill": LoadModeFill, "": LoadModeFill, "junk": LoadModeFill} {
+	for in, want := range map[string]LoadMode{"balanced": LoadModeBalanced, " Balanced ": LoadModeBalanced, "fill": LoadModeFill, "": LoadModeFill, "junk": LoadModeFill} {
 		if got := ParseLoadMode(in); got != want {
 			t.Errorf("ParseLoadMode(%q) = %q, want %q", in, got, want)
 		}

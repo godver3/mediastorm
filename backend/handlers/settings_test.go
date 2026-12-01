@@ -554,3 +554,29 @@ func TestSettingsPutKeepsQualityPresets(t *testing.T) {
 		t.Error("the quality preset sync task was dropped")
 	}
 }
+
+func TestSettingsHandlerPutSettingsKeepsUsenetLoadModeWhenOmitted(t *testing.T) {
+	mgr := config.NewManager(filepath.Join(t.TempDir(), "settings.json"))
+	initial := config.DefaultSettings()
+	initial.UsenetPool.LoadMode = config.UsenetLoadModeBalanced
+	if err := mgr.Save(initial); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	handler := NewSettingsHandler(mgr)
+
+	payload := config.DefaultSettings()
+	payload.UsenetPool.LoadMode = ""
+	buf, _ := json.Marshal(payload)
+	rec := httptest.NewRecorder()
+	handler.PutSettings(rec, httptest.NewRequest(http.MethodPut, "/api/settings", bytes.NewReader(buf)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	saved, err := mgr.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if saved.UsenetPool.LoadMode != config.UsenetLoadModeBalanced {
+		t.Fatalf("load mode = %q, want balanced", saved.UsenetPool.LoadMode)
+	}
+}

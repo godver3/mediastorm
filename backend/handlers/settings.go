@@ -983,6 +983,11 @@ func (h *SettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 	if keepSportsLeagues {
 		s.Sports.EnabledLeagues = oldSettings.Sports.EnabledLeagues
 	}
+	// A client that omits usenetPool keeps the saved server load mode.
+	keepUsenetLoadMode := strings.TrimSpace(s.UsenetPool.LoadMode) == ""
+	if keepUsenetLoadMode {
+		s.UsenetPool.LoadMode = oldSettings.UsenetPool.LoadMode
+	}
 
 	// The Jellyfin bridge is configured on the Integrations page (which
 	// applies changes live); a settings-page save keeps what is stored.
@@ -1047,6 +1052,9 @@ func (h *SettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if keepSportsLeagues {
 			s.Sports.EnabledLeagues = cur.Sports.EnabledLeagues
+		}
+		if keepUsenetLoadMode {
+			s.UsenetPool.LoadMode = cur.UsenetPool.LoadMode
 		}
 		s.JellyfinBridge = cur.JellyfinBridge
 		s.QualityPresets = cur.QualityPresets

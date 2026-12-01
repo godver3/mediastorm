@@ -3262,7 +3262,9 @@ func (m *Manager) loadUncached() (Settings, error) {
 		s.SABnzbd.Enabled = &sabnzbdEnabled
 	}
 	s.UsenetEngines = normalizeEnabledUsenetEngines(backfillUsenetEngineDefaults(s.UsenetEngines))
-	if s.UsenetPool.LoadMode != UsenetLoadModeBalanced {
+	if strings.EqualFold(strings.TrimSpace(s.UsenetPool.LoadMode), UsenetLoadModeBalanced) {
+		s.UsenetPool.LoadMode = UsenetLoadModeBalanced
+	} else {
 		s.UsenetPool.LoadMode = UsenetLoadModeFill
 	}
 
