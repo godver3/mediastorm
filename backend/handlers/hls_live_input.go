@@ -32,3 +32,23 @@ func startLiveHLSInputRelay(ctx context.Context, upstream, proxyURL string, head
 	}
 	return relay, err
 }
+
+// startLiveHLSLayoutRelay relays a picked live variant (or trimmed master) to FFmpeg with its
+// segments rewritten to one stream layout per playlist (hlsrelay.StartNormalized).
+func startLiveHLSLayoutRelay(ctx context.Context, upstream string, headers map[string]string) (*hlsrelay.Relay, error) {
+	client, err := netproxy.NewHTTPClientWithOptions(netproxy.HTTPClientOptions{
+		ResponseHeaderTimeout: 15 * time.Second,
+	}, "")
+	if err != nil {
+		return nil, err
+	}
+	client.Jar, _ = cookiejar.New(nil)
+	requestHeaders := make(http.Header)
+	requestHeaders.Set("User-Agent", liveStreamUserAgent)
+	applyRequestHeaders(requestHeaders, headers)
+	relay, err := hlsrelay.StartNormalized(ctx, upstream, requestHeaders, client)
+	if err != nil {
+		client.CloseIdleConnections()
+	}
+	return relay, err
+}

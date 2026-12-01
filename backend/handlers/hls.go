@@ -3016,6 +3016,8 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 	hlsInput := hlsUpstream || session.LiveTuning.ForceHLSInput || inputLooksLikeHLS(session.Path)
 	// FFmpeg reads a (possibly) master playlist: stalls get the short budget (liveStallTimeout).
 	masterInput := false
+	// FFmpeg reads a variant picked from the channel's master (or a trimmed master).
+	picked := false
 	// One muxed variant instead of FFmpeg's pick across a master's renditions (hls_live_variant.go).
 	if hlsInput && inputArg == session.Path && proxyBody == nil && !session.LiveTuning.HDHomeRunInput &&
 		strings.TrimSpace(session.LiveTuning.ProxyURL) == "" {
@@ -3029,17 +3031,30 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 				masterInput = true
 			} else {
 				defer stopMaster()
-				inputArg = masterURL
+				inputArg, picked = masterURL, true
 				masterInput = true
 				log.Printf("[hls] live session %s: reading one variant and its audio rendition of the master playlist", session.ID)
 			}
 		} else if pick.Variant != "" {
-			inputArg = pick.Variant
+			inputArg, picked = pick.Variant, true
 			log.Printf("[hls] live session %s: reading one muxed variant of the master playlist: %s",
 				session.ID, requestsecurity.URLForLog(pick.Variant))
 		} else {
 			log.Printf("[hls] live session %s: reading the channel URL as is (no single variant: %s)", session.ID, reason)
 			masterInput = liveHLSMaybeMaster(reason)
+		}
+	}
+	// The timeshift backlog reads the source itself, not the relay below (which ends with this run).
+	backlogInput := inputArg
+	if picked {
+		// FFmpeg reads the picked variant through a relay that gives every segment one stream
+		// layout (hlsrelay.StartNormalized): stitched ads move the streams to other PIDs.
+		relay, err := startLiveHLSLayoutRelay(ctx, inputArg, inputHeaders)
+		if err != nil {
+			log.Printf("[hls] live session %s: reading the variant without the layout relay: %v", session.ID, err)
+		} else {
+			defer relay.Close()
+			inputArg = relay.URL
 		}
 	}
 	if proxyURL := strings.TrimSpace(session.LiveTuning.ProxyURL); proxyURL != "" && inputArg == session.Path && proxyBody == nil {
@@ -3149,11 +3164,6 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 				"-allowed_extensions", "ALL",
 				"-allowed_segment_extensions", "ALL",
 				"-extension_picky", "0",
-				// Stitched-ad channels (Pluto TV) move the elementary streams to new PIDs at an
-				// ad or bumper boundary. Without this the segment demuxer opens new streams the
-				// output does not map: the output stops (video, audio or both) until a restart,
-				// which on Pluto opens a new session and starts its pre-roll again.
-				"-seg_format_options", liveHLSSegmentFormatOptions,
 			)
 		}
 	}
@@ -3168,7 +3178,7 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 		// The part of the source's own DVR window the timeshift window covers (hls_live_backlog.go);
 		// the live encode then starts with the source segment after it.
 		var liveStartIndex int
-		startNumber, liveStartIndex = m.prepareLiveBacklog(ctx, session, session.Path, inputArg, inputHeaders)
+		startNumber, liveStartIndex = m.prepareLiveBacklog(ctx, session, session.Path, backlogInput, inputHeaders)
 		if liveStartIndex < 0 {
 			args = append(args, "-live_start_index", strconv.Itoa(liveStartIndex))
 		}

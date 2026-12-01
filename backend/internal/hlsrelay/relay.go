@@ -21,6 +21,16 @@ import (
 type resource struct {
 	url       string
 	normalize bool
+	// Layout mode (StartNormalized): the media playlist a segment belongs to, and its AES-128 key
+	// URL and IV (hex) when encrypted.
+	layout  string
+	key, iv string
+	// only keeps one kind of stream in a playlist's segments: a variant whose audio comes from
+	// a rendition carries video only, the rendition audio only (tsOther: both).
+	only tsKind
+	// The segment's discontinuity group and wall-clock start (Unix ms; 0: unknown).
+	discontinuity int
+	programTime   int64
 }
 
 type entry struct {
@@ -43,6 +53,11 @@ type Relay struct {
 	paths     map[resource]string
 	next      uint64
 	closeOnce sync.Once
+	// Layout mode (StartNormalized).
+	layout  bool
+	layouts map[string]*tsLayout
+	keys    map[string][]byte
+	epoch   int64 // the first anchored segment's wall-clock start (Unix ms)
 }
 
 // Start binds only to loopback and exposes opaque, unguessable resource paths.
@@ -184,7 +199,7 @@ func (p *Relay) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Relative resources are resolved against the final URL after redirects.
-		playlist, err := p.rewritePlaylist(string(body), resp.Request.URL)
+		playlist, err := p.rewritePlaylistFor(string(body), resp.Request.URL, e.only)
 		if err != nil {
 			http.Error(w, "invalid upstream HLS resources", http.StatusBadGateway)
 			return
@@ -194,6 +209,10 @@ func (p *Relay) serve(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodHead {
 			io.WriteString(w, playlist)
 		}
+		return
+	}
+	if e.layout != "" {
+		p.serveLayoutSegment(ctx, w, r, e, reader)
 		return
 	}
 	offset := 0

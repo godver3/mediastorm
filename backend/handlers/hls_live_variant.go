@@ -240,10 +240,6 @@ func resolveLiveHLSPlaylistURI(base *url.URL, uri string) (resolved, reason stri
 	return ref.String(), ""
 }
 
-// liveHLSSegmentFormatOptions are the options FFmpeg's HLS demuxer passes to its segment (MPEG-TS)
-// demuxer: keep the streams when a segment's PMT moves them to new PIDs (merge_pmt_versions).
-const liveHLSSegmentFormatOptions = "merge_pmt_versions=1"
-
 // Reasons pickLiveHLSVariant gives for an input that is certainly not a master playlist.
 const (
 	liveHLSReasonMediaPlaylist = "already a media playlist"
