@@ -43,7 +43,9 @@ func localhostOnlyMiddleware(next http.Handler) http.Handler {
 // built-in transcoder) connect directly and never set these headers.
 func directLoopbackOnlyMiddleware(next http.Handler) http.Handler {
 	return localhostOnlyMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for _, h := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP"} {
+		// The iroh host relays remote peers from 127.0.0.1 and marks them with
+		// X-Mediastorm-Iroh-Proxy, so those are not local callers either.
+		for _, h := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Mediastorm-Iroh-Proxy"} {
 			if r.Header.Get(h) != "" {
 				http.Error(w, "Debug endpoints only accessible from localhost", http.StatusForbidden)
 				return
