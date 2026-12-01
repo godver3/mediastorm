@@ -332,6 +332,7 @@ func main() {
 			}
 		}
 	}
+	pool.SetLoadMode(poolManager, settings.UsenetPool.LoadMode)
 	providers := config.ToNNTPProviders(settings.Usenet)
 	if len(providers) > 0 {
 		if err := poolManager.SetProviders(providers); err != nil {

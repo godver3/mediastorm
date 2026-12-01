@@ -1289,6 +1289,7 @@ func displayName(name, fallback string) string {
 func (h *SettingsHandler) reloadServices(s config.Settings) {
 	// Reload NNTP connection pool with new usenet providers
 	if h.PoolManager != nil {
+		pool.SetLoadMode(h.PoolManager, s.UsenetPool.LoadMode)
 		providers := config.ToNNTPProviders(s.Usenet)
 		if err := h.PoolManager.SetProviders(providers); err != nil {
 			log.Printf("[settings] failed to reload usenet pool: %v", err)

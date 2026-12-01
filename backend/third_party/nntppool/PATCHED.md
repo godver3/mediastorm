@@ -17,4 +17,13 @@ decoder now drains through the terminator (`drainToTerminator`) and surfaces a
 drain failure so the connection is discarded. Test:
 `pkg/nntpcli/decoder_drain_test.go`.
 
-Drop this directory and the `replace` once upstream ships a fix.
+Patch: provider choice (`load_mode.go`, `GetConnection`, `Body` timing).
+`Config.LoadMode` `balanced` asks first the primary expected to deliver
+soonest: (connections in use + 1) x its recent time per MB (moving average
+of successful `Body` downloads) / its connection limit, rotating on ties,
+with backups after the primaries; `fill` (default) keeps list order as
+upstream. `SetLoadMode` switches it on a live pool. When every provider is
+full, `GetConnection` now waits on all of them and takes the first
+connection that frees up; upstream waited on the first provider only.
+
+Drop this directory and the `replace` once upstream ships these fixes.

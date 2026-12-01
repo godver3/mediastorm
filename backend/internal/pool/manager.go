@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/javi11/nntppool/v2"
@@ -49,6 +50,8 @@ type manager struct {
 	// SetProviders, so concurrent GetPool callers wait for it instead of
 	// starting a second build. Nil when no build is in flight.
 	rebuildDone chan struct{}
+	// loadMode is the nntppool.LoadMode (as string) for new and live pools.
+	loadMode atomic.Value
 }
 
 // NewManager creates a new pool manager
@@ -162,7 +165,10 @@ func (m *manager) buildPool(generation uint64, providers []nntppool.UsenetProvid
 		DelayType:      nntppool.DelayTypeFixed,
 		RetryDelay:     10 * time.Millisecond,
 		MinConnections: 2, // Keep 2 warm connections per provider for faster STAT commands
+		LoadMode:       m.currentLoadMode(),
 	})
+	// A SetLoadMode that raced the build must still reach the new pool.
+	m.applyLoadMode(pool)
 	if err != nil {
 		slog.Error("Failed to create NNTP connection pool", "error", err)
 		return
@@ -246,7 +252,10 @@ func (m *manager) buildPoolLocked() error {
 		DelayType:      nntppool.DelayTypeFixed,
 		RetryDelay:     10 * time.Millisecond,
 		MinConnections: 2, // Keep 2 warm connections per provider for faster STAT commands
+		LoadMode:       m.currentLoadMode(),
 	})
+	// A SetLoadMode that raced the build must still reach the new pool.
+	m.applyLoadMode(pool)
 	if err != nil {
 		return fmt.Errorf("failed to create NNTP connection pool: %w", err)
 	}
@@ -265,4 +274,39 @@ func maxRetriesFor(providerCount int) uint {
 		return uint(n)
 	}
 	return defaultRetries
+}
+
+// SetLoadMode sets how the pool spreads requests over providers ("fill" or
+// "balanced"). It applies to the live pool at once and to every rebuild.
+// Managers that don't support it ignore the call.
+func SetLoadMode(m Manager, mode string) {
+	if mm, ok := m.(*manager); ok {
+		mm.setLoadMode(mode)
+	}
+}
+
+func (m *manager) setLoadMode(mode string) {
+	parsed := nntppool.ParseLoadMode(mode)
+	prev := m.currentLoadMode()
+	m.loadMode.Store(string(parsed))
+	m.mu.RLock()
+	pool := m.pool
+	m.mu.RUnlock()
+	m.applyLoadMode(pool)
+	if prev != parsed {
+		slog.Info("Usenet server load mode set", "mode", parsed)
+	}
+}
+
+func (m *manager) currentLoadMode() nntppool.LoadMode {
+	if v, ok := m.loadMode.Load().(string); ok {
+		return nntppool.LoadMode(v)
+	}
+	return nntppool.LoadModeFill
+}
+
+func (m *manager) applyLoadMode(pool nntppool.UsenetConnectionPool) {
+	if setter, ok := pool.(nntppool.LoadModeSetter); ok {
+		setter.SetLoadMode(m.currentLoadMode())
+	}
 }
