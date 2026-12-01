@@ -102,10 +102,19 @@ type externalUsenetJob struct {
 	LastStatus     string
 	LastError      string
 	ReuseKey       string
+	// UnknownSince marks when the engine first stopped knowing about this job
+	// (absent from both queue and history). Reset by any known status.
+	UnknownSince time.Time
 	// Hints carry the submitting request's episode target so a completed
 	// season pack resolves to that episode rather than its largest file.
 	Hints mediaresolve.SelectionHints
 }
+
+// externalUnknownJobGrace bounds how long a job may stay absent from the
+// engine before it is treated as lost (e.g. the engine restarted and dropped its
+// in-memory queue). Without this the job is polled — and reused by every retry —
+// forever.
+const externalUnknownJobGrace = 30 * time.Second
 
 type externalResolvedResult struct {
 	Resolution models.PlaybackResolution
@@ -1128,8 +1137,17 @@ func (s *Service) externalQueueStatus(ctx context.Context, queueID int64) (*mode
 	statusFileNameMatchesSubmission := statusFileName == "" || externalStatusFileNameMatchesSubmission(job.Engine.Type, statusFileName, job.SubmittedTitle, sourceNZBPath)
 	log.Printf("[playback] external usenet status queueID=%d engineJobID=%q engine=%q type=%q status=%q rawStatus=%q submitted=%q sourceNZB=%q statusFileName=%q output=%q fileSize=%d", queueID, job.EngineJobID, job.Engine.Name, job.Engine.Type, status.Status, status.RawStatus, job.SubmittedTitle, sourceNZBPath, statusFileName, status.OutputPath, fileSize)
 
+	unknownFor := time.Duration(0)
 	s.externalMu.Lock()
 	if existing := s.externalJobs[queueID]; existing != nil {
+		if status.Status == usenetengine.StatusUnknown {
+			if existing.UnknownSince.IsZero() {
+				existing.UnknownSince = time.Now()
+			}
+			unknownFor = time.Since(existing.UnknownSince)
+		} else {
+			existing.UnknownSince = time.Time{}
+		}
 		existing.LastStatus = health
 		existing.LastError = status.Error
 		if fileSize > 0 {
@@ -1140,6 +1158,13 @@ func (s *Service) externalQueueStatus(ctx context.Context, queueID int64) (*mode
 		}
 	}
 	s.externalMu.Unlock()
+
+	if unknownFor > externalUnknownJobGrace {
+		log.Printf("[playback] external usenet job lost by engine queueID=%d engineJobID=%q engine=%q unknownFor=%s; dropping job so the next attempt resubmits",
+			queueID, job.EngineJobID, job.Engine.Name, unknownFor.Round(time.Second))
+		s.deleteExternalJob(queueID)
+		return nil, true, fmt.Errorf("%w: engine %q no longer reports job %s", ErrQueueItemFailed, job.Engine.Name, job.EngineJobID)
+	}
 
 	switch status.Status {
 	case usenetengine.StatusFailed:
@@ -1519,6 +1544,12 @@ func externalFallbackReleaseNames(submittedTitle, sourceNZBPath string) []string
 		add(base)
 	}
 	add(submittedTitle)
+	// Indexer titles sometimes carry the media extension ("Release.mkv"), while
+	// externalReleaseName strips it from engine-reported names. Include the bare
+	// release name so both sides normalize the same way.
+	for _, name := range append([]string(nil), out...) {
+		add(externalReleaseName(name))
+	}
 	return out
 }
 

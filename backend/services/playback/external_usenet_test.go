@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"novastream/config"
 	"novastream/models"
@@ -1370,5 +1372,99 @@ func TestResolveWebDAVHrefRewritesInternalEngineURL(t *testing.T) {
 	want := "http://127.0.0.1:3310/completed-symlinks/movies/Movie/Movie.mkv"
 	if got != want {
 		t.Fatalf("href = %q, want %q", got, want)
+	}
+}
+
+func TestExternalQueueStatusDropsJobLostByEngine(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r) // nothing on WebDAV either
+			return
+		}
+		// Engine restarted: job is in neither queue nor history.
+		_, _ = io.WriteString(w, `{"queue":{"slots":[]},"history":{"slots":[]}}`)
+	}))
+	defer server.Close()
+
+	svc := NewService(config.NewManager(filepath.Join(t.TempDir(), "settings.json")), nil, nil)
+	svc.externalJobs[42] = &externalUsenetJob{
+		ID:             42,
+		EngineJobID:    "ms_lost",
+		SubmittedTitle: "Ms.Rachel.S02E01.1080p.NF.WEB-DL-NTb",
+		SourceNZBPath:  "Ms.Rachel.S02E01.1080p.NF.WEB-DL-NTb.nzb",
+		ReuseKey:       "reuse-key",
+		Engine: config.UsenetEngineSettings{
+			Name:          "Oracle Engine",
+			Type:          "altmount",
+			BaseURL:       server.URL,
+			APIPath:       "/sabnzbd/api",
+			WebDAVBaseURL: server.URL + "/webdav",
+		},
+		LastStatus: "processing",
+	}
+	svc.externalByKey["reuse-key"] = 42
+
+	// First unknown poll is within the grace window: still pending.
+	res, handled, err := svc.externalQueueStatus(context.Background(), 42)
+	if err != nil || !handled || res == nil {
+		t.Fatalf("first poll: res=%v handled=%v err=%v", res, handled, err)
+	}
+	if svc.externalJobs[42] == nil || svc.externalJobs[42].UnknownSince.IsZero() {
+		t.Fatal("job should be kept with UnknownSince set")
+	}
+
+	// Past the grace window: job is dropped and reported failed.
+	svc.externalJobs[42].UnknownSince = time.Now().Add(-externalUnknownJobGrace - time.Second)
+	_, handled, err = svc.externalQueueStatus(context.Background(), 42)
+	if !handled || !errors.Is(err, ErrQueueItemFailed) {
+		t.Fatalf("lost poll: handled=%v err=%v, want ErrQueueItemFailed", handled, err)
+	}
+	if svc.externalJobs[42] != nil {
+		t.Fatal("lost job was not removed")
+	}
+	if _, ok := svc.externalByKey["reuse-key"]; ok {
+		t.Fatal("lost job is still reusable via externalByKey")
+	}
+}
+
+// Reproduces 2026-11-30: indexer release title carries the file extension
+// ("….mkv"), so the engine's status filename "….mkv.nzb" reduced to the bare
+// release name and never matched the submitted "….mkv" — a completed job was
+// polled forever as "not bound to submitted release".
+func TestExternalQueueStatusMediastormCompletedTitleWithExtension(t *testing.T) {
+	const release = "Ms.Rachel.S02E01.Learn.Zoo.Animals.Speech.Toddler.and.Preschool.Learning.1080p.NF.WEB-DL.AAC2.0.H.264-NTb.mkv"
+	const output = "/1796083201830754272_" + release
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("mode") {
+		case "queue":
+			_, _ = io.WriteString(w, `{"queue":{"slots":[]}}`)
+		case "history":
+			_, _ = io.WriteString(w, `{"history":{"slots":[{"nzo_id":"ms_job","status":"Completed","filename":"`+release+`.nzb","bytes":347729,"storage":"`+output+`"}]}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	svc := NewService(config.NewManager(filepath.Join(t.TempDir(), "settings.json")), nil, nil)
+	svc.externalJobs[42] = &externalUsenetJob{
+		ID:             42,
+		EngineJobID:    "ms_job",
+		SubmittedTitle: release,
+		SourceNZBPath:  release + ".nzb",
+		Engine: config.UsenetEngineSettings{
+			Name:          "Oracle Engine",
+			Type:          "mediastorm",
+			BaseURL:       server.URL,
+			WebDAVBaseURL: server.URL + "/webdav",
+		},
+	}
+
+	res, handled, err := svc.externalQueueStatus(context.Background(), 42)
+	if err != nil || !handled || res == nil {
+		t.Fatalf("res=%v handled=%v err=%v", res, handled, err)
+	}
+	if res.WebDAVPath == "" || !strings.HasSuffix(res.WebDAVPath, "1796083201830754272_"+release) {
+		t.Fatalf("WebDAVPath = %q, HealthStatus = %q; want completed output stream", res.WebDAVPath, res.HealthStatus)
 	}
 }
