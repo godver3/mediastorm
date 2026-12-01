@@ -157,7 +157,7 @@ func (s *Server) runUncopyableSwap(p *principal, sess *playSession, failedName s
 			continue
 		}
 		attempts++
-		st, err := s.resolveReleaseStatus(ctx, p, sess, r, titleID)
+		st, err := s.resolveReleaseStatus(ctx, p, sess, r, titleID, true)
 		if err != nil {
 			log.Printf("[jellyfin-bridge] uncopyable: release %q for %s: %v", r.Title, sess.ItemID, err)
 			continue

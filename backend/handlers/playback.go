@@ -193,6 +193,9 @@ func (h *PlaybackHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 		IncludeTrackSelection bool   `json:"includeTrackSelection,omitempty"`
 		TitleID               string `json:"titleId,omitempty"`  // per-title language preference key
 		ClientID              string `json:"clientId,omitempty"` // per-device overrides; falls back to X-Client-ID
+		// ReleaseTrial marks an automatic try (the Jellyfin bridge looking for
+		// a playable release): it is not remembered as the viewer's pick.
+		ReleaseTrial bool `json:"releaseTrial,omitempty"`
 	}
 
 	dec := json.NewDecoder(r.Body)
@@ -234,7 +237,9 @@ func (h *PlaybackHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rememberStreamRelease(resolution.WebDAVPath, request.Result)
-	h.recordManualReleasePick(r, request.ProfileID, firstNonEmpty(request.TitleID, request.Result.Attributes["titleId"]), request.Result)
+	if !request.ReleaseTrial {
+		h.recordManualReleasePick(r, request.ProfileID, firstNonEmpty(request.TitleID, request.Result.Attributes["titleId"]), request.Result)
+	}
 	h.prewarmThumbnails(resolution)
 	log.Printf("[playback-handler] TIMING: resolve complete (took: %v)", time.Since(handlerStart))
 

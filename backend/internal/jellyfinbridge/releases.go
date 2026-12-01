@@ -446,7 +446,7 @@ func versionStub(id, name string, runtime *int64) dto.MediaSourceInfo {
 func (s *Server) resolveRelease(p *principal, sess *playSession, r release, titleID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), releaseQueueWait+30*time.Second)
 	defer cancel()
-	status, err := s.resolveReleaseStatus(ctx, p, sess, r, titleID)
+	status, err := s.resolveReleaseStatus(ctx, p, sess, r, titleID, false)
 	if err != nil {
 		log.Printf("[jellyfin-bridge] release %s for %s: %v", r.Title, sess.ItemID, err)
 		status = &playback.PrequeueStatusResponse{Status: playback.PrequeueStatusFailed, Error: err.Error()}
@@ -463,10 +463,12 @@ func (s *Server) resolveRelease(p *principal, sess *playSession, r release, titl
 
 // resolveReleaseStatus resolves a release and describes it like a ready
 // prequeue; the probe is cached on sess.
-func (s *Server) resolveReleaseStatus(ctx context.Context, p *principal, sess *playSession, r release, titleID string) (*playback.PrequeueStatusResponse, error) {
+// A trial is an automatic try that mediastorm must not remember as the
+// viewer's pick for Prefer Same Release.
+func (s *Server) resolveReleaseStatus(ctx context.Context, p *principal, sess *playSession, r release, titleID string, trial bool) (*playback.PrequeueStatusResponse, error) {
 	body, _ := json.Marshal(map[string]any{
 		"result": r.Result, "profileId": p.Profile.ID, "includeTrackSelection": true,
-		"titleId": titleID, "clientId": "jellyfin-" + p.Client.DeviceID,
+		"titleId": titleID, "clientId": "jellyfin-" + p.Client.DeviceID, "releaseTrial": trial,
 	})
 	var res models.PlaybackResolution
 	if _, err := callJSON(s.deps.Handlers.PlaybackResolve, internalRequest(ctx, p, http.MethodPost, "/api/playback/resolve", body, nil), &res); err != nil {

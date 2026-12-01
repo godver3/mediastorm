@@ -3326,6 +3326,9 @@ components:
         clientId:
           type: string
           description: Falls back to `X-Client-ID`.
+        releaseTrial:
+          type: boolean
+          description: An automatic try, not the viewer's pick. Without it a resolved series release is remembered for Prefer Same Release as Last Episode.
 
     PlaybackResolution:
       type: object
