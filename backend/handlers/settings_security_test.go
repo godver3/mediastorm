@@ -538,3 +538,23 @@ func TestPreserveRedactedFields_FollowsEntriesAcrossReorderAndEndpointChange(t *
 		t.Fatalf("unchanged usenet host lost its password: %q", got)
 	}
 }
+
+func TestPreserveRedactedFields_SwappedSameProviderEntriesKeepOwnKeys(t *testing.T) {
+	existing := config.Settings{Streaming: config.StreamingSettings{DebridProviders: []config.DebridProviderSettings{
+		{Name: "RD main", Provider: "realdebrid", APIKey: "main-key"},
+		{Name: "RD spare", Provider: "realdebrid", APIKey: "spare-key"},
+	}}}
+	incoming := config.Settings{Streaming: config.StreamingSettings{DebridProviders: []config.DebridProviderSettings{
+		{Name: "RD spare", Provider: "realdebrid", APIKey: redactedPlaceholder},
+		{Name: "RD main renamed", Provider: "realdebrid", APIKey: redactedPlaceholder},
+	}}}
+
+	preserveRedactedFields(&incoming, &existing)
+
+	if got := incoming.Streaming.DebridProviders[0].APIKey; got != "spare-key" {
+		t.Fatalf("swapped entry got %q, want spare-key", got)
+	}
+	if got := incoming.Streaming.DebridProviders[1].APIKey; got != "main-key" {
+		t.Fatalf("renamed entry got %q, want main-key", got)
+	}
+}
