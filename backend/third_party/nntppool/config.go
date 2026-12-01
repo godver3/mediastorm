@@ -53,6 +53,8 @@ type Config struct {
 	ProviderHealthCheckStagger          time.Duration
 	ProviderHealthCheckTimeout          time.Duration
 	NntpOperationTimeout                time.Duration
+	// LoadMode says how requests are spread over providers ("" = fill).
+	LoadMode LoadMode
 }
 
 // Adapter methods for internal package interfaces

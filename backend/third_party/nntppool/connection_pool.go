@@ -86,6 +86,9 @@ type connectionPool struct {
 	closeChan               chan struct{}
 	connPoolsMu             sync.RWMutex // Protects connPools access
 	connPools               []*providerPool
+	loadMode                atomic.Value  // LoadMode as string; see load_mode.go
+	rotation                atomic.Uint64 // tie-break rotation for balanced mode
+	speeds                  sync.Map      // provider ID -> *providerSpeed (balanced mode)
 	log                     Logger
 	config                  Config
 	wg                      sync.WaitGroup
@@ -127,6 +130,7 @@ func NewConnectionPool(c ...Config) (UsenetConnectionPool, error) {
 		wg:        sync.WaitGroup{},
 		metrics:   metrics,
 	}
+	pool.SetLoadMode(config.LoadMode)
 
 	// Pre-warm pool with MinConnections to reduce latency for first requests
 	if config.MinConnections > 0 {
@@ -331,7 +335,7 @@ func (p *connectionPool) GetConnection(
 	start := time.Now()
 	p.metrics.RecordAcquire()
 
-	conn, err := p.getConnection(ctx, cp, 0)
+	conn, err := acquireOrdered(ctx, p.orderProviders(cp))
 	if err != nil {
 		p.metrics.RecordError("")
 		return nil, err
@@ -509,6 +513,7 @@ func (p *connectionPool) Body(
 			}
 		}
 
+		bodyStart := time.Now()
 		n, err := nntpConn.BodyDecoded(msgID, w, totalBytesFromPreviousAttempts)
 		if err != nil {
 			totalBytesFromPreviousAttempts += n
@@ -519,6 +524,7 @@ func (p *connectionPool) Body(
 
 		// Capture provider host before freeing connection
 		providerHost = conn.Provider().Host
+		p.recordSpeed(conn.Provider().ID(), n, time.Since(bodyStart))
 
 		if err := conn.Free(); err != nil {
 			p.log.DebugContext(ctx, "Failed to free connection after successful body download", "error", err)
@@ -1308,36 +1314,6 @@ func (p *connectionPool) Stat(
 	conn = nil
 
 	return res, nil
-}
-
-func (p *connectionPool) getConnection(
-	ctx context.Context,
-	cPool []*providerPool,
-	poolNumber int,
-) (*puddle.Resource[*internalConnection], error) {
-	if poolNumber > len(cPool)-1 {
-		poolNumber = 0
-		pool := cPool[poolNumber]
-
-		conn, err := pool.connectionPool.Acquire(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		return conn, nil
-	}
-
-	pool := cPool[poolNumber]
-	if pool.connectionPool.Stat().AcquiredResources() == int32(pool.provider.MaxConnections) {
-		return p.getConnection(ctx, cPool, poolNumber+1)
-	}
-
-	conn, err := pool.connectionPool.Acquire(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return conn, nil
 }
 
 func (p *connectionPool) connectionHealCheck(healthCheckInterval time.Duration) {

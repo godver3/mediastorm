@@ -463,6 +463,23 @@ var SettingsSchema = map[string]interface{}{
 			"enabled":     map[string]interface{}{"type": "boolean", "label": "Enabled", "description": "Enable this provider"},
 		},
 	},
+	"usenetPool": map[string]interface{}{
+		"label":       "Usenet Server Load",
+		"description": "How playback and imports share connections between your Usenet servers.",
+		"icon":        "database",
+		"group":       "providers",
+		"order":       2,
+		"fields": map[string]interface{}{
+			"loadMode": map[string]interface{}{
+				"type":        "select",
+				"label":       "Server Load",
+				"options":     []map[string]string{{"value": "fill", "label": "Fill first"}, {"value": "balanced", "label": "Balanced"}},
+				"description": "Fill first uses servers in list order: the next server only gets requests when the ones above it are out of connections. Balanced sends each request to the server expected to deliver it soonest, from its free connections and how fast it has been, so slow servers only get requests once the fast ones are busy.",
+				"globalOnly":  true,
+				"order":       0,
+			},
+		},
+	},
 	"usenetEngines": map[string]interface{}{
 		"label":       "Usenet Apps",
 		"description": "Connect an optional NZB/WebDAV app such as AltMount, NZBDav, or Decypharr for Usenet playback.",

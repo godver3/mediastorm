@@ -21,6 +21,7 @@ type Settings struct {
 	Server          ServerSettings          `json:"server"`
 	Usenet          []UsenetSettings        `json:"usenet"`
 	UsenetEngines   []UsenetEngineSettings  `json:"usenetEngines,omitempty"`
+	UsenetPool      UsenetPoolSettings      `json:"usenetPool"`
 	Indexers        []IndexerConfig         `json:"indexers"`
 	TorrentScrapers []TorrentScraperConfig  `json:"torrentScrapers"`
 	Metadata        MetadataSettings        `json:"metadata"`
@@ -248,6 +249,20 @@ type UsenetSettings struct {
 	Enabled         bool     `json:"enabled"`
 	AllowedProfiles []string `json:"allowedProfiles,omitempty"`
 }
+
+// UsenetPoolSettings configures how the built-in NNTP pool uses the servers
+// in Usenet.
+type UsenetPoolSettings struct {
+	// LoadMode is "fill" (servers in list order; the next one only takes
+	// overflow) or "balanced" (each request to the server expected to
+	// deliver soonest, by free connections and recent speed).
+	LoadMode string `json:"loadMode"`
+}
+
+const (
+	UsenetLoadModeFill     = "fill"
+	UsenetLoadModeBalanced = "balanced"
+)
 
 // UsenetEngineSettings configures an external NZB/WebDAV engine that exposes a
 // SABnzbd-compatible control API and a WebDAV file surface.
@@ -2474,6 +2489,7 @@ func DefaultSettings() Settings {
 		Security:      SecuritySettings{EnforceProfilePins: false, ProfileUnlockTTLHours: DefaultProfileUnlockTTLHours},
 		Usenet:        []UsenetSettings{},
 		UsenetEngines: DefaultUsenetEngineSettings(),
+		UsenetPool:    UsenetPoolSettings{LoadMode: UsenetLoadModeFill},
 		Indexers:      []IndexerConfig{},
 		TorrentScrapers: []TorrentScraperConfig{
 			{Name: "Torrentio", Type: "torrentio", Enabled: true, Options: "sort=qualitysize|qualityfilter=480p,scr,cam"},
@@ -3246,6 +3262,9 @@ func (m *Manager) loadUncached() (Settings, error) {
 		s.SABnzbd.Enabled = &sabnzbdEnabled
 	}
 	s.UsenetEngines = normalizeEnabledUsenetEngines(backfillUsenetEngineDefaults(s.UsenetEngines))
+	if s.UsenetPool.LoadMode != UsenetLoadModeBalanced {
+		s.UsenetPool.LoadMode = UsenetLoadModeFill
+	}
 
 	// Backfill Live settings
 	if s.Live.PlaylistCacheTTLHours == 0 {
