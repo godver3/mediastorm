@@ -659,7 +659,7 @@ var SettingsSchema = map[string]interface{}{
 			"preferSameRelease": map[string]interface{}{
 				"type":        "boolean",
 				"label":       "Prefer Same Release as Last Episode",
-				"description": "For TV episodes, move results from the release group you last got for that show to the top (same group, source and resolution first), so a season keeps coming from one release line. Falls back to the normal order when no result matches. Pre-queue uses the full ranked search when this applies.",
+				"description": "For TV episodes, move results from the release group you last played for that show to the top (same group, source and resolution first), so a season keeps coming from one release line. Both automatic picks and sources you pick by hand count. Quality presets do not override this: the preset filters and ranks first, then matching results move up. Falls back to the normal order when no result matches. Pre-queue uses the full ranked search when this applies.",
 				"order":       1,
 			},
 			"splitByService": map[string]interface{}{"type": "boolean", "label": "Split Debrid/Usenet Ranking", "description": "Rank Debrid and Usenet results independently with their service-specific criteria, then merge the two ordered lists using the shared Overall Ranking criteria."},

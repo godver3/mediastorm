@@ -895,6 +895,7 @@ func main() {
 	prequeueHandler.SetUsersService(userService)
 	prequeueHandler.SetKidsTitleGate(metadataHandler.KidsAllowsTitle)
 	playbackHandler.SetUsersService(userService)
+	playbackHandler.SetReleasePickRecorder(prequeueHandler)
 	if store != nil {
 		prequeueHandler.GetStore().SetDataStore(store)
 	}

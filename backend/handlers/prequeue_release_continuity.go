@@ -157,6 +157,34 @@ func (m *releaseContinuityMemory) lookup(titleID, userID string, store *playback
 	return best, best.valid()
 }
 
+// manualReleaseRecorder lets the playback handler report a source the viewer
+// picked by hand, so the next series prequeue continues that release.
+type manualReleaseRecorder interface {
+	RecordManualReleasePick(titleID, userID string, result models.NZBResult)
+}
+
+// RecordManualReleasePick remembers a hand-picked release as the one to
+// continue for the series. The resolve request carries no media type, so
+// only titles known to be movies are skipped; a movie record is never looked
+// up, because only series prequeues read this memory.
+func (h *PrequeueHandler) RecordManualReleasePick(titleID, userID string, result models.NZBResult) {
+	if h == nil || manualPickIsMovie(titleID, result) {
+		return
+	}
+	h.releaseContinuity.record(strings.TrimSpace(titleID), strings.TrimSpace(userID), "series", &result)
+}
+
+func manualPickIsMovie(titleID string, result models.NZBResult) bool {
+	if strings.Contains(strings.ToLower(titleID), ":movie:") {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(result.NZBIdentity().MediaType)) {
+	case "movie", "movies":
+		return true
+	}
+	return false
+}
+
 func isSeriesMediaType(mediaType string) bool {
 	switch strings.ToLower(strings.TrimSpace(mediaType)) {
 	case "series", "tv", "show", "episode":

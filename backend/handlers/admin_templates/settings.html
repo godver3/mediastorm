@@ -3333,12 +3333,13 @@
         const list = slots.map(([label, n]) => '<strong>' + escapeHtml(label) + '</strong>: ' + escapeHtml(n)).join(' · ');
         el.innerHTML = '<div class="qpo-title">Quality presets are overriding these settings</div>'
             + '<div>' + list + '</div>'
-            + '<div class="qpo-muted">For those media types the preset decides what passes and how results rank, so Filtering, Anime filtering and Ranking below do not apply. Still applied: service priority (as a tie-breaker), device bandwidth caps, the unknown-track policy, the Real-Debrid restricted-terms filter and the title/year checks. Profiles, devices or a viewer\'s pick can choose another preset.</div>'
+            + '<div class="qpo-muted">For those media types the preset decides what passes and how results rank, so Filtering, Anime filtering and Ranking below do not apply. Still applied: Prefer Same Release as Last Episode (moves the last-played release group up after the preset ranks), service priority (as a tie-breaker), device bandwidth caps, the unknown-track policy, the Real-Debrid restricted-terms filter and the title/year checks. Profiles, devices or a viewer\'s pick can choose another preset.</div>'
             + '<a href="{{.ServerBasePath}}/admin/quality-presets">Manage quality presets</a>';
         // The sections render after the header: tag them once they exist.
         requestAnimationFrame(() => qualityPresetOverrideSections.forEach(key => {
             const label = document.querySelector('#section-' + key + ' .settings-section-label');
-            if (label && !label.querySelector('[data-quality-preset-tag]')) label.insertAdjacentHTML('beforeend', ' <span class="qpo-tag" data-quality-preset-tag>Overridden by quality preset</span>');
+            const tag = key === 'ranking' ? 'Overridden by quality preset, except Prefer Same Release' : 'Overridden by quality preset';
+            if (label && !label.querySelector('[data-quality-preset-tag]')) label.insertAdjacentHTML('beforeend', ' <span class="qpo-tag" data-quality-preset-tag>' + tag + '</span>');
         }));
     }
 

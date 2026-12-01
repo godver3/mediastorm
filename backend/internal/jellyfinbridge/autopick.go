@@ -176,7 +176,7 @@ func (s *Server) autoPickStream(ctx context.Context, p *principal, itemID string
 		}
 		attempts++
 		try := &playSession{ItemID: itemID, ProfileID: p.Profile.ID}
-		status, err := s.resolveReleaseStatus(budget, p, try, r, titleID)
+		status, err := s.resolveReleaseStatus(budget, p, try, r, titleID, true)
 		if err != nil {
 			log.Printf("[jellyfin-bridge] auto: release %q for %s: %v", r.Title, itemID, err)
 			continue
