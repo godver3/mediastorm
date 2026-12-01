@@ -6994,7 +6994,11 @@
         return term + '=' + weight;
     }
     const restrictedFileNonPreferredTerm = schema.filtering.fields.nonPreferredTerms.quickAddTerm;
-    const legacyRestrictedFileNonPreferredTerm = '/(?i)(?:web-dl|webrip|bdrip|hdrip|dvdrip|bluray\\.x264|hdtv\\.(?:x264|xvid)|web\\.(?:x264|h264))/';
+    // Earlier quick-add presets, replaced in place when the button is pressed again.
+    const legacyRestrictedFileNonPreferredTerms = [
+        '/(?i)(?:web-dl|webrip|bdrip|hdrip|dvdrip|bluray\\.x264|hdtv\\.(?:x264|xvid)|web\\.(?:x264|h264))/',
+        '/(?-i)(?:WEB-DL|WEB\\.x264|WEB\\.H264|HDTV\\.x264|HDTV\\.XviD)/', // 2026-10-03 RD rules
+    ];
     const restrictedFileNonPreferredWeight = 10;
     function addRestrictedFileNonPreferredTerms(basePath, fieldKey) {
         const fullPath = basePath ? basePath+'.'+fieldKey : fieldKey;
@@ -7003,7 +7007,7 @@
 
         const isPreset = raw => {
             const term = parseWeightedTerm(raw).term;
-            return term === restrictedFileNonPreferredTerm || term === legacyRestrictedFileNonPreferredTerm;
+            return term === restrictedFileNonPreferredTerm || legacyRestrictedFileNonPreferredTerms.includes(term);
         };
         const existingIndex = tags.findIndex(isPreset);
         const formatted = formatWeightedTerm(restrictedFileNonPreferredTerm, restrictedFileNonPreferredWeight);

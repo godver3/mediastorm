@@ -8,8 +8,9 @@ const template = fs.readFileSync(path.join(__dirname, '../admin_templates/settin
 const source = template.slice(template.indexOf('    function parseWeightedTerm('), template.indexOf('    function handleWeightedTagInput('));
 const preset = process.env.RD_PRESET_TERM;
 assert.ok(preset, 'Run through go test to supply the settings schema preset');
-assert.equal(preset, String.raw`/(?-i)(?:WEB-DL|WEB\.x264|WEB\.H264|HDTV\.x264|HDTV\.XviD)/`);
+assert.equal(preset, String.raw`/(?-i:WEB-DL|WEB\.x264|WEB\.H264)|WEBRip|BDRip|HDRip|DVDRip|HDTV\.x264|HDTV\.XviD|BluRay\.x264|p\.BluRay\.DTS/`);
 const legacy = String.raw`/(?i)(?:web-dl|webrip|bdrip|hdrip|dvdrip|bluray\.x264|hdtv\.(?:x264|xvid)|web\.(?:x264|h264))/`;
+const oct3 = String.raw`/(?-i)(?:WEB-DL|WEB\.x264|WEB\.H264|HDTV\.x264|HDTV\.XviD)/`;
 
 function setup(initial) {
   let value = initial;
@@ -37,6 +38,12 @@ test('quick add replaces the legacy preset and removes duplicate presets', () =>
   const { context, values } = setup(['AV1=2', legacy + '=4', preset + '=7', legacy + '=10', 'REMUX=3']);
   context.addRestrictedFileNonPreferredTerms('filtering', 'nonPreferredTerms');
   assert.deepEqual(values(), ['AV1=2', preset + '=10', 'REMUX=3']);
+  context.addRestrictedFileNonPreferredTerms('filtering', 'nonPreferredTerms');
+  assert.deepEqual(values(), ['AV1=2', preset + '=10', 'REMUX=3']);
+});
+
+test('quick add replaces the 3 October preset', () => {
+  const { context, values } = setup(['AV1=2', oct3 + '=10', 'REMUX=3']);
   context.addRestrictedFileNonPreferredTerms('filtering', 'nonPreferredTerms');
   assert.deepEqual(values(), ['AV1=2', preset + '=10', 'REMUX=3']);
 });

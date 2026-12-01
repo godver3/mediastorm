@@ -557,7 +557,7 @@ var SettingsSchema = map[string]interface{}{
 			"realDebridRestrictedTermsFilterEnabled": map[string]interface{}{
 				"type":        "boolean",
 				"label":       "Skip Real-Debrid Restricted Releases",
-				"description": "Skip Real-Debrid resolution for filenames containing WEB-DL, WEB.x264, WEB.H264, HDTV.x264, or HDTV.XviD exactly as written (case-sensitive). Matching results remain available to all other providers.",
+				"description": "Skip Real-Debrid resolution for filenames containing WEB-DL, WEB.x264 or WEB.H264 exactly as written (case-sensitive), or WEBRip, BDRip, HDRip, DVDRip, HDTV.x264, HDTV.XviD, BluRay.x264 or a resolution followed by BluRay.DTS (any case). Matching results remain available to all other providers.",
 				"order":       12,
 			},
 			"requiredTerms":          map[string]interface{}{"type": "tags", "label": "Required Terms", "description": "At least one of these terms must match for a result to be kept."},
