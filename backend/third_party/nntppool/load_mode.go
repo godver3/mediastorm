@@ -20,10 +20,13 @@ const (
 	LoadModeFill LoadMode = "fill"
 	// LoadModeBalanced asks first the primary expected to deliver soonest:
 	// (connections in use + 1) x its recent time per MB / its connection
-	// limit. A server with free connections and fast articles is asked
-	// first; a slow server only gets requests once the fast ones are busy.
-	// Equal scores rotate. Backup providers are never balanced: they keep
-	// list order, after the primaries.
+	// limit / (1 - its recent miss rate). A server with free connections and
+	// fast articles is asked first; a slow server only gets requests once the
+	// fast ones are busy, and a server that keeps answering "no such
+	// article" or failing is asked after the ones that deliver. Measurements
+	// fade over about a minute, so a server judged slow or missing is tried
+	// again. Equal scores rotate. Backup providers are never balanced: they
+	// keep list order, after the primaries.
 	LoadModeBalanced LoadMode = "balanced"
 )
 
@@ -87,8 +90,11 @@ func (p *connectionPool) orderProviders(cp []*providerPool) []*providerPool {
 		score := make([]float64, n)
 		known := math.Inf(1)
 		speed := make([]float64, n)
+		miss := make([]float64, n)
+		fade := make([]float64, n)
+		now := nowFunc()
 		for i, pp := range primaries {
-			speed[i] = p.msPerMB(pp.provider.ID())
+			speed[i], miss[i], fade[i] = p.providerStats(pp.provider.ID(), now)
 			if speed[i] > 0 {
 				known = min(known, speed[i])
 			}
@@ -107,7 +113,14 @@ func (p *connectionPool) orderProviders(cp []*providerPool) []*providerPool {
 			if math.IsInf(s, 1) {
 				s = 1
 			}
-			score[i] = float64(used+1) * s / float64(limit)
+			// An old "slow" verdict fades back toward the fastest server,
+			// so a server that had one bad fetch is asked (and measured)
+			// again instead of never.
+			if s > known {
+				s = known + (s-known)*fade[i]
+			}
+			m := min(miss[i]*fade[i], maxMissRate)
+			score[i] = float64(used+1) * s / float64(limit) / (1 - m)
 		}
 		start := int(p.rotation.Add(1) % uint64(n))
 		idx := make([]int, n)
@@ -131,19 +144,30 @@ func (p *connectionPool) orderProviders(cp []*providerPool) []*providerPool {
 	return append(primaries, backups...)
 }
 
-// acquireOrdered takes a connection from the first provider in order that is
-// not full. When every provider is full it waits on all of them and takes the
+// acquireOrdered is acquireOrderedNote without failure notes.
+func acquireOrdered(ctx context.Context, ordered []*providerPool) (*puddle.Resource[*internalConnection], error) {
+	return acquireOrderedNote(ctx, ordered, nil)
+}
+
+// acquireOrderedNote takes a connection from the first provider in order that is
+// not full; dialFailed (when set) is told about a provider whose connection
+// could not be opened. When every provider is full it waits on all of them and takes the
 // first connection that frees up (it used to wait on the first provider only,
 // even when another one freed a connection sooner).
-func acquireOrdered(
+func acquireOrderedNote(
 	ctx context.Context,
 	ordered []*providerPool,
+	dialFailed func(*providerPool),
 ) (*puddle.Resource[*internalConnection], error) {
 	for _, pp := range ordered {
 		if providerFull(pp) {
 			continue
 		}
-		return pp.connectionPool.Acquire(ctx)
+		res, err := pp.connectionPool.Acquire(ctx)
+		if err != nil && dialFailed != nil && ctx.Err() == nil {
+			dialFailed(pp)
+		}
+		return res, err
 	}
 
 	if len(ordered) == 1 {
@@ -191,14 +215,71 @@ func acquireOrdered(
 	return nil, firstErr
 }
 
-// providerSpeed is a provider's recent time per MB of article body, as an
-// exponential moving average (float64 bits).
-type providerSpeed struct{ msPerMB atomic.Uint64 }
+// providerSpeed is a provider's recent time per MB of article body and
+// share of requests it missed or failed, as exponential moving averages
+// (float64 bits), and when it was last measured (unix nanoseconds).
+type providerSpeed struct {
+	msPerMB  atomic.Uint64
+	missRate atomic.Uint64
+	lastNs   atomic.Int64
+}
 
 const (
 	speedAlpha    = 0.2
 	speedMinBytes = 64 << 10 // smaller bodies are mostly round trip
+	// statsFade: measurements count less with age (weight e^(-age/statsFade)).
+	statsFade = time.Minute
+	// maxMissRate caps the miss penalty at 20x, so a server that is
+	// missing everything is still asked once the others are busy enough.
+	maxMissRate = 0.95
 )
+
+// nowFunc is the clock for measurement ages (tests move it).
+var nowFunc = time.Now
+
+func (p *connectionPool) providerSpeedFor(providerID string) *providerSpeed {
+	v, _ := p.speeds.LoadOrStore(providerID, &providerSpeed{})
+	return v.(*providerSpeed)
+}
+
+// ewma moves the float64 in a toward sample by alpha.
+func ewma(a *atomic.Uint64, sample, alpha float64, firstIsSample bool) {
+	for {
+		old := a.Load()
+		cur := math.Float64frombits(old)
+		next := cur + alpha*(sample-cur)
+		if firstIsSample && cur <= 0 {
+			next = sample
+		}
+		if a.CompareAndSwap(old, math.Float64bits(next)) {
+			return
+		}
+	}
+}
+
+// recordMiss notes a request a provider answered "no such article" or failed.
+func (p *connectionPool) recordMiss(providerID string) {
+	ps := p.providerSpeedFor(providerID)
+	ewma(&ps.missRate, 1, speedAlpha, false)
+	ps.lastNs.Store(nowFunc().UnixNano())
+}
+
+// providerStats returns a provider's time per MB (0 = unmeasured), miss
+// rate, and the weight its measurements still carry at now.
+func (p *connectionPool) providerStats(providerID string, now time.Time) (msPerMB, missRate, fade float64) {
+	v, ok := p.speeds.Load(providerID)
+	if !ok {
+		return 0, 0, 1
+	}
+	ps := v.(*providerSpeed)
+	fade = 1
+	if last := ps.lastNs.Load(); last > 0 {
+		if age := now.Sub(time.Unix(0, last)); age > 0 {
+			fade = math.Exp(-float64(age) / float64(statsFade))
+		}
+	}
+	return math.Float64frombits(ps.msPerMB.Load()), math.Float64frombits(ps.missRate.Load()), fade
+}
 
 // recordSpeed notes how long a successful body took on a provider.
 func (p *connectionPool) recordSpeed(providerID string, n int64, d time.Duration) {
@@ -206,19 +287,10 @@ func (p *connectionPool) recordSpeed(providerID string, n int64, d time.Duration
 		return
 	}
 	sample := float64(d.Microseconds()) / 1000 / (float64(n) / (1 << 20))
-	v, _ := p.speeds.LoadOrStore(providerID, &providerSpeed{})
-	ps := v.(*providerSpeed)
-	for {
-		old := ps.msPerMB.Load()
-		cur := math.Float64frombits(old)
-		next := sample
-		if cur > 0 {
-			next = cur + speedAlpha*(sample-cur)
-		}
-		if ps.msPerMB.CompareAndSwap(old, math.Float64bits(next)) {
-			return
-		}
-	}
+	ps := p.providerSpeedFor(providerID)
+	ewma(&ps.msPerMB, sample, speedAlpha, true)
+	ewma(&ps.missRate, 0, speedAlpha, false)
+	ps.lastNs.Store(nowFunc().UnixNano())
 }
 
 // msPerMB returns a provider's recent time per MB, or 0 when unmeasured.
