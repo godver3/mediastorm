@@ -39,6 +39,9 @@ type PlaybackHandler struct {
 	// the optional track selection returned by Resolve.
 	TrackPreferences *trackselect.Resolver
 	Users            prequeueOwnershipService
+	// ReleasePicks remembers hand-picked series releases for "Prefer Same
+	// Release as Last Episode".
+	ReleasePicks manualReleaseRecorder
 }
 
 // trackSelectionProbeTimeout bounds the probe Resolve runs for track selection.
@@ -83,6 +86,11 @@ func (h *PlaybackHandler) SetTrackPreferenceResolver(resolver *trackselect.Resol
 	h.TrackPreferences = resolver
 }
 
+// SetReleasePickRecorder reports hand-picked releases to the series prequeue.
+func (h *PlaybackHandler) SetReleasePickRecorder(recorder manualReleaseRecorder) {
+	h.ReleasePicks = recorder
+}
+
 // SetUsersService enables profile ownership checks for profileId.
 func (h *PlaybackHandler) SetUsersService(svc prequeueOwnershipService) {
 	h.Users = svc
@@ -94,6 +102,17 @@ func (h *PlaybackHandler) canUseProfile(r *http.Request, profileID string) bool 
 	}
 	accountID := auth.GetAccountID(r)
 	return accountID != "" && h.Users.BelongsToAccount(profileID, accountID)
+}
+
+// recordManualReleasePick tells the series prequeue which release the viewer
+// picked by hand, so the next episode continues it. It needs the profile and
+// title, and the profile must belong to the caller.
+func (h *PlaybackHandler) recordManualReleasePick(r *http.Request, profileID, titleID string, result models.NZBResult) {
+	profileID, titleID = strings.TrimSpace(profileID), strings.TrimSpace(titleID)
+	if h.ReleasePicks == nil || profileID == "" || titleID == "" || !h.canUseProfile(r, profileID) {
+		return
+	}
+	h.ReleasePicks.RecordManualReleasePick(titleID, profileID, result)
 }
 
 // withTrackSelection returns a copy of resolution carrying the shared track
@@ -215,6 +234,7 @@ func (h *PlaybackHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rememberStreamRelease(resolution.WebDAVPath, request.Result)
+	h.recordManualReleasePick(r, request.ProfileID, firstNonEmpty(request.TitleID, request.Result.Attributes["titleId"]), request.Result)
 	h.prewarmThumbnails(resolution)
 	log.Printf("[playback-handler] TIMING: resolve complete (took: %v)", time.Since(handlerStart))
 
