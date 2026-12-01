@@ -335,7 +335,7 @@ func (p *connectionPool) GetConnection(
 	start := time.Now()
 	p.metrics.RecordAcquire()
 
-	conn, err := acquireOrdered(ctx, p.orderProviders(cp))
+	conn, err := acquireOrderedNote(ctx, p.orderProviders(cp), func(pp *providerPool) { p.recordMiss(pp.provider.ID()) })
 	if err != nil {
 		p.metrics.RecordError("")
 		return nil, err
@@ -547,6 +547,8 @@ func (p *connectionPool) Body(
 
 				// Record error for this provider
 				p.metrics.RecordError(provider.Host)
+				// Balanced asks servers that keep missing or failing later.
+				p.recordMiss(provider.ID())
 
 				if nntpcli.IsArticleNotFoundError(err) {
 					skipProviders = append(skipProviders, provider.ID())

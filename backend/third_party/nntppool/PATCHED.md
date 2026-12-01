@@ -20,7 +20,9 @@ drain failure so the connection is discarded. Test:
 Patch: provider choice (`load_mode.go`, `GetConnection`, `Body` timing).
 `Config.LoadMode` `balanced` asks first the primary expected to deliver
 soonest: (connections in use + 1) x its recent time per MB (moving average
-of successful `Body` downloads) / its connection limit, rotating on ties,
+of successful `Body` downloads) / its connection limit / (1 - its miss
+rate from 430s, errors and failed dials, capped at 20x), rotating on ties;
+measurements fade with age (one-minute time constant),
 with backups after the primaries; `fill` (default) keeps list order as
 upstream. `SetLoadMode` switches it on a live pool. When every provider is
 full, `GetConnection` now waits on all of them and takes the first
