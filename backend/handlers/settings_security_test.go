@@ -509,3 +509,32 @@ func TestSwitchToOllamaDoesNotReuseHostedKey(t *testing.T) {
 		t.Fatal("existing proxy credential was lost")
 	}
 }
+
+func TestPreserveRedactedFields_FollowsEntriesAcrossReorderAndEndpointChange(t *testing.T) {
+	existing := config.Settings{
+		Indexers: []config.IndexerConfig{
+			{Name: "a", URL: "https://indexer-a.example", APIKey: "key-a"},
+			{Name: "b", URL: "https://indexer-b.example", APIKey: "key-b"},
+		},
+		Usenet: []config.UsenetSettings{{Host: "news.example", Username: "u", Password: "pw"}},
+	}
+	incoming := config.Settings{
+		Indexers: []config.IndexerConfig{
+			{Name: "b", URL: "https://indexer-b.example", APIKey: redactedPlaceholder},
+			{Name: "a", URL: "https://attacker.example", APIKey: redactedPlaceholder},
+		},
+		Usenet: []config.UsenetSettings{{Host: "news.example/", Username: "u", Password: redactedPlaceholder}},
+	}
+
+	preserveRedactedFields(&incoming, &existing)
+
+	if got := incoming.Indexers[0].APIKey; got != "key-b" {
+		t.Fatalf("reordered indexer got %q, want key-b", got)
+	}
+	if got := incoming.Indexers[1].APIKey; got != "" {
+		t.Fatalf("indexer moved to a new URL kept secret %q; want it cleared", got)
+	}
+	if got := incoming.Usenet[0].Password; got != "pw" {
+		t.Fatalf("unchanged usenet host lost its password: %q", got)
+	}
+}

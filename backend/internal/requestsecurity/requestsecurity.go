@@ -64,8 +64,8 @@ func IsSecure(r *http.Request) bool {
 // can be configured as comma-separated CIDRs in STRMR_TRUSTED_PROXIES.
 func ClientIP(r *http.Request) string {
 	peer := RemoteIP(r)
-	if isTrustedProxy(peer) {
-		if forwarded := firstForwardedIP(r.Header.Get("X-Forwarded-For")); forwarded != "" {
+	if isTrustedProxy(peer) && !isIrohProxied(r, peer) {
+		if forwarded := clientForwardedIP(r.Header.Get("X-Forwarded-For")); forwarded != "" {
 			return forwarded
 		}
 		if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); net.ParseIP(realIP) != nil {
@@ -78,14 +78,43 @@ func ClientIP(r *http.Request) string {
 	return strings.TrimSpace(r.RemoteAddr)
 }
 
-func firstForwardedIP(value string) string {
-	for _, part := range strings.Split(value, ",") {
-		candidate := strings.TrimSpace(part)
-		if net.ParseIP(candidate) != nil {
+// RateLimitKey identifies the caller for rate limiting. Requests relayed by
+// the local iroh host all arrive from loopback, so they are keyed by the
+// remote peer's node ID (set by the host, never by the client) instead.
+func RateLimitKey(r *http.Request) string {
+	if peer := RemoteIP(r); isIrohProxied(r, peer) {
+		if node := strings.TrimSpace(r.Header.Get(irohPeerHeader)); node != "" {
+			return "iroh:" + node
+		}
+		return "iroh"
+	}
+	return ClientIP(r)
+}
+
+const irohPeerHeader = "X-Mediastorm-Iroh-Peer"
+
+func isIrohProxied(r *http.Request, peer net.IP) bool {
+	return peer != nil && peer.IsLoopback() && r.Header.Get("X-Mediastorm-Iroh-Proxy") == "1"
+}
+
+// clientForwardedIP walks X-Forwarded-For from the right, skipping trusted
+// proxies. The leftmost entry is whatever the client sent, so a proxy that
+// appends (nginx $proxy_add_x_forwarded_for) would let callers pick it.
+func clientForwardedIP(value string) string {
+	parts := strings.Split(value, ",")
+	fallback := ""
+	for i := len(parts) - 1; i >= 0; i-- {
+		candidate := strings.TrimSpace(parts[i])
+		ip := net.ParseIP(candidate)
+		if ip == nil {
+			continue
+		}
+		if !isTrustedProxy(ip) {
 			return candidate
 		}
+		fallback = candidate
 	}
-	return ""
+	return fallback
 }
 
 func isTrustedProxy(ip net.IP) bool {

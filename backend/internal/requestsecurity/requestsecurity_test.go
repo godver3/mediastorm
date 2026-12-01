@@ -2,6 +2,7 @@ package requestsecurity
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 )
@@ -73,5 +74,33 @@ func TestTextForLogRedactsEmbeddedRequestURLs(t *testing.T) {
 	got := TextForLog(message)
 	if got != `request failed: Get "https://api.example.com": deadline exceeded` {
 		t.Fatalf("TextForLog() = %q", got)
+	}
+}
+
+func TestClientIPIgnoresSpoofableForwardingEntries(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	req.RemoteAddr = "127.0.0.1:4000"
+	// A same-host proxy that appends keeps the client's forged entry on the left.
+	req.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.9")
+	if got := ClientIP(req); got != "203.0.113.9" {
+		t.Fatalf("ClientIP = %q, want the proxy-observed 203.0.113.9", got)
+	}
+}
+
+func TestIrohProxiedRequestsKeyedByPeerNotForwardedFor(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	req.RemoteAddr = "127.0.0.1:4000"
+	req.Header.Set("X-Mediastorm-Iroh-Proxy", "1")
+	req.Header.Set("X-Mediastorm-Iroh-Peer", "node-a")
+	req.Header.Set("X-Forwarded-For", "6.6.6.6")
+	if got := ClientIP(req); got != "127.0.0.1" {
+		t.Fatalf("ClientIP = %q, want loopback for iroh traffic", got)
+	}
+	if got := RateLimitKey(req); got != "iroh:node-a" {
+		t.Fatalf("RateLimitKey = %q, want iroh:node-a", got)
+	}
+	req.Header.Set("X-Forwarded-For", "7.7.7.7")
+	if got := RateLimitKey(req); got != "iroh:node-a" {
+		t.Fatalf("rotating X-Forwarded-For changed the key to %q", got)
 	}
 }
