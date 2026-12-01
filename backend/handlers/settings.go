@@ -749,6 +749,42 @@ func redactSettings(s *config.Settings) {
 
 const redactedPlaceholder = "••••••••"
 
+// endpointKey normalises the identity fields of a settings list entry.
+func endpointKey(parts ...string) string {
+	for i, p := range parts {
+		parts[i] = strings.ToLower(strings.TrimRight(strings.TrimSpace(p), "/"))
+	}
+	return strings.Join(parts, "\x00")
+}
+
+// restoreMatched pairs each incoming entry with the stored entry of the same
+// identity (same index first, then any unclaimed one) and lets apply restore
+// its placeholders. Entries with no match get a zero-valued "old", so any
+// remaining placeholder is cleared rather than inheriting another secret.
+func restoreMatched[T any](incoming, existing []T, key func(T) string, apply func(in *T, old T)) {
+	used := make([]bool, len(existing))
+	for i := range incoming {
+		k := key(incoming[i])
+		match := -1
+		if i < len(existing) && !used[i] && key(existing[i]) == k {
+			match = i
+		} else {
+			for j := range existing {
+				if !used[j] && key(existing[j]) == k {
+					match = j
+					break
+				}
+			}
+		}
+		var old T
+		if match >= 0 {
+			used[match] = true
+			old = existing[match]
+		}
+		apply(&incoming[i], old)
+	}
+}
+
 // preserveRedactedFields restores the real credential from existing settings
 // whenever the incoming value equals the redaction placeholder. This prevents
 // save-back of redacted values from overwriting real secrets.
@@ -762,36 +798,37 @@ func preserveRedactedFields(incoming *config.Settings, existing *config.Settings
 	// Server
 	restore(&incoming.Server.HomepageAPIKey, existing.Server.HomepageAPIKey)
 
-	// Usenet providers (match by index — frontend preserves order)
-	for i := range incoming.Usenet {
-		if i < len(existing.Usenet) {
-			restore(&incoming.Usenet[i].Password, existing.Usenet[i].Password)
-		}
-	}
-	for i := range incoming.UsenetEngines {
-		if i < len(existing.UsenetEngines) {
-			restore(&incoming.UsenetEngines[i].APIKey, existing.UsenetEngines[i].APIKey)
-			restore(&incoming.UsenetEngines[i].Password, existing.UsenetEngines[i].Password)
-			restore(&incoming.UsenetEngines[i].WebDAVPassword, existing.UsenetEngines[i].WebDAVPassword)
-		}
-	}
-
-	// Indexers
-	for i := range incoming.Indexers {
-		if i < len(existing.Indexers) {
-			restore(&incoming.Indexers[i].APIKey, existing.Indexers[i].APIKey)
-		}
-	}
-
-	// Torrent scrapers
-	for i := range incoming.TorrentScrapers {
-		if i < len(existing.TorrentScrapers) {
-			restore(&incoming.TorrentScrapers[i].APIKey, existing.TorrentScrapers[i].APIKey)
-			if strings.EqualFold(strings.TrimSpace(incoming.TorrentScrapers[i].Type), "stremio-direct") {
-				restore(&incoming.TorrentScrapers[i].URL, existing.TorrentScrapers[i].URL)
+	// List entries are matched by identity (ID, or the endpoint the secret is
+	// sent to), never by position: a reordered list must not move a secret to
+	// another entry, and an entry whose host/URL changed must not silently keep
+	// sending the old secret to the new endpoint. Unmatched placeholders clear.
+	restoreMatched(incoming.Usenet, existing.Usenet,
+		func(u config.UsenetSettings) string { return endpointKey(u.Host, u.Username) },
+		func(in *config.UsenetSettings, old config.UsenetSettings) { restore(&in.Password, old.Password) })
+	restoreMatched(incoming.UsenetEngines, existing.UsenetEngines,
+		func(e config.UsenetEngineSettings) string { return endpointKey(e.Type, e.BaseURL, e.WebDAVBaseURL) },
+		func(in *config.UsenetEngineSettings, old config.UsenetEngineSettings) {
+			restore(&in.APIKey, old.APIKey)
+			restore(&in.Password, old.Password)
+			restore(&in.WebDAVPassword, old.WebDAVPassword)
+		})
+	restoreMatched(incoming.Indexers, existing.Indexers,
+		func(ix config.IndexerConfig) string { return endpointKey(ix.URL) },
+		func(in *config.IndexerConfig, old config.IndexerConfig) { restore(&in.APIKey, old.APIKey) })
+	restoreMatched(incoming.TorrentScrapers, existing.TorrentScrapers,
+		func(sc config.TorrentScraperConfig) string {
+			if strings.EqualFold(strings.TrimSpace(sc.Type), "stremio-direct") {
+				// The URL itself is redacted for stremio-direct.
+				return endpointKey(sc.Type)
 			}
-		}
-	}
+			return endpointKey(sc.Type, sc.URL)
+		},
+		func(in *config.TorrentScraperConfig, old config.TorrentScraperConfig) {
+			restore(&in.APIKey, old.APIKey)
+			if strings.EqualFold(strings.TrimSpace(in.Type), "stremio-direct") {
+				restore(&in.URL, old.URL)
+			}
+		})
 
 	// Metadata
 	restore(&incoming.Metadata.TVDBAPIKey, existing.Metadata.TVDBAPIKey)
@@ -809,12 +846,12 @@ func preserveRedactedFields(incoming *config.Settings, existing *config.Settings
 	restore(&incoming.WebDAV.Password, existing.WebDAV.Password)
 
 	// Debrid providers
-	for i := range incoming.Streaming.DebridProviders {
-		if i < len(existing.Streaming.DebridProviders) {
-			restore(&incoming.Streaming.DebridProviders[i].APIKey, existing.Streaming.DebridProviders[i].APIKey)
-			restore(&incoming.Streaming.DebridProviders[i].ProxyURL, existing.Streaming.DebridProviders[i].ProxyURL)
-		}
-	}
+	restoreMatched(incoming.Streaming.DebridProviders, existing.Streaming.DebridProviders,
+		func(d config.DebridProviderSettings) string { return endpointKey(d.Provider) },
+		func(in *config.DebridProviderSettings, old config.DebridProviderSettings) {
+			restore(&in.APIKey, old.APIKey)
+			restore(&in.ProxyURL, old.ProxyURL)
+		})
 
 	// SABnzbd
 	restore(&incoming.SABnzbd.FallbackAPIKey, existing.SABnzbd.FallbackAPIKey)
@@ -826,11 +863,9 @@ func preserveRedactedFields(incoming *config.Settings, existing *config.Settings
 
 	// MDBList
 	restore(&incoming.MDBList.APIKey, existing.MDBList.APIKey)
-	for i := range incoming.MDBList.Accounts {
-		if i < len(existing.MDBList.Accounts) {
-			restore(&incoming.MDBList.Accounts[i].APIKey, existing.MDBList.Accounts[i].APIKey)
-		}
-	}
+	restoreMatched(incoming.MDBList.Accounts, existing.MDBList.Accounts,
+		func(a config.MDBListAccount) string { return endpointKey(a.ID) },
+		func(in *config.MDBListAccount, old config.MDBListAccount) { restore(&in.APIKey, old.APIKey) })
 	for i := range incoming.PublicMetaDB.Accounts {
 		for _, old := range existing.PublicMetaDB.Accounts {
 			if incoming.PublicMetaDB.Accounts[i].ID == old.ID {
@@ -844,46 +879,42 @@ func preserveRedactedFields(incoming *config.Settings, existing *config.Settings
 	restore(&incoming.Trakt.ClientSecret, existing.Trakt.ClientSecret)
 	restore(&incoming.Trakt.AccessToken, existing.Trakt.AccessToken)
 	restore(&incoming.Trakt.RefreshToken, existing.Trakt.RefreshToken)
-	for i := range incoming.Trakt.Accounts {
-		if i < len(existing.Trakt.Accounts) {
-			restore(&incoming.Trakt.Accounts[i].ClientSecret, existing.Trakt.Accounts[i].ClientSecret)
-			restore(&incoming.Trakt.Accounts[i].AccessToken, existing.Trakt.Accounts[i].AccessToken)
-			restore(&incoming.Trakt.Accounts[i].RefreshToken, existing.Trakt.Accounts[i].RefreshToken)
-		}
-	}
+	restoreMatched(incoming.Trakt.Accounts, existing.Trakt.Accounts,
+		func(a config.TraktAccount) string { return endpointKey(a.ID) },
+		func(in *config.TraktAccount, old config.TraktAccount) {
+			restore(&in.ClientSecret, old.ClientSecret)
+			restore(&in.AccessToken, old.AccessToken)
+			restore(&in.RefreshToken, old.RefreshToken)
+		})
 
 	// Simkl account credentials
-	for i := range incoming.Simkl.Accounts {
-		if i < len(existing.Simkl.Accounts) {
-			restore(&incoming.Simkl.Accounts[i].ClientSecret, existing.Simkl.Accounts[i].ClientSecret)
-			restore(&incoming.Simkl.Accounts[i].AccessToken, existing.Simkl.Accounts[i].AccessToken)
-			restore(&incoming.Simkl.Accounts[i].RefreshToken, existing.Simkl.Accounts[i].RefreshToken)
-		}
-	}
+	restoreMatched(incoming.Simkl.Accounts, existing.Simkl.Accounts,
+		func(a config.SimklAccount) string { return endpointKey(a.ID) },
+		func(in *config.SimklAccount, old config.SimklAccount) {
+			restore(&in.ClientSecret, old.ClientSecret)
+			restore(&in.AccessToken, old.AccessToken)
+			restore(&in.RefreshToken, old.RefreshToken)
+		})
 
 	// Self-hosted Scrob credentials
-	for i := range incoming.Scrob.Accounts {
-		if i < len(existing.Scrob.Accounts) {
-			restore(&incoming.Scrob.Accounts[i].APIKey, existing.Scrob.Accounts[i].APIKey)
-			restore(&incoming.Scrob.Accounts[i].Password, existing.Scrob.Accounts[i].Password)
-			restore(&incoming.Scrob.Accounts[i].TOTPSecret, existing.Scrob.Accounts[i].TOTPSecret)
-		}
-	}
+	restoreMatched(incoming.Scrob.Accounts, existing.Scrob.Accounts,
+		func(a config.ScrobAccount) string { return endpointKey(a.ID, a.BaseURL) },
+		func(in *config.ScrobAccount, old config.ScrobAccount) {
+			restore(&in.APIKey, old.APIKey)
+			restore(&in.Password, old.Password)
+			restore(&in.TOTPSecret, old.TOTPSecret)
+		})
 
 	// Plex (legacy field + account-level tokens)
 	restore(&incoming.Plex.AuthToken, existing.Plex.AuthToken)
-	for i := range incoming.Plex.Accounts {
-		if i < len(existing.Plex.Accounts) {
-			restore(&incoming.Plex.Accounts[i].AuthToken, existing.Plex.Accounts[i].AuthToken)
-		}
-	}
+	restoreMatched(incoming.Plex.Accounts, existing.Plex.Accounts,
+		func(a config.PlexAccount) string { return endpointKey(a.ID) },
+		func(in *config.PlexAccount, old config.PlexAccount) { restore(&in.AuthToken, old.AuthToken) })
 
 	// Jellyfin account tokens
-	for i := range incoming.Jellyfin.Accounts {
-		if i < len(existing.Jellyfin.Accounts) {
-			restore(&incoming.Jellyfin.Accounts[i].Token, existing.Jellyfin.Accounts[i].Token)
-		}
-	}
+	restoreMatched(incoming.Jellyfin.Accounts, existing.Jellyfin.Accounts,
+		func(a config.JellyfinAccount) string { return endpointKey(a.ID, a.ServerURL) },
+		func(in *config.JellyfinAccount, old config.JellyfinAccount) { restore(&in.Token, old.Token) })
 
 	// Live provider URLs and credentials
 	restore(&incoming.Live.PlaylistURL, existing.Live.PlaylistURL)

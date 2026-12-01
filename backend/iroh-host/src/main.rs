@@ -586,6 +586,7 @@ async fn handle_iroh_http_stream(
             origin,
             &request,
             client_id.as_deref(),
+            &remote.to_string(),
             &mut send,
         )
         .await
@@ -621,6 +622,7 @@ async fn proxy_raw_http_stream(
     origin: &str,
     request: &[u8],
     client_id: Option<&str>,
+    peer_id: &str,
     send: &mut SendStream,
 ) -> Result<()> {
     let started = Instant::now();
@@ -631,7 +633,7 @@ async fn proxy_raw_http_stream(
         "proxy_connected id={request_id} elapsed_ms={}",
         started.elapsed().as_millis()
     );
-    let upstream_request = force_connection_close(request, &host, port, client_id);
+    let upstream_request = force_connection_close(request, &host, port, client_id, Some(peer_id));
     upstream.write_all(&upstream_request).await?;
     println!(
         "proxy_request_sent id={request_id} bytes={} elapsed_ms={}",
@@ -700,6 +702,7 @@ fn force_connection_close(
     host: &str,
     port: u16,
     client_id: Option<&str>,
+    peer_id: Option<&str>,
 ) -> Vec<u8> {
     let Some(header_end) = find_header_end(request) else {
         return request.to_vec();
@@ -730,8 +733,14 @@ fn force_connection_close(
         {
             continue;
         }
+        // Client-supplied forwarding headers would let a peer pick its own
+        // address for the backend's rate limiters; the host sets identity.
         if name.eq_ignore_ascii_case("x-mediastorm-iroh-proxy")
+            || name.eq_ignore_ascii_case("x-mediastorm-iroh-peer")
             || name.eq_ignore_ascii_case("x-client-id")
+            || name.eq_ignore_ascii_case("x-forwarded-for")
+            || name.eq_ignore_ascii_case("x-real-ip")
+            || name.eq_ignore_ascii_case("forwarded")
         {
             continue;
         }
@@ -760,6 +769,11 @@ fn force_connection_close(
         rewritten.push_str("\r\n");
     }
     rewritten.push_str("X-Mediastorm-Iroh-Proxy: 1\r\n");
+    if let Some(peer_id) = peer_id {
+        rewritten.push_str("X-Mediastorm-Iroh-Peer: ");
+        rewritten.push_str(peer_id);
+        rewritten.push_str("\r\n");
+    }
     if let Some(client_id) = client_id {
         rewritten.push_str("X-Client-ID: ");
         rewritten.push_str(client_id);
@@ -852,7 +866,7 @@ mod tests {
         let request =
             b"GET /api/status HTTP/1.1\r\nHost: attacker\r\nX-Mediastorm-Iroh-Proxy: 0\r\n\r\n";
         let rewritten =
-            String::from_utf8(force_connection_close(request, "127.0.0.1", 7777, None)).unwrap();
+            String::from_utf8(force_connection_close(request, "127.0.0.1", 7777, None, None)).unwrap();
         assert!(rewritten.contains("X-Mediastorm-Iroh-Proxy: 1\r\n"));
         assert!(!rewritten.contains("X-Mediastorm-Iroh-Proxy: 0"));
         assert_eq!(rewritten.matches("X-Mediastorm-Iroh-Proxy:").count(), 1);
@@ -884,11 +898,30 @@ mod tests {
             "127.0.0.1",
             7777,
             inherited.as_deref(),
+            None,
         ))
         .unwrap();
         assert!(rewritten.contains("X-Client-ID: device-1\r\n"));
         assert!(!rewritten.contains("X-Client-ID: attacker"));
         assert_eq!(rewritten.matches("X-Client-ID:").count(), 1);
+    }
+
+    #[test]
+    fn proxy_replaces_client_forwarding_headers_with_peer_identity() {
+        let request = b"POST /api/auth/login HTTP/1.1\r\nX-Forwarded-For: 1.2.3.4\r\nX-Real-IP: 5.6.7.8\r\nForwarded: for=9.9.9.9\r\nX-Mediastorm-Iroh-Peer: spoofed\r\n\r\n";
+        let rewritten = String::from_utf8(force_connection_close(
+            request,
+            "127.0.0.1",
+            7777,
+            None,
+            Some("node-abc"),
+        ))
+        .unwrap();
+        assert!(!rewritten.contains("1.2.3.4"));
+        assert!(!rewritten.contains("5.6.7.8"));
+        assert!(!rewritten.contains("9.9.9.9"));
+        assert!(!rewritten.contains("spoofed"));
+        assert!(rewritten.contains("X-Mediastorm-Iroh-Peer: node-abc\r\n"));
     }
 
     #[test]

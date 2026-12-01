@@ -2194,6 +2194,12 @@ func (h *AdminUIHandler) SettingsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to load settings", http.StatusInternalServerError)
 		return
 	}
+	if !isAdmin {
+		// Non-master accounts only see their own live sources and never any
+		// credentials: the page embeds these settings into its HTML.
+		settings = config.FilterLiveSettingsForAccount(settings, accountID)
+		redactSettings(&settings)
+	}
 
 	usersList := h.getScopedUsers(isAdmin, accountID)
 
@@ -4325,6 +4331,9 @@ func (h *AdminUIHandler) ResetUserSettings(w http.ResponseWriter, r *http.Reques
 
 // PropagateSettings propagates settings from global to all profiles+clients, or from a profile to its clients
 func (h *AdminUIHandler) PropagateSettings(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdminScope(w, r) {
+		return
+	}
 	userID := r.URL.Query().Get("userId")
 
 	if h.userSettingsService == nil {
@@ -4700,7 +4709,9 @@ func (h *AdminUIHandler) CaptureDebugLog(w http.ResponseWriter, r *http.Request)
 func (h *AdminUIHandler) RequireMasterAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session := h.getSession(r)
-		if session == nil || !session.IsMaster {
+		// Scoped sessions (share links) carry the creator's IsMaster flag but
+		// must never unlock master-only admin routes.
+		if session == nil || !session.IsMaster || session.Scope != "" {
 			http.Error(w, "Admin access required", http.StatusForbidden)
 			return
 		}
@@ -11403,6 +11414,12 @@ func (h *AdminUIHandler) SearchPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to load settings", http.StatusInternalServerError)
 		return
 	}
+	if !isAdmin {
+		// Non-master accounts only see their own live sources and never any
+		// credentials: the page embeds these settings into its HTML.
+		settings = config.FilterLiveSettingsForAccount(settings, accountID)
+		redactSettings(&settings)
+	}
 
 	usersList := h.getScopedUsers(isAdmin, accountID)
 
@@ -11439,6 +11456,12 @@ func (h *AdminUIHandler) PlaybackPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "Failed to load settings", http.StatusInternalServerError)
 		return
+	}
+	if !isAdmin {
+		// Non-master accounts only see their own live sources and never any
+		// credentials: the page embeds these settings into its HTML.
+		settings = config.FilterLiveSettingsForAccount(settings, accountID)
+		redactSettings(&settings)
 	}
 
 	usersList := h.getScopedUsers(isAdmin, accountID)

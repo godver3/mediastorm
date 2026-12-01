@@ -68,8 +68,9 @@ func (rl *IPRateLimiter) cleanup() {
 }
 
 // getClientIP only honors forwarding headers from explicitly trusted proxies.
+// Remote-access peers are keyed by iroh node ID rather than shared loopback.
 func getClientIP(r *http.Request) string {
-	return requestsecurity.ClientIP(r)
+	return requestsecurity.RateLimitKey(r)
 }
 
 // RateLimitHandler wraps an http.Handler with per-IP rate limiting.
