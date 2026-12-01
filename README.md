@@ -87,6 +87,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). The native clients live in [mediastorm-n
 
 Thanks to [nzbdav](https://github.com/nzbdav-dev/nzbdav) and [altmount](https://github.com/javi11/altmount) for paving the way with Usenet streaming. Inspired by [plex_debrid](https://github.com/itsToggle/plex_debrid) and [Riven](https://github.com/rivenmedia/riven). Title parsing by [Parsett (PTT)](https://github.com/dreulavelle/PTT). Powered by [FFmpeg](https://ffmpeg.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [AetherEngine](https://github.com/superuser404notfound/AetherEngine) (iOS/tvOS) and [Media3 ExoPlayer](https://github.com/androidx/media) (Android).
 
+## Star History
+
+<a href="https://star-history.com/#godver3/mediastorm&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=godver3/mediastorm&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=godver3/mediastorm&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=godver3/mediastorm&type=Date" />
+  </picture>
+</a>
+
 ## License
 
 MIT
