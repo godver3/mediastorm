@@ -5,7 +5,10 @@ would: a quality profile (allowed qualities in order, minimum custom format
 score, size limits) plus custom formats with scores. Presets come from
 TRaSH-Guides, from a Sonarr/Radarr instance, or from JSON. When a preset is
 active for a media type it replaces the simple ranking and filtering settings
-for that type; everything else about search stays the same.
+for that type; everything else about search stays the same. **Prefer Same
+Release as Last Episode** (Result Ranking) is not replaced: for TV episodes
+the preset filters and ranks first, then results from the release group last
+played for that show (picked automatically or by hand) move to the top.
 
 Manage them under **Settings → Quality presets** (`/admin/quality-presets`).
 Signed-in profiles can read presets and choose their own profiles' defaults
