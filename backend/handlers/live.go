@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"unicode"
+
 	"bufio"
 	"context"
 	"crypto/sha256"
@@ -8,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"golang.org/x/text/unicode/norm"
 	"io"
 	"log"
 	"net/http"
@@ -1743,6 +1746,19 @@ func filterChannelsByRequestedCategories(channels []LiveChannel, categories, fav
 	return filtered
 }
 
+// liveSearchKey reduces text to lowercase letters and digits (after NFKC, so
+// "ᴴᴰ" is "hd"). Voice dictation on tvOS sends "TSN" as e.g. "T. S. N." or with
+// an invisible placeholder, which a plain substring test never matched.
+func liveSearchKey(text string) string {
+	var b strings.Builder
+	for _, r := range norm.NFKC.String(text) {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return b.String()
+}
+
 func filterLiveChannelsByText(
 	channels []LiveChannel,
 	filterText string,
@@ -1750,7 +1766,7 @@ func filterLiveChannelsByText(
 	epgService LiveEPGNowPlayingProvider,
 	epgTimeOffset time.Duration,
 ) []LiveChannel {
-	query := strings.ToLower(strings.TrimSpace(filterText))
+	query := liveSearchKey(filterText)
 	if query == "" {
 		return channels
 	}
@@ -1763,7 +1779,7 @@ func filterLiveChannelsByText(
 			matches[channel.ID] = struct{}{}
 			continue
 		}
-		if strings.Contains(strings.ToLower(channel.Name), query) {
+		if strings.Contains(liveSearchKey(channel.Name), query) {
 			matches[channel.ID] = struct{}{}
 			continue
 		}
@@ -1776,8 +1792,8 @@ func filterLiveChannelsByText(
 
 	if len(channelIDs) > 0 {
 		for _, nowPlaying := range epgService.GetNowPlaying(channelIDs, -epgTimeOffset) {
-			currentMatches := nowPlaying.Current != nil && strings.Contains(strings.ToLower(nowPlaying.Current.Title), query)
-			nextMatches := nowPlaying.Next != nil && strings.Contains(strings.ToLower(nowPlaying.Next.Title), query)
+			currentMatches := nowPlaying.Current != nil && strings.Contains(liveSearchKey(nowPlaying.Current.Title), query)
+			nextMatches := nowPlaying.Next != nil && strings.Contains(liveSearchKey(nowPlaying.Next.Title), query)
 			if !currentMatches && !nextMatches {
 				continue
 			}
@@ -2728,7 +2744,7 @@ func (h *LiveHandler) getChannels(w http.ResponseWriter, r *http.Request, admin 
 		return
 	}
 	log.Printf(
-		"[live] GetChannels request start profileId=%q sourceId=%q paginated=%t offset=%d limit=%d categoryCount=%d favoriteCount=%d favoritesOnly=%q filterLength=%d",
+		"[live] GetChannels request start profileId=%q sourceId=%q paginated=%t offset=%d limit=%d categoryCount=%d favoriteCount=%d favoritesOnly=%q filter=%+q",
 		profileID,
 		requestedSourceID,
 		paginated,
@@ -2737,7 +2753,7 @@ func (h *LiveHandler) getChannels(w http.ResponseWriter, r *http.Request, admin 
 		len(request.Categories),
 		len(request.FavoriteIDs),
 		strconv.FormatBool(request.FavoritesOnly),
-		len(request.Filter),
+		request.Filter,
 	)
 
 	settings, err := h.cfgManager.Load()
