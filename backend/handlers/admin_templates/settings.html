@@ -2719,7 +2719,6 @@
         ['network', 'homeBackendUrl', 'Address at Home', 'The local server address used at home. Paired devices verify this server before connecting directly.'],
         ['network', 'remoteBackendUrl', 'Address Away from Home', 'The secure address used away from home by devices without Iroh. Paired devices reconnect through Iroh automatically.'],
         ['streaming', 'serviceMode', 'Streaming Method', 'Choose Usenet, debrid, or both.'],
-        ['streaming', 'multiProviderMode', 'When More Than One Debrid Service Is Available', 'Choose the fastest service automatically or prefer the service order you set.'],
         ['streaming', 'indexerTimeoutSec', 'Search Wait Time', 'How long to wait for search sources before showing available results.'],
         ['streaming', 'healthCheckTimeoutSec', 'Connection Test Wait Time', 'How long a manual service test may run before it is stopped.'],
         ['filtering', 'maxSizeMovieGb', 'Largest Movie', 'Ignore movie files larger than this. Use 0 for no limit.'],
@@ -2863,7 +2862,6 @@
     ].map((key, index) => [key, index]));
     const advancedSections = new Set(['ranking', 'server', 'transmux']);
     const advancedFieldPaths = new Set([
-        'streaming.multiProviderMode',
         'streaming.usenetResolutionTimeoutSec',
         'streaming.indexerTimeoutSec',
         'streaming.healthCheckTimeoutSec',
@@ -7799,6 +7797,15 @@
         }
         if (arr && arr.length > index) { arr.splice(index, 1); renderSettings(); }
     }
+    function moveArrayItem(sectionKey, index, delta) {
+        const sectionDef = schema[sectionKey];
+        const arr = sectionDef.parent ? currentSettings[getGlobalPath(sectionDef.parent)]?.[sectionDef.key] : currentSettings[sectionKey];
+        const next = index + delta;
+        if (!arr || next < 0 || next >= arr.length) return;
+        const [moved] = arr.splice(index, 1);
+        arr.splice(next, 0, moved);
+        renderSettings();
+    }
     // Test provider functions
     async function testProvider(sectionKey, index) {
         const btn = document.getElementById('test-btn-'+sectionKey+'-'+index);
@@ -9408,8 +9415,10 @@ function safeProfileColor(c, fallback) {
             const displayNameAttribute = escapeHtml(displayName).replace(/"/g, '&quot;');
             return '<div class="usenet-server-card" data-usenet-index="'+index+'">' +
                 '<div class="usenet-server-card-header">' +
-                    '<div class="usenet-server-identity"><span class="usenet-server-name">'+escapeHtml(displayName)+'</span><span class="usenet-server-badge">USN</span><div class="usenet-server-toggles">'+renderHeaderToggle(item, index, 'enabled')+renderHeaderToggle(item, index, 'ssl')+'</div></div>' +
+                    '<div class="usenet-server-identity"><span class="usenet-server-name">'+escapeHtml(displayName)+'</span><span class="usenet-server-badge">USN</span><div class="usenet-server-toggles">'+renderHeaderToggle(item, index, 'enabled')+renderHeaderToggle(item, index, 'ssl')+renderHeaderToggle(item, index, 'backup')+'</div></div>' +
                     '<div class="usenet-server-actions">' +
+                        '<button class="btn btn-sm btn-secondary" type="button" title="Move up" aria-label="Move '+displayNameAttribute+' up" onclick="moveArrayItem(\'usenet\', '+index+', -1)"'+(index === 0 ? ' disabled' : '')+'>↑</button>' +
+                        '<button class="btn btn-sm btn-secondary" type="button" title="Move down" aria-label="Move '+displayNameAttribute+' down" onclick="moveArrayItem(\'usenet\', '+index+', 1)"'+(index === items.length - 1 ? ' disabled' : '')+'>↓</button>' +
                         '<button id="test-btn-usenet-'+index+'" class="btn btn-sm btn-secondary" type="button" onclick="testProvider(\'usenet\', '+index+')">'+getIcon('check')+' Test Connection</button>' +
                         '<button class="btn btn-sm btn-danger" type="button" aria-label="Remove '+displayNameAttribute+'" title="Remove Usenet server" onclick="removeArrayItem(\'usenet\', '+index+')">'+getIcon('trash')+'</button>' +
                     '</div>' +
@@ -9837,40 +9846,6 @@ function safeProfileColor(c, fallback) {
         const addButton = '<button class="add-item-btn" onclick="addArrayItem(\''+sectionKey+'\')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add '+sectionDef.label.replace(/s$/, '')+'</button>';
         return styles + profileInheritanceControls + '<div class="array-items">'+itemsHtml+'<div style="display:flex;gap:0.75rem;flex-wrap:wrap;">'+addButton+'</div></div>';
     }
-    // Render provider priority reorder UI for streaming section
-    function renderProviderPriorityUI() {
-        const multiProviderMode = getValue('streaming.multiProviderMode') || 'fastest';
-        if (multiProviderMode !== 'preferred') return '';
-
-        const debridProviders = currentSettings.streaming?.debridProviders || [];
-        const enabledCount = debridProviders.filter(p => p.enabled && p.apiKey).length;
-        if (enabledCount < 2) return '';
-
-        const rows = debridProviders.map((p, i) => {
-            const isEnabled = p.enabled && p.apiKey;
-            const nameStyle = isEnabled ? '' : 'color: #666;';
-            const disabledLabel = isEnabled ? '' : ' (disabled)';
-            return '<div class="priority-row" data-index="'+i+'">'+
-                '<span class="priority-handle">☰</span>'+
-                '<span class="priority-num">'+(i+1)+'.</span>'+
-                '<span class="priority-name" style="'+nameStyle+'">'+(p.name || p.provider || 'Provider '+(i+1))+disabledLabel+'</span>'+
-            '</div>';
-        }).join('');
-
-        // Row/handle/drag-state rules shared with .shelf-row and .ranking-row live in the
-        // page-level <style> block; this block only carries what's specific to this widget.
-        const styles = '<style>'+
-            '.priority-container{position:relative;}'+
-            '</style>';
-
-        return '<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">'+
-            styles+
-            '<label class="form-label">Provider Priority</label>'+
-            '<p class="form-hint" style="margin-bottom:8px;">Drag to reorder. #1 has highest priority when multiple have cached results.</p>'+
-            '<div class="priority-container" id="priorityContainer">'+rows+'</div>'+
-            '</div>';
-    }
-
     function isAdminVisibleHomeShelf(shelf) {
         return shelf && shelf.id !== 'tonight';
     }
@@ -13693,19 +13668,8 @@ function safeProfileColor(c, fallback) {
     let dragType = null; // 'priority', 'shelves', or 'ranking'
 
     function initDragDrop() {
-        initPriorityDragDrop();
         initShelvesDragDrop();
         initRankingDragDrop();
-    }
-
-    function initPriorityDragDrop() {
-        const container = document.getElementById('priorityContainer');
-        if (!container) return;
-
-        container.addEventListener('touchstart', (e) => handleDragStart(e, 'priority'), {passive: false});
-        container.addEventListener('touchmove', handleDragMove, {passive: false});
-        container.addEventListener('touchend', handleDragEnd);
-        container.addEventListener('mousedown', (e) => handleDragStart(e, 'priority'));
     }
 
     function initShelvesDragDrop() {
@@ -13812,11 +13776,7 @@ function safeProfileColor(c, fallback) {
 
         // Perform the reorder if position changed
         if (dragState.newIndex !== undefined && dragState.newIndex !== dragState.index) {
-            if (dragType === 'priority') {
-                const providers = currentSettings.streaming?.debridProviders || [];
-                const [moved] = providers.splice(dragState.index, 1);
-                providers.splice(dragState.newIndex, 0, moved);
-            } else if (dragType === 'shelves') {
+            if (dragType === 'shelves') {
                 reorderShelves(dragState.index, dragState.newIndex);
             } else if (dragType === 'ranking') {
                 reorderRankingCriteria(dragState.index, dragState.newIndex, dragState.rankingPath || 'ranking.criteria');
@@ -14057,11 +14017,7 @@ function safeProfileColor(c, fallback) {
         flushGroup();
         const fieldsHtml = fieldHtmlParts.join('');
 
-        // Add provider priority UI for streaming section
         let customHtml = '';
-        if (sectionKey === 'streaming') {
-            customHtml = renderProviderPriorityUI();
-        }
 
         // Add test button for testable object sections
         let testHtml = '';

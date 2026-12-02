@@ -239,14 +239,16 @@ func (s *ServerSettings) NormalizeAllowedPrivateMediaOrigins() error {
 }
 
 type UsenetSettings struct {
-	Name            string   `json:"name"`
-	Host            string   `json:"host"`
-	Port            int      `json:"port"`
-	SSL             bool     `json:"ssl"`
-	Username        string   `json:"username"`
-	Password        string   `json:"password"`
-	Connections     int      `json:"connections"`
-	Enabled         bool     `json:"enabled"`
+	Name        string `json:"name"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	SSL         bool   `json:"ssl"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	Connections int    `json:"connections"`
+	Enabled     bool   `json:"enabled"`
+	// Backup servers are only asked after the primaries miss or fail.
+	Backup          bool     `json:"backup,omitempty"`
 	AllowedProfiles []string `json:"allowedProfiles,omitempty"`
 }
 

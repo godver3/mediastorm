@@ -187,7 +187,23 @@ func ToNNTPProviders(settings []UsenetSettings) []nntppool.UsenetProviderConfig 
 			TLS:                            s.SSL,
 			MaxConnectionIdleTimeInSeconds: defaultMaxConnectionIdleTimeSeconds,
 			MaxConnectionTTLInSeconds:      defaultMaxConnectionTTLSeconds,
+			IsBackupProvider:               s.Backup,
 		})
+	}
+
+	// The pool only asks backups after a primary misses, so with no primary
+	// at all every request would fail: treat them all as primaries then.
+	hasPrimary := false
+	for _, p := range providers {
+		if !p.IsBackupProvider {
+			hasPrimary = true
+			break
+		}
+	}
+	if !hasPrimary {
+		for i := range providers {
+			providers[i].IsBackupProvider = false
+		}
 	}
 
 	return providers

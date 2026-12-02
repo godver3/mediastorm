@@ -461,6 +461,7 @@ var SettingsSchema = map[string]interface{}{
 			"password":    map[string]interface{}{"type": "password", "label": "Password", "description": "NNTP password"},
 			"connections": map[string]interface{}{"type": "number", "label": "Connections", "description": "Max connections"},
 			"enabled":     map[string]interface{}{"type": "boolean", "label": "Enabled", "description": "Enable this provider"},
+			"backup":      map[string]interface{}{"type": "boolean", "label": "Backup", "description": "Only used when the other servers are missing an article or failing"},
 		},
 	},
 	"usenetPool": map[string]interface{}{
@@ -474,7 +475,7 @@ var SettingsSchema = map[string]interface{}{
 				"type":        "select",
 				"label":       "Server Load",
 				"options":     []map[string]string{{"value": "fill", "label": "Fill first"}, {"value": "balanced", "label": "Balanced"}},
-				"description": "Fill first uses servers in list order: the next server only gets requests when the ones above it are out of connections. Balanced sends each request to the server expected to deliver it soonest, from its free connections and how fast it has been, so slow servers only get requests once the fast ones are busy.",
+				"description": "Fill first uses servers in list order (use the arrows to reorder; backup servers are only asked after the others miss an article or fail): the next server only gets requests when the ones above it are out of connections. Balanced sends each request to the server expected to deliver it soonest, from its free connections and how fast it has been, so slow servers only get requests once the fast ones are busy.",
 				"globalOnly":  true,
 				"order":       0,
 			},
