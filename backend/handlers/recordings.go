@@ -32,6 +32,7 @@ type recordingService interface {
 	CreateFromEPG(req models.CreateEPGRecordingRequest) (models.Recording, error)
 	CreateTimeBlock(req models.CreateTimeBlockRecordingRequest) (models.Recording, error)
 	Cancel(id string) error
+	UpdatePadding(id string, before, after *int) (models.Recording, error)
 	Delete(id string) error
 	// RecordedContent is how much content a running recording holds when the service follows it
 	// (one catching up from its source's DVR window); followed is false otherwise.
@@ -48,7 +49,7 @@ type recordingRuleService interface {
 
 type recordingUserSettingsService interface {
 	Get(userID string) (*models.UserSettings, error)
-	Update(userID string, settings models.UserSettings) error
+	UpdateRecordings(userID string, recordings models.RecordingSettings) error
 }
 
 type RecordingsHandler struct {
@@ -275,6 +276,57 @@ func (h *RecordingsHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type updateRecordingPaddingPayload struct {
+	PaddingBeforeSeconds *int `json:"paddingBeforeSeconds,omitempty"`
+	PaddingAfterSeconds  *int `json:"paddingAfterSeconds,omitempty"`
+}
+
+// UpdatePadding changes a scheduled (or, padding after only, running) recording's padding.
+func (h *RecordingsHandler) UpdatePadding(w http.ResponseWriter, r *http.Request) {
+	if h.service == nil {
+		http.Error(w, "recordings service unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var payload updateRecordingPaddingPayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if payload.PaddingBeforeSeconds == nil && payload.PaddingAfterSeconds == nil {
+		http.Error(w, "paddingBeforeSeconds or paddingAfterSeconds is required", http.StatusBadRequest)
+		return
+	}
+	recordingID := strings.TrimSpace(mux.Vars(r)["recordingID"])
+	recording, err := h.service.Get(recordingID)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, recordings.ErrRecordingNotFound) {
+			status = http.StatusNotFound
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+	if !auth.IsMaster(r) {
+		if _, ok := h.requireProfileOwnership(w, r, recording.UserID); !ok {
+			return
+		}
+	}
+	updated, err := h.service.UpdatePadding(recordingID, payload.PaddingBeforeSeconds, payload.PaddingAfterSeconds)
+	if err != nil {
+		status := http.StatusBadRequest
+		switch {
+		case errors.Is(err, recordings.ErrRecordingNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, recordings.ErrRecordingFinished), errors.Is(err, recordings.ErrRecordingStarted):
+			status = http.StatusConflict
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(updated)
 }
 
 func (h *RecordingsHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -697,23 +749,16 @@ func (h *RecordingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "recording buffers must be between 0 and 60 minutes", http.StatusBadRequest)
 		return
 	}
-	settings := models.DefaultUserSettings()
-	if current, err := h.userSettings.Get(profileID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	} else if current != nil {
-		settings = *current
-	}
-	settings.Recordings = models.RecordingSettings{
+	recordings := models.RecordingSettings{
 		PaddingBeforeSeconds: models.IntPtr(update.PaddingBeforeSeconds),
 		PaddingAfterSeconds:  models.IntPtr(update.PaddingAfterSeconds),
 	}
-	if err := h.userSettings.Update(profileID, settings); err != nil {
+	if err := h.userSettings.UpdateRecordings(profileID, recordings); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(settings.Recordings)
+	_ = json.NewEncoder(w).Encode(recordings)
 }
 
 func (h *RecordingsHandler) authorizedRule(w http.ResponseWriter, r *http.Request) (*models.RecordingRule, bool) {

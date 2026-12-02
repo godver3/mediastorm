@@ -36,7 +36,7 @@ while :; do report 10000000; sleep 0.1; done
 	backfill := recordingBackfill{liveStartIndex: -100, from: stopAt.Add(-5 * time.Minute), behind: 5 * time.Minute}
 	content := svc.followContent(recording.ID)
 
-	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, time.Now().Add(time.Second), 1, allRecordingStreams(), backfill, content)
+	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, time.Now().Add(time.Second), 1, allRecordingStreams(), backfill, content, nil)
 
 	if !result.stoppedAtSchedule || result.reachedContent || result.errMsg == "" || result.written == 0 {
 		t.Fatalf("result %+v, want stopped at its deadline with an error (content short of the stop time)", result)
@@ -79,7 +79,7 @@ done
 	backfill := recordingBackfill{liveStartIndex: -10, from: stopAt.Add(-1500 * time.Millisecond), behind: 2 * time.Second}
 	content := svc.followContent(recording.ID)
 
-	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, time.Now().Add(10*time.Second), 1, allRecordingStreams(), backfill, content)
+	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, time.Now().Add(10*time.Second), 1, allRecordingStreams(), backfill, content, nil)
 
 	if !result.reachedContent || !result.stoppedAtSchedule {
 		t.Fatalf("result %+v, want the stall to count as reaching the stop time", result)
@@ -99,7 +99,7 @@ exit 0
 	backfill := recordingBackfill{liveStartIndex: -100, from: time.Now().Add(-5 * time.Minute), behind: 5 * time.Minute}
 	content := svc.followContent(recording.ID)
 
-	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, stopAt, 1, allRecordingStreams(), backfill, content)
+	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, stopAt, 1, allRecordingStreams(), backfill, content, nil)
 
 	if !result.jumped || result.content > 5*time.Second || result.stoppedAtSchedule {
 		t.Fatalf("result %+v, want a jump reported with the content it ran", result)
@@ -120,7 +120,7 @@ while :; do sleep 0.05; done
 	streams := variantStreams("#EXTM3U\n"+`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="deu.m3u8"`+"\n"+`#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO="a"`+"\nv.m3u8\n",
 		master.URL, hlsVariant{uri: "http://cdn.example/live/v.m3u8"})
 
-	svc.runRecordingAttempt(context.Background(), recording, stopAt, stopAt, 1, streams, recordingBackfill{}, nil)
+	svc.runRecordingAttempt(context.Background(), recording, stopAt, stopAt, 1, streams, recordingBackfill{}, nil, nil)
 
 	args := recordedAttempts(t, argsFile)[0]
 	joined := strings.Join(args, " ")

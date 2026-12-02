@@ -717,6 +717,8 @@ func (s *Service) Update(userID string, settings models.UserSettings) error {
 	settings.Playback.IntroAutoSkip = s.settings[userID].Playback.IntroAutoSkip
 	settings.Playback.RecapAutoSkip = s.settings[userID].Playback.RecapAutoSkip
 	settings.Playback.CommercialAutoSkip = s.settings[userID].Playback.CommercialAutoSkip
+	// Default recording padding changes only through UpdateRecordings, for the same reason.
+	settings.Recordings = s.settings[userID].Recordings
 	if isSettingsEmpty(settings) {
 		log.Printf("[user-settings] Update(%q): settings empty, deleting entry", userID)
 		delete(s.settings, userID)

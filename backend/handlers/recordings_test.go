@@ -41,6 +41,17 @@ func (f *fakeRecordingService) CreateTimeBlock(req models.CreateTimeBlockRecordi
 
 func (f *fakeRecordingService) Cancel(id string) error { return nil }
 
+func (f *fakeRecordingService) UpdatePadding(id string, before, after *int) (models.Recording, error) {
+	if before != nil {
+		f.recording.PaddingBeforeSeconds = *before
+	}
+	if after != nil {
+		f.recording.PaddingAfterSeconds = *after
+	}
+	f.recording.PaddingCustom = true
+	return f.recording, nil
+}
+
 func (f *fakeRecordingService) RecordedContent(string) (time.Duration, bool) { return 0, false }
 
 func (f *fakeRecordingService) Delete(id string) error { return nil }

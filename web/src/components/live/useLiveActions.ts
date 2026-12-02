@@ -17,7 +17,9 @@ import {
   recordProgram,
   recordSeries,
   recordTimeBlock,
+  updateRecordingPadding,
   updateRule,
+  type PaddingChoice,
   type Recording,
   type RecordingRule,
 } from '@/api/recordings';
@@ -88,7 +90,8 @@ export function useTuneChannel(profileId: string, profileName?: string) {
 }
 
 type Action =
-  | { kind: 'record'; program: EPGProgram; channel: LiveChannel }
+  | { kind: 'record'; program: EPGProgram; channel: LiveChannel; padding?: PaddingChoice }
+  | { kind: 'padding'; recording: Recording; padding: PaddingChoice }
   | { kind: 'series'; program: EPGProgram; channel: LiveChannel; newOnly: boolean }
   | { kind: 'block'; channel: LiveChannel; durationMs: number }
   | { kind: 'cancel'; recording: Recording }
@@ -102,8 +105,11 @@ export function useRecordActions(profileId: string, onNotice: (n: Notice) => voi
     mutationFn: async (a: Action): Promise<string> => {
       switch (a.kind) {
         case 'record':
-          await recordProgram(profileId, a.program, a.channel);
+          await recordProgram(profileId, a.program, a.channel, a.padding);
           return `Recording scheduled for ${a.program.title}.`;
+        case 'padding':
+          await updateRecordingPadding(a.recording.id, a.padding);
+          return 'Padding updated.';
         case 'series':
           await recordSeries(profileId, a.program.title, a.channel, a.newOnly);
           return `Series recording set for ${a.program.title}.`;

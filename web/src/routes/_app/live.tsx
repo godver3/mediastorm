@@ -343,6 +343,7 @@ function LiveScreen({ profileId, profileName }: { profileId: string; profileName
       />
       {body}
       <LiveActionDialog
+        profileId={profileId}
         target={target}
         onClose={() => setTarget(null)}
         now={now}

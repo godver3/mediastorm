@@ -36,14 +36,17 @@ type Recording struct {
 	EndAt                time.Time       `json:"endAt"`
 	PaddingBeforeSeconds int             `json:"paddingBeforeSeconds"`
 	PaddingAfterSeconds  int             `json:"paddingAfterSeconds"`
-	OutputPath           string          `json:"outputPath,omitempty"`
-	OutputSizeBytes      int64           `json:"outputSizeBytes,omitempty"`
-	ActualStartAt        *time.Time      `json:"actualStartAt,omitempty"`
-	ActualEndAt          *time.Time      `json:"actualEndAt,omitempty"`
-	Error                string          `json:"error,omitempty"`
-	CreatedAt            time.Time       `json:"createdAt"`
-	UpdatedAt            time.Time       `json:"updatedAt"`
-	ScheduleKey          string          `json:"-"`
+	// PaddingCustom: the padding was changed after scheduling, so the rule
+	// that scheduled it no longer sets it.
+	PaddingCustom   bool       `json:"paddingCustom,omitempty"`
+	OutputPath      string     `json:"outputPath,omitempty"`
+	OutputSizeBytes int64      `json:"outputSizeBytes,omitempty"`
+	ActualStartAt   *time.Time `json:"actualStartAt,omitempty"`
+	ActualEndAt     *time.Time `json:"actualEndAt,omitempty"`
+	Error           string     `json:"error,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	ScheduleKey     string     `json:"-"`
 	// Guide holds what the guide said about the programme when the
 	// recording was scheduled (nil for time blocks and unknown programmes).
 	Guide *RecordingGuide `json:"guide,omitempty"`

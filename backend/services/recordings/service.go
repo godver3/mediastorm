@@ -106,6 +106,8 @@ type Service struct {
 	// contents: recording ID -> *recordedContent, for running recordings that looked back in
 	// their source's window (backfill.go).
 	contents sync.Map
+	// stops: recording ID -> *recordingStop, for running recordings (padding.go).
+	stops sync.Map
 }
 
 type rowLock struct {
@@ -887,10 +889,14 @@ func (s *Service) startRecording(recording models.Recording) {
 	now := time.Now().UTC()
 	stopAt := recording.EndAt.Add(time.Duration(recording.PaddingAfterSeconds) * time.Second)
 	unlock := s.lockRecording(recording.ID)
-	if !s.statusIs(recording.ID, models.RecordingStatusPending) {
+	if latest, err := s.Get(recording.ID); err != nil || latest.Status != models.RecordingStatusPending {
 		// Cancelled, deleted or already started since it was listed.
 		unlock()
 		return
+	} else {
+		// Its padding may have changed since it was listed.
+		recording = *latest
+		stopAt = recording.EndAt.Add(time.Duration(recording.PaddingAfterSeconds) * time.Second)
 	}
 	if !stopAt.After(now) {
 		recording.Status = models.RecordingStatusFailed
@@ -952,6 +958,9 @@ func (s *Service) startRecording(recording models.Recording) {
 	s.mu.Lock()
 	s.active[recording.ID] = cancel
 	s.mu.Unlock()
+	// A padding change moves the stop time while it records (padding.go).
+	stop := s.registerStop(recording.ID, stopAt)
+	defer s.forgetStop(recording.ID)
 	unlock()
 	liveusage.GetTracker().StartRecording(recording.ID, recording.UserID)
 	defer func() {
@@ -995,7 +1004,17 @@ func (s *Service) startRecording(recording models.Recording) {
 		}
 		return ts
 	}
+	// refreshStop takes a moved stop time, and moves the deadline with it.
+	refreshStop := func() {
+		if at, _ := stop.get(); !at.Equal(stopAt) {
+			log.Printf("[recordings] recording id=%s stop time moved %s -> %s", recording.ID,
+				stopAt.Format(time.RFC3339), at.Format(time.RFC3339))
+			deadline = deadline.Add(at.Sub(stopAt))
+			stopAt = at
+		}
+	}
 	for {
+		refreshStop()
 		resuming := !resumeAt.IsZero()
 		if time.Until(stopAt) <= 0 && (!resuming || time.Until(deadline) <= 0) {
 			break
@@ -1077,7 +1096,12 @@ func (s *Service) startRecording(recording models.Recording) {
 		if backfill.active() {
 			attemptDeadline = deadline
 		}
-		result := s.runRecordingAttempt(ctx, recording, stopAt, attemptDeadline, attempt, attemptStreams, backfill, content)
+		attemptStop := stop
+		if backfill.active() {
+			// Its end is in FFmpeg's -t: a later stop carries on from there afterwards.
+			attemptStop = nil
+		}
+		result := s.runRecordingAttempt(ctx, recording, stopAt, attemptDeadline, attempt, attemptStreams, backfill, content, attemptStop)
 		recorded += result.written
 		if result.written > 0 {
 			// The file has this layout now.
@@ -1095,6 +1119,19 @@ func (s *Service) startRecording(recording models.Recording) {
 		if ctx.Err() != nil {
 			s.handleInterruptedRecording(recording.ID, endOf(finishedAt))
 			return
+		}
+		if result.stoppedAtSchedule && result.errMsg == "" {
+			// The padding after grew while it recorded: carry on (a backfilled attempt from where
+			// its content ended, in the source's window).
+			oldStop := stopAt
+			refreshStop()
+			if stopAt.After(oldStop) && time.Until(stopAt) > recordingBackfillClockSlack {
+				if backfill.active() && result.reachedContent && result.content > 0 {
+					resumeAt = backfill.from.Add(result.content)
+					lastResume = resumeAt
+				}
+				continue
+			}
 		}
 		if result.stoppedAtSchedule {
 			// Wall-clock stop reached: this attempt finished the recording,
@@ -1221,7 +1258,7 @@ type recordingAttemptResult struct {
 // A backfilled attempt (backfill.go) starts behind live and ends when its content reaches stopAt
 // (-t), or at the latest at deadline. With content set, FFmpeg reports what it recorded
 // (-progress) into it.
-func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Recording, stopAt, deadline time.Time, attempt int, streams recordingStreamChoice, backfill recordingBackfill, content *recordedContent) recordingAttemptResult {
+func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Recording, stopAt, deadline time.Time, attempt int, streams recordingStreamChoice, backfill recordingBackfill, content *recordedContent, stop *recordingStop) recordingAttemptResult {
 	startedAt := time.Now()
 	flags := os.O_CREATE | os.O_WRONLY
 	if attempt == 1 {
@@ -1273,7 +1310,7 @@ func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Reco
 		"-f", "mpegts",
 		"pipe:1",
 	)
-	attemptCtx, cancelAttempt := context.WithDeadline(ctx, deadline)
+	attemptCtx, cancelAttempt := attemptContext(ctx, deadline, stop)
 	defer cancelAttempt()
 	cmd := execCommandContext(attemptCtx, s.ffmpegPath, args...)
 	// Stop gracefully so ffmpeg flushes buffered packets, then kill if it hangs.
@@ -1335,7 +1372,7 @@ func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Reco
 			recording.ID, attempt, elapsed, written, got.Round(time.Second))
 		return recordingAttemptResult{stoppedAtSchedule: true, written: written, content: got, reachedContent: true}
 	}
-	if ctx.Err() == nil && errors.Is(attemptCtx.Err(), context.DeadlineExceeded) {
+	if ctx.Err() == nil && errors.Is(context.Cause(attemptCtx), context.DeadlineExceeded) {
 		if backfill.active() && got < limit {
 			// A late attempt out of time before its content reached the stop time: the end is
 			// missing, and the recording says so.

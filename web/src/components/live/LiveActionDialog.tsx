@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import {
   canReplay,
   hasStremioSources,
@@ -6,7 +7,18 @@ import {
   type EPGProgram,
   type LiveChannel,
 } from '@/api/live';
-import { recordingFor, seriesRuleFor, type Recording, type RecordingRule } from '@/api/recordings';
+import {
+  canEditPadding,
+  canEditPaddingBefore,
+  fetchRecordingSettings,
+  recordingFor,
+  recordingKeys,
+  seriesRuleFor,
+  type PaddingChoice,
+  type Recording,
+  type RecordingRule,
+} from '@/api/recordings';
+import { MinutesField, toMin } from '@/components/recordings/PaddingFields';
 import { Button, Dialog, Icon, type IconName } from '@/components';
 import { cn } from '@/lib/cn';
 import { formatDay, formatRange, HOUR } from '@/lib/guide';
@@ -20,6 +32,7 @@ export interface LiveActionTarget {
 }
 
 export interface LiveActionDialogProps {
+  profileId: string;
   target: LiveActionTarget | null;
   onClose: () => void;
   now: number;
@@ -70,7 +83,20 @@ function ActionRow({
 }
 
 /** Programme details + recording actions (native LiveProgramRecordMenu / LiveChannelRecordMenu). */
-export function LiveActionDialog({
+export function LiveActionDialog(props: LiveActionDialogProps) {
+  if (!props.target) return null;
+  // Keyed so a new target starts with the padding form closed.
+  return (
+    <LiveActionDialogBody
+      key={`${props.target.channel.id}-${props.target.program?.start ?? 'menu'}`}
+      {...props}
+      target={props.target}
+    />
+  );
+}
+
+function LiveActionDialogBody({
+  profileId,
   target,
   onClose,
   now,
@@ -86,8 +112,8 @@ export function LiveActionDialog({
   onChooseSource,
   onReplay,
   actions,
-}: LiveActionDialogProps) {
-  if (!target) return null;
+}: LiveActionDialogProps & { target: LiveActionTarget }) {
+  const [paddingOpen, setPaddingOpen] = useState(false);
   const { channel } = target;
   const program = target.program ?? (current && current.stop > now ? current : undefined);
   const isMenu = !target.program;
@@ -186,6 +212,19 @@ export function LiveActionDialog({
 
         {program && !ended && epgEnabled && (
           <>
+            {paddingOpen && (
+              <PaddingForm
+                profileId={profileId}
+                recording={recording}
+                busy={busy}
+                onCancel={() => setPaddingOpen(false)}
+                onSubmit={(padding) =>
+                  recording
+                    ? run({ kind: 'padding', recording, padding })
+                    : run({ kind: 'record', program, channel, padding })
+                }
+              />
+            )}
             {recording ? (
               <ActionRow
                 icon="stop"
@@ -202,6 +241,14 @@ export function LiveActionDialog({
                 disabled={busy}
                 label={isMenu ? 'Record current programme' : airing ? 'Record' : 'Record once'}
                 onClick={() => run({ kind: 'record', program, channel })}
+              />
+            )}
+            {!paddingOpen && (!recording || canEditPadding(recording)) && (
+              <ActionRow
+                icon="edit"
+                disabled={busy}
+                label={recording ? 'Edit recording padding' : 'Record with custom padding…'}
+                onClick={() => setPaddingOpen(true)}
               />
             )}
             {rule ? (
@@ -281,5 +328,96 @@ export function LiveActionDialog({
 function Chip({ children }: { children: ReactNode }) {
   return (
     <span className="rounded-md bg-surface-strong px-2 py-0.5 text-xs text-muted">{children}</span>
+  );
+}
+
+/**
+ * Padding for a one-off recording (defaults to the profile's) or for the recording
+ * already scheduled / in progress (only its end once it has started).
+ */
+function PaddingForm({
+  profileId,
+  recording,
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  profileId: string;
+  recording?: Recording;
+  busy: boolean;
+  onCancel: () => void;
+  onSubmit: (padding: PaddingChoice) => void;
+}) {
+  const settings = useQuery({
+    queryKey: recordingKeys.settings(profileId),
+    queryFn: ({ signal }) => fetchRecordingSettings(profileId, signal),
+    enabled: !recording,
+  });
+  if (!recording && settings.isPending)
+    return <p className="mb-2 px-3 py-2 text-sm text-muted">Loading default padding…</p>;
+  const initial = recording ?? settings.data;
+  return (
+    <PaddingFormFields
+      initialBefore={toMin(initial?.paddingBeforeSeconds)}
+      initialAfter={toMin(initial?.paddingAfterSeconds)}
+      beforeEditable={!recording || canEditPaddingBefore(recording)}
+      submitLabel={recording ? 'Save padding' : 'Record'}
+      busy={busy}
+      onCancel={onCancel}
+      onSubmit={onSubmit}
+    />
+  );
+}
+
+function PaddingFormFields({
+  initialBefore,
+  initialAfter,
+  beforeEditable,
+  submitLabel,
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  initialBefore: number;
+  initialAfter: number;
+  beforeEditable: boolean;
+  submitLabel: string;
+  busy: boolean;
+  onCancel: () => void;
+  onSubmit: (padding: PaddingChoice) => void;
+}) {
+  const [b, setB] = useState(initialBefore);
+  const [a, setA] = useState(initialAfter);
+  return (
+    <div className="mb-2 rounded-xl border border-line bg-surface p-3">
+      <div className="flex flex-wrap gap-4">
+        <MinutesField
+          label="Start early"
+          value={b}
+          onChange={setB}
+          disabled={!beforeEditable}
+          hint={beforeEditable ? undefined : 'Already started'}
+        />
+        <MinutesField label="End late" value={a} onChange={setA} />
+      </div>
+      <div className="mt-3 flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          loading={busy}
+          onClick={() =>
+            onSubmit(
+              beforeEditable
+                ? { paddingBeforeSeconds: b * 60, paddingAfterSeconds: a * 60 }
+                : { paddingAfterSeconds: a * 60 },
+            )
+          }
+        >
+          {submitLabel}
+        </Button>
+      </div>
+    </div>
   );
 }

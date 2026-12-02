@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   canCancel,
   canDelete,
+  canEditPadding,
   canPlay,
   displayTitle,
   durationText,
@@ -56,6 +57,8 @@ export interface RecordingRowProps {
   onPlay: (r: Recording) => void;
   onCancel: (r: Recording) => void;
   onDelete: (r: Recording) => void;
+  /** Edit the padding of a scheduled or in-progress recording. */
+  onEditPadding?: (r: Recording) => void;
 }
 
 export function RecordingRow({
@@ -65,6 +68,7 @@ export function RecordingRow({
   onPlay,
   onCancel,
   onDelete,
+  onEditPadding,
 }: RecordingRowProps) {
   const title = displayTitle(r);
   const playable = canPlay(r);
@@ -77,6 +81,9 @@ export function RecordingRow({
     s ? `${formatDay(s, now)} · ${formatRange(s, e)}` : null,
     durationText(r) || null,
     sizeText(r.outputSizeBytes) ?? null,
+    r.paddingCustom
+      ? `Padding −${Math.round((r.paddingBeforeSeconds ?? 0) / 60)}/+${Math.round((r.paddingAfterSeconds ?? 0) / 60)} min`
+      : null,
   ].filter(Boolean);
   const h = hue(r.channelName || r.channelId);
   const image = recordingImageUrl(r, now);
@@ -151,6 +158,18 @@ export function RecordingRow({
         {playable && (
           <Button size="sm" leftIcon={<Icon name="play" size={14} />} onClick={() => onPlay(r)}>
             {r.status === 'running' ? 'Watch' : 'Play'}
+          </Button>
+        )}
+        {onEditPadding && canEditPadding(r) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            aria-label={`Edit padding for ${title}`}
+            onClick={() => onEditPadding(r)}
+            leftIcon={<Icon name="clock" size={15} />}
+          >
+            Padding
           </Button>
         )}
         {canCancel(r) && (

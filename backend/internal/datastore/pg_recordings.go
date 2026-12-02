@@ -21,7 +21,7 @@ func (r *pgRecordingRepo) Get(ctx context.Context, id string) (*models.Recording
 	row := r.pool.QueryRow(ctx, `
 		SELECT id, user_id, COALESCE(rule_id, ''), schedule_key, type, status, channel_id, tvg_id, channel_name, title, description,
 		       source_url, start_at, end_at, padding_before_seconds, padding_after_seconds,
-		       output_path, output_size_bytes, actual_start_at, actual_end_at, error, created_at, updated_at, guide
+		       output_path, output_size_bytes, actual_start_at, actual_end_at, error, created_at, updated_at, guide, padding_custom
 		FROM recordings WHERE id = $1`, id)
 	return scanRecording(row)
 }
@@ -53,7 +53,7 @@ func (r *pgRecordingRepo) List(ctx context.Context, filter models.RecordingListF
 	query := `
 		SELECT id, user_id, COALESCE(rule_id, ''), schedule_key, type, status, channel_id, tvg_id, channel_name, title, description,
 		       source_url, start_at, end_at, padding_before_seconds, padding_after_seconds,
-		       output_path, output_size_bytes, actual_start_at, actual_end_at, error, created_at, updated_at, guide
+		       output_path, output_size_bytes, actual_start_at, actual_end_at, error, created_at, updated_at, guide, padding_custom
 		FROM recordings`
 	if len(clauses) > 0 {
 		query += " WHERE " + strings.Join(clauses, " AND ")
@@ -123,12 +123,13 @@ func (r *pgRecordingRepo) Update(ctx context.Context, recording *models.Recordin
 		    actual_end_at = $16,
 		    error = $17,
 		    updated_at = $18,
-		    guide = $19
+		    guide = $19,
+		    padding_custom = $20
 		WHERE id = $1`,
 		recording.ID, string(recording.Status), recording.ChannelID, recording.TvgID, recording.ChannelName,
 		recording.Title, recording.Description, recording.SourceURL, recording.StartAt, recording.EndAt,
 		recording.PaddingBeforeSeconds, recording.PaddingAfterSeconds, recording.OutputPath, recording.OutputSizeBytes,
-		recording.ActualStartAt, recording.ActualEndAt, recording.Error, recording.UpdatedAt, encodeRecordingGuide(recording.Guide))
+		recording.ActualStartAt, recording.ActualEndAt, recording.Error, recording.UpdatedAt, encodeRecordingGuide(recording.Guide), recording.PaddingCustom)
 	if err != nil {
 		return fmt.Errorf("update recording: %w", err)
 	}
@@ -197,6 +198,7 @@ func scanRecording(row interface {
 		&recording.CreatedAt,
 		&recording.UpdatedAt,
 		&guide,
+		&recording.PaddingCustom,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -326,7 +328,7 @@ func (r *pgRecordingRepo) UpdatePendingRuleRecordingBuffers(ctx context.Context,
 		SET padding_before_seconds = $2,
 		    padding_after_seconds = $3,
 		    updated_at = now()
-		WHERE rule_id = $1 AND status = 'pending'`, ruleID, before, after)
+		WHERE rule_id = $1 AND status = 'pending' AND NOT padding_custom`, ruleID, before, after)
 	if err != nil {
 		return fmt.Errorf("update pending rule recording buffers: %w", err)
 	}
@@ -349,8 +351,8 @@ func (r *pgRecordingRepo) CreateScheduledRecordingIfAbsent(ctx context.Context, 
 		    guide = EXCLUDED.guide,
 		    source_url = EXCLUDED.source_url,
 		    end_at = EXCLUDED.end_at,
-		    padding_before_seconds = EXCLUDED.padding_before_seconds,
-		    padding_after_seconds = EXCLUDED.padding_after_seconds,
+		    padding_before_seconds = CASE WHEN recordings.padding_custom THEN recordings.padding_before_seconds ELSE EXCLUDED.padding_before_seconds END,
+		    padding_after_seconds = CASE WHEN recordings.padding_custom THEN recordings.padding_after_seconds ELSE EXCLUDED.padding_after_seconds END,
 		    status = 'pending',
 		    error = '',
 		    actual_end_at = NULL,

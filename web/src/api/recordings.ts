@@ -23,7 +23,10 @@ export interface Recording {
   /** ISO strings as the server sent them (playback.html wants recordingEndsAt verbatim). */
   startAt: string;
   endAt: string;
+  paddingBeforeSeconds?: number;
   paddingAfterSeconds?: number;
+  /** Padding was set for this recording rather than taken from the profile / rule. */
+  paddingCustom?: boolean;
   outputPath?: string;
   outputSizeBytes?: number;
   actualStartAt?: string;
@@ -81,7 +84,9 @@ export function mapRecording(raw: unknown): Recording | null {
     description: str(r.description),
     startAt: str(r.startAt) ?? '',
     endAt: str(r.endAt) ?? '',
+    paddingBeforeSeconds: num(r.paddingBeforeSeconds),
     paddingAfterSeconds: num(r.paddingAfterSeconds),
+    paddingCustom: r.paddingCustom === true || undefined,
     outputPath: str(r.outputPath),
     outputSizeBytes: num(r.outputSizeBytes),
     actualStartAt: str(r.actualStartAt),
@@ -133,6 +138,14 @@ export const canPlay = (r: Recording) =>
   !!r.outputPath && ['completed', 'running', 'cancelled', 'failed'].includes(r.status);
 /** Cancel a scheduled recording, or stop one in progress. */
 export const canCancel = (r: Recording) => ['pending', 'starting', 'running'].includes(r.status);
+/** Padding can change before it starts (both) or while recording (only the end). */
+export const canEditPadding = (r: Recording) =>
+  ['pending', 'starting', 'running'].includes(r.status);
+/** Whether the start padding can still change (not once it has started). */
+export const canEditPaddingBefore = (r: Recording) => r.status === 'pending';
+/** Server limit on either padding, in seconds. */
+export const MAX_PADDING_SECONDS = 3600;
+
 /** Everything but a scheduled recording a rule made (the rule owns those). */
 export const canDelete = (r: Recording) => !(r.ruleId && r.status === 'pending');
 
@@ -347,6 +360,11 @@ export const cancelRecording = (id: string) =>
 export const deleteRecording = (id: string) =>
   apiRequest(`/live/recordings/${seg(id)}`, { method: 'DELETE' });
 
+export interface PaddingChoice {
+  paddingBeforeSeconds?: number;
+  paddingAfterSeconds?: number;
+}
+
 function recordingBody(
   profileId: string,
   channel: LiveChannel,
@@ -354,6 +372,7 @@ function recordingBody(
   start: number,
   stop: number,
   description?: string,
+  padding?: PaddingChoice,
 ) {
   const body: Record<string, unknown> = {
     profileId,
@@ -366,11 +385,20 @@ function recordingBody(
   };
   if (channel.tvgId) body.tvgId = channel.tvgId;
   if (description) body.description = description;
+  if (padding?.paddingBeforeSeconds !== undefined)
+    body.paddingBeforeSeconds = padding.paddingBeforeSeconds;
+  if (padding?.paddingAfterSeconds !== undefined)
+    body.paddingAfterSeconds = padding.paddingAfterSeconds;
   return body;
 }
 
-/** Records one programme; the server adds the profile's padding. */
-export const recordProgram = (profileId: string, program: EPGProgram, channel: LiveChannel) =>
+/** Records one programme; without `padding` the server adds the profile's default. */
+export const recordProgram = (
+  profileId: string,
+  program: EPGProgram,
+  channel: LiveChannel,
+  padding?: PaddingChoice,
+) =>
   apiRequest('/live/recordings/epg', {
     method: 'POST',
     body: recordingBody(
@@ -380,6 +408,7 @@ export const recordProgram = (profileId: string, program: EPGProgram, channel: L
       program.start,
       program.stop,
       program.description,
+      padding,
     ),
   });
 
@@ -449,6 +478,18 @@ export const updateRule = (profileId: string, id: string, patch: RuleUpdate) =>
     method: 'PUT',
     body: { profileId, ...patch },
   });
+
+/**
+ * Changes a scheduled or in-progress recording's padding. Once it has started only the
+ * end padding may change (the server answers 409 otherwise).
+ */
+export async function updateRecordingPadding(id: string, padding: PaddingChoice) {
+  const raw = await apiRequest<unknown>(`/live/recordings/${seg(id)}`, {
+    method: 'PATCH',
+    body: padding,
+  });
+  return mapRecording(raw);
+}
 
 /** Deletes a rule; the server cancels the upcoming recordings it scheduled. */
 export const deleteRule = (id: string) =>

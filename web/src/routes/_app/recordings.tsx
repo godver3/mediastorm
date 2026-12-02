@@ -15,6 +15,8 @@ import {
   sortRecordings,
   type Recording,
   type RecordingFilter,
+  updateRecordingPadding,
+  type PaddingChoice,
 } from '@/api/recordings';
 import { useActiveProfile } from '@/auth/hooks';
 import {
@@ -30,6 +32,7 @@ import {
 import { KidsLiveUnavailable, Notice } from '@/components/live/LiveBits';
 import { useNow } from '@/components/live/useLiveData';
 import { RecordingRow } from '@/components/recordings/RecordingRow';
+import { RecordingPaddingDialog } from '@/components/recordings/RecordingPaddingDialog';
 import { RulesPanel } from '@/components/recordings/RulesPanel';
 import { cn } from '@/lib/cn';
 import { hereReturnPath } from '@/components/live/useLiveActions';
@@ -103,6 +106,18 @@ function RecordingsScreen({ profileId, profileName }: { profileId: string; profi
             ? 'Recording cancelled.'
             : 'Recording stopped.',
       ),
+    onError: (e) => say(errorMessage(e), true),
+    onSettled: () => qc.invalidateQueries({ queryKey: recordingKeys.all(profileId) }),
+  });
+
+  const [paddingFor, setPaddingFor] = useState<Recording | null>(null);
+  const padding = useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: PaddingChoice }) =>
+      updateRecordingPadding(id, patch),
+    onSuccess: () => {
+      setPaddingFor(null);
+      say('Padding updated.');
+    },
     onError: (e) => say(errorMessage(e), true),
     onSettled: () => qc.invalidateQueries({ queryKey: recordingKeys.all(profileId) }),
   });
@@ -202,11 +217,21 @@ function RecordingsScreen({ profileId, profileName }: { profileId: string; profi
               onPlay={play}
               onCancel={(rec) => setConfirm({ kind: 'cancel', recording: rec })}
               onDelete={(rec) => setConfirm({ kind: 'delete', recording: rec })}
+              onEditPadding={setPaddingFor}
             />
           ))}
         </ul>
       )}
 
+      {paddingFor && (
+        <RecordingPaddingDialog
+          key={paddingFor.id}
+          recording={paddingFor}
+          saving={padding.isPending}
+          onClose={() => setPaddingFor(null)}
+          onSave={(patch) => padding.mutate({ id: paddingFor.id, patch })}
+        />
+      )}
       <Dialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}

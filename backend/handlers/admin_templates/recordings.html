@@ -555,6 +555,7 @@ function renderRecordings(recordings) {
     }
     container.innerHTML = recordings.map((recording) => {
         const canCancel = ['pending', 'starting', 'running'].includes(recording.status);
+        const canEditPadding = canCancel;
         // A rule's skipped airing stays (without a file) until it has aired,
         // so the rule does not schedule it again; deleting it earlier is a no-op.
         const skippedAiring = recording.ruleId && recording.status === 'cancelled' && !recording.outputPath && new Date(recording.endAt) > new Date();
@@ -572,6 +573,11 @@ function renderRecordings(recordings) {
                         ${escapeHtml(recording.channelName || '')} · ${escapeHtml(recording.status)} · ${new Date(recording.startAt).toLocaleString()}
                     </div>
                     ${visibleError ? `<div style="font-size: 0.8rem; color: var(--danger); margin-top: 0.25rem;">${escapeHtml(visibleError)}</div>` : ''}
+                    ${canEditPadding ? `<div data-recording-padding="${escapeHtml(recording.id)}" style="font-size: 0.85rem; margin-top: 0.5rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                        <label class="text-muted">Before <input data-pad-before type="number" min="0" max="60" step="1" value="${Math.round(Number(recording.paddingBeforeSeconds || 0) / 60)}" style="width: 4.5rem;" ${recording.status === 'pending' ? '' : 'disabled title="Already started"'} aria-label="Padding before in minutes"> min</label>
+                        <label class="text-muted">After <input data-pad-after type="number" min="0" max="60" step="1" value="${Math.round(Number(recording.paddingAfterSeconds || 0) / 60)}" style="width: 4.5rem;" aria-label="Padding after in minutes"> min</label>
+                        <button data-pad-save class="btn btn-secondary btn-sm">Save padding</button>
+                    </div>` : ''}
                 </div>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                     ${canPlay ? `<a class="btn btn-primary btn-sm" href="${streamRecordingURL(recording.id)}" target="_blank" rel="noreferrer">${playLabel}</a>` : ''}
@@ -581,6 +587,34 @@ function renderRecordings(recordings) {
             </div>
         `;
     }).join('');
+    container.querySelectorAll('[data-recording-padding]').forEach((row) => {
+        row.querySelector('[data-pad-save]').addEventListener('click', () => saveRecordingPadding(row));
+    });
+}
+
+async function saveRecordingPadding(row) {
+    const id = row.getAttribute('data-recording-padding');
+    const beforeInput = row.querySelector('[data-pad-before]');
+    const before = Number(beforeInput.value);
+    const after = Number(row.querySelector('[data-pad-after]').value);
+    if (!Number.isInteger(before) || !Number.isInteger(after) || before < 0 || after < 0 || before > 60 || after > 60) {
+        setScheduleMessage('Padding must be whole minutes from 0 to 60.', true);
+        return;
+    }
+    const changes = { paddingAfterSeconds: after * 60 };
+    if (!beforeInput.disabled) changes.paddingBeforeSeconds = before * 60;
+    try {
+        const response = await fetch(`${pageApiBase()}/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(changes),
+        });
+        if (!response.ok) throw new Error((await response.text()).trim() || 'Failed to update padding');
+        setScheduleMessage('Recording padding saved.', false);
+        await loadRecordings();
+    } catch (err) {
+        setScheduleMessage(err.message || 'Failed to update padding.', true);
+    }
 }
 
 function escapeHtml(text) {

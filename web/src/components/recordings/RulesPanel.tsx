@@ -15,8 +15,7 @@ import {
 } from '@/api/recordings';
 import { Button, Dialog, EmptyState, ErrorState, errorMessage, Skeleton } from '@/components';
 import { cn } from '@/lib/cn';
-
-const toMin = (s: number) => Math.round(s / 60);
+import { MinutesField, toMin } from './PaddingFields';
 
 function Toggle({
   checked,
@@ -49,33 +48,6 @@ function Toggle({
         )}
       />
     </button>
-  );
-}
-
-function MinutesField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="text-muted">{label}</span>
-      <span className="flex items-center gap-2">
-        <input
-          type="number"
-          min={0}
-          max={240}
-          value={value}
-          onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))}
-          className="h-10 w-24 rounded-xl border border-line bg-surface px-3 focus:border-accent focus:outline-none"
-        />
-        <span className="text-faint">min</span>
-      </span>
-    </label>
   );
 }
 

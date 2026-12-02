@@ -556,6 +556,7 @@ func Register(
 		protected.HandleFunc("/live/recordings/{recordingID}", recordingsHandler.Get).Methods(http.MethodGet)
 		protected.HandleFunc("/live/recordings/{recordingID}", recordingsHandler.Options).Methods(http.MethodOptions)
 		protected.HandleFunc("/live/recordings/{recordingID}", recordingsHandler.Delete).Methods(http.MethodDelete)
+		protected.HandleFunc("/live/recordings/{recordingID}", recordingsHandler.UpdatePadding).Methods(http.MethodPatch)
 		protected.HandleFunc("/live/recordings/{recordingID}/stream", recordingsHandler.Stream).Methods(http.MethodGet)
 		protected.HandleFunc("/live/recordings/{recordingID}/stream", recordingsHandler.Options).Methods(http.MethodOptions)
 		protected.HandleFunc("/live/recordings/{recordingID}/cancel", recordingsHandler.Cancel).Methods(http.MethodPost)

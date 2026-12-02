@@ -48,6 +48,7 @@ const dialogProps = {
   now,
   recordings: [],
   rules: [],
+  profileId: 'p1',
   favorite: false,
   hidden: false,
   epgEnabled: true,
@@ -105,6 +106,84 @@ describe('LiveActionDialog parity', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: 'Choose source' })).toBeNull();
+  });
+});
+
+describe('LiveActionDialog padding', () => {
+  const upcoming: EPGProgram = {
+    title: 'Evening Film',
+    start: now + HOUR,
+    stop: now + 3 * HOUR,
+    isNew: false,
+    isRerun: false,
+  };
+
+  it('keeps Record one click and offers custom padding from the profile default', async () => {
+    const mutate = vi.fn();
+    const acts = { isPending: false, mutate } as unknown as typeof actions;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ paddingBeforeSeconds: 120, paddingAfterSeconds: 600 }), {
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    wrap(
+      <LiveActionDialog
+        {...dialogProps}
+        actions={acts}
+        target={{ channel: catchupChannel, program: upcoming }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Record once' }));
+    expect(mutate.mock.calls[0]?.[0]).toEqual({
+      kind: 'record',
+      program: upcoming,
+      channel: catchupChannel,
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Record with custom padding…' }));
+    await waitFor(() => expect(screen.queryByText(/Loading default/)).toBeNull());
+    const after = await screen.findByLabelText(/End late/);
+    expect((screen.getByLabelText(/Start early/) as HTMLInputElement).value).toBe('2');
+    expect((after as HTMLInputElement).value).toBe('10');
+    await userEvent.clear(after);
+    await userEvent.type(after, '30');
+    await userEvent.click(screen.getByRole('button', { name: 'Record' }));
+    expect(mutate.mock.calls[1]?.[0]).toMatchObject({
+      kind: 'record',
+      padding: { paddingBeforeSeconds: 120, paddingAfterSeconds: 1800 },
+    });
+  });
+
+  it('edits only the end padding of a recording in progress', async () => {
+    const mutate = vi.fn();
+    const acts = { isPending: false, mutate } as unknown as typeof actions;
+    const airing = { ...upcoming, start: now - HOUR, stop: now + HOUR };
+    const recording = {
+      id: 'r1',
+      status: 'running' as const,
+      channelId: catchupChannel.id,
+      channelName: catchupChannel.name,
+      title: airing.title,
+      startAt: new Date(airing.start).toISOString(),
+      endAt: new Date(airing.stop).toISOString(),
+      paddingBeforeSeconds: 60,
+      paddingAfterSeconds: 300,
+    };
+    wrap(
+      <LiveActionDialog
+        {...dialogProps}
+        actions={acts}
+        recordings={[recording]}
+        target={{ channel: catchupChannel, program: airing }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Edit recording padding' }));
+    expect((screen.getByLabelText(/Start early/) as HTMLInputElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Save padding' }));
+    expect(mutate.mock.calls[0]?.[0]).toEqual({
+      kind: 'padding',
+      recording,
+      padding: { paddingAfterSeconds: 300 },
+    });
   });
 });
 
