@@ -393,6 +393,9 @@ func TestCandidateMatchesEpisode(t *testing.T) {
 		{"Standard S22E68", "Show.S22E68.720p.mkv", EpisodeCode{Season: 22, Episode: 68}, true},
 		{"Lowercase sxxexx", "show.s01e05.mkv", EpisodeCode{Season: 1, Episode: 5}, true},
 		{"With spaces", "Show S01 E05 1080p.mkv", EpisodeCode{Season: 1, Episode: 5}, true},
+		{"Dotted S2.Ep1", "[S02] Ms.Rachel [CUK]/[S2.Ep1] Ms. Rachel - Learn Zoo Animals - [CUK].mp4", EpisodeCode{Season: 2, Episode: 1}, true},
+		{"Dotted S2.Ep1 wrong ep", "[S02] Ms.Rachel [CUK]/[S2.Ep2] Ms. Rachel - Learn Farm Animals - [CUK].mp4", EpisodeCode{Season: 2, Episode: 1}, false},
+		{"Dotted S02.E01", "Show.S02.E01.1080p.mkv", EpisodeCode{Season: 2, Episode: 1}, true},
 
 		// Portuguese/Spanish T (Temporada) season marker
 		{"Temporada middle dot", "🎬 Aeroporto Area Restrita\n🥏 T07·E09\n🌊 Azure\n🌎 Português", EpisodeCode{Season: 7, Episode: 9}, true},
@@ -703,6 +706,9 @@ func TestExtractEpisodeCode(t *testing.T) {
 		{"With spaces", []string{"Show S03 E15"}, 3, 15, true},
 		{"Temporada", []string{"🥏 T07·E09"}, 7, 9, true},
 		{"SXXEXX preferred over Temporada", []string{"Show.S02E03.T07E09"}, 2, 3, true},
+		{"Dotted S2.Ep1", []string{"[S2.Ep1] Show.mp4"}, 2, 1, true},
+		{"Season folder is not an episode", []string{"[S02] Show [CUK]"}, 0, 0, false},
+		{"Season then Extras", []string{"Show.S02.Extras.mkv"}, 0, 0, false},
 		{"No match", []string{"Show.1080p.mkv"}, 0, 0, false},
 		{"Empty", []string{""}, 0, 0, false},
 	}

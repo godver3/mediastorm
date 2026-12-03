@@ -1440,10 +1440,13 @@ func (s *Service) resolveExternalWebDAVStream(ctx context.Context, engine config
 	if err != nil {
 		return "", err
 	}
-	if isExternalPlayableURL(streamURL) && !isNonContentMediaPath(streamURL) {
+	// A release titled "Foo.S01E01...mkv" gets a job folder whose name ends in
+	// ".mkv", so the extension alone can't tell a file from a directory.
+	looksPlayable := isExternalPlayableURL(streamURL) && !s.isExternalWebDAVCollection(ctx, engine, streamURL)
+	if looksPlayable && !isNonContentMediaPath(streamURL) {
 		return streamURL, nil
 	}
-	if isExternalPlayableURL(streamURL) && isNonContentMediaPath(streamURL) {
+	if looksPlayable && isNonContentMediaPath(streamURL) {
 		return "", fmt.Errorf("external usenet engine selected non-content media path: %s", path.Base(streamURL))
 	}
 
@@ -1703,9 +1706,15 @@ func isExternalPlayableURL(rawURL string) bool {
 	if err != nil {
 		return false
 	}
-	ext := strings.ToLower(path.Ext(parsed.Path))
-	_, ok := playableExtensionPriority[ext]
+	_, ok := playableExtensionPriority[externalMediaExt(parsed.Path)]
 	return ok
+}
+
+// externalMediaExt returns the lowercased extension of an engine file name,
+// ignoring the closing brackets of obfuscated names such as
+// "[PRiVATE]-[WtFnZb]-[Show.S02E01.1080p.WEB-DL-NTb.mkv]".
+func externalMediaExt(name string) string {
+	return strings.ToLower(path.Ext(strings.TrimRight(strings.TrimSpace(name), "])")))
 }
 
 func (s *Service) findExternalWebDAVMediaFile(ctx context.Context, engine config.UsenetEngineSettings, directoryURL string, depth int) (string, error) {
@@ -1997,6 +2006,36 @@ func isExternalPlayableRcloneLinkName(name string) bool {
 	return ok
 }
 
+// isExternalWebDAVCollection reports whether rawURL is a WebDAV directory.
+// Any error is treated as "not a directory" so callers keep their old path.
+func (s *Service) isExternalWebDAVCollection(ctx context.Context, engine config.UsenetEngineSettings, rawURL string) bool {
+	req, err := http.NewRequestWithContext(ctx, "PROPFIND", strings.TrimRight(rawURL, "/"), strings.NewReader(`<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/></D:prop></D:propfind>`))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Depth", "0")
+	req.Header.Set("Content-Type", "application/xml; charset=utf-8")
+	applyExternalWebDAVAuth(req, engine)
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return false
+	}
+	var multi webDAVMultiStatus
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&multi); err != nil {
+		return false
+	}
+	for _, response := range multi.Responses {
+		if response.firstOKProp().ResourceType.Collection != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) listExternalWebDAVDirectory(ctx context.Context, engine config.UsenetEngineSettings, directoryURL string) ([]webDAVEntry, error) {
 	req, err := http.NewRequestWithContext(ctx, "PROPFIND", ensureTrailingSlash(directoryURL), strings.NewReader(`<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:prop><D:displayname/><D:getcontentlength/><D:resourcetype/></D:prop></D:propfind>`))
 	if err != nil {
@@ -2160,7 +2199,7 @@ func externalMediaPriorityForPath(value string) int {
 	if strings.HasSuffix(strings.ToLower(value), ".rclonelink") {
 		value = value[:len(value)-len(".rclonelink")]
 	}
-	if priority, ok := playableExtensionPriority[strings.ToLower(path.Ext(value))]; ok {
+	if priority, ok := playableExtensionPriority[externalMediaExt(value)]; ok {
 		return priority
 	}
 	return 999

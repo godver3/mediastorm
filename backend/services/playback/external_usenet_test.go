@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"novastream/config"
+	"novastream/internal/mediaresolve"
 	"novastream/models"
 )
 
@@ -1466,5 +1467,35 @@ func TestExternalQueueStatusMediastormCompletedTitleWithExtension(t *testing.T) 
 	}
 	if res.WebDAVPath == "" || !strings.HasSuffix(res.WebDAVPath, "1796083201830754272_"+release) {
 		t.Fatalf("WebDAVPath = %q, HealthStatus = %q; want completed output stream", res.WebDAVPath, res.HealthStatus)
+	}
+}
+
+func TestResolveExternalWebDAVStreamDescendsIntoFolderNamedLikeVideo(t *testing.T) {
+	const folder = "/webdav/123_Show.S02E01.Title.1080p.WEB-DL-NTb.mkv"
+	// The engine keeps obfuscated names like "[PRiVATE]-[WtFnZb]-[name.mkv]".
+	const file = folder + "/%5BPRiVATE%5D-%5BWtFnZb%5D-%5BShow.S02E01.Title.1080p.WEB-DL-NTb.mkv%5D"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "PROPFIND" {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.WriteHeader(http.StatusMultiStatus)
+		switch r.Header.Get("Depth") {
+		case "0":
+			_, _ = io.WriteString(w, `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>`+folder+`/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`)
+		default:
+			_, _ = io.WriteString(w, `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>`+folder+`/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response><D:response><D:href>`+file+`</D:href><D:propstat><D:prop><D:getcontentlength>2737273479</D:getcontentlength><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response><D:response><D:href>`+folder+`/info.nfo</D:href><D:propstat><D:prop><D:getcontentlength>12</D:getcontentlength><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`)
+		}
+	}))
+	defer server.Close()
+
+	svc := NewService(config.NewManager(filepath.Join(t.TempDir(), "settings.json")), nil, nil)
+	engine := config.UsenetEngineSettings{Name: "test", Type: "mediastorm", WebDAVBaseURL: server.URL + "/webdav"}
+	got, err := svc.resolveExternalWebDAVStream(context.Background(), engine, server.URL+folder, mediaresolve.SelectionHints{})
+	if err != nil {
+		t.Fatalf("resolveExternalWebDAVStream: %v", err)
+	}
+	if !strings.HasSuffix(got, "Show.S02E01.Title.1080p.WEB-DL-NTb.mkv%5D") {
+		t.Fatalf("stream URL = %q, want file inside folder %q", got, server.URL+file)
 	}
 }

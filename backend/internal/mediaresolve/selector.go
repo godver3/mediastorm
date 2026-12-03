@@ -63,6 +63,9 @@ var (
 	// Portuguese/Spanish labels mark the season as T (Temporada): "T07·E09",
 	// "T07E09", "T7 E9". The T must start a token so words ending in t
 	// ("Part2 E05") don't parse as a season.
+	// separatedEpisodeCodePattern matches season/episode codes split by a
+	// separator, e.g. "[S2.Ep1]", "S02.E01", "s2_ep01", "S2 Episode 1".
+	separatedEpisodeCodePattern = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])s(\d{1,2})[\s._-]+e(?:p|pisode)?\.?\s*(\d{1,4})(?:[^\p{N}]|$)`)
 	localizedEpisodeCodePattern = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])t(\d{1,2})\s*[·._-]?\s*e(\d{1,4})`)
 
 	// Absolute episode patterns for anime (3-4 digit episode numbers)
@@ -489,6 +492,9 @@ func parseEpisodeFromString(value string) (int, int, bool) {
 	matches := episodeCodePattern.FindStringSubmatch(value)
 	if len(matches) != 3 {
 		matches = localizedEpisodeCodePattern.FindStringSubmatch(value)
+	}
+	if len(matches) != 3 {
+		matches = separatedEpisodeCodePattern.FindStringSubmatch(value)
 	}
 	if len(matches) != 3 {
 		return 0, 0, false
