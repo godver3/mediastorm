@@ -633,37 +633,6 @@
     align-items: center;
     gap: 0.35rem;
 }
-.user-editable-setting-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-muted);
-    opacity: 0.55;
-    cursor: pointer;
-}
-.user-editable-setting-toggle:focus-visible {
-    color: var(--text-secondary);
-    opacity: 1;
-    background: var(--bg-tertiary);
-}
-@media (hover: hover) and (pointer: fine) {
-    .user-editable-setting-toggle:hover {
-        color: var(--text-secondary);
-        opacity: 1;
-        background: var(--bg-tertiary);
-    }
-}
-.user-editable-setting-toggle.enabled {
-    color: var(--accent);
-    opacity: 1;
-}
-.user-editable-setting-toggle svg { width: 13px; height: 13px; }
 
 .nested-settings-panel {
     margin-top: 1rem;
@@ -1722,6 +1691,7 @@ button.ss-step { cursor: pointer; }
 button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); }
 .ss-step.current { color: var(--text-primary); border-color: var(--accent); background: rgba(99, 102, 241, 0.15); font-weight: 600; }
 .ss-mobile-level { display: none; }
+.ss-card [hidden] { display: none !important; }
 @media (max-width: 760px) {
     .ss-pick, .ss-pick label, .ss-pick select { width: 100%; }
     .ss-mobile-level { display: grid; gap: 0.35rem; }
@@ -5208,37 +5178,6 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
             obj = obj[globalKeys[i]];
         }
         obj[globalKeys[globalKeys.length - 1]] = value;
-    }
-
-    function toggleUserEditableSetting(path, button) {
-        if (!isAdmin || selectedUserId || selectedClientId) return;
-        if (!currentSettings.ui) currentSettings.ui = {};
-        const paths = new Set(Array.isArray(currentSettings.ui.userEditableSettings)
-            ? currentSettings.ui.userEditableSettings
-            : []);
-        const enabled = !paths.has(path);
-        if (enabled) paths.add(path);
-        else paths.delete(path);
-        currentSettings.ui.userEditableSettings = Array.from(paths).sort();
-        button.classList.toggle('enabled', enabled);
-        button.setAttribute('aria-pressed', String(enabled));
-        button.setAttribute('aria-label', enabled ? 'Shown in frontend settings' : 'Show in frontend settings');
-        button.title = enabled ? 'Shown in frontend settings' : 'Show in frontend settings';
-    }
-
-    function renderUserEditableSettingToggle(fieldDef) {
-        if (!isAdmin || selectedUserId || selectedClientId || !fieldDef.userEditableEligible) return '';
-        const path = fieldDef.userEditablePath || '';
-        if (!path) return '';
-        const selected = Array.isArray(currentSettings.ui?.userEditableSettings) &&
-            currentSettings.ui.userEditableSettings.includes(path);
-        const label = selected ? 'Shown in frontend settings' : 'Show in frontend settings';
-        return '<button type="button" class="user-editable-setting-toggle'+(selected ? ' enabled' : '')+'" ' +
-            'aria-pressed="'+String(selected)+'" aria-label="'+label+'" title="'+label+'" ' +
-            'onclick="event.preventDefault(); event.stopPropagation(); toggleUserEditableSetting(\''+path+'\', this)">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
-                '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>' +
-            '</svg></button>';
     }
 
     function ensureProfileLiveSourceOverride() {
@@ -13061,7 +13000,7 @@ function safeProfileColor(c, fallback) {
                     group: sectionLayout?.id || fieldDef.group || '',
                     groupLabel: sectionLayout?.label || fieldDef.groupLabel || '',
                     groupDescription: sectionLayout?.description || fieldDef.groupDescription || '',
-                    html: '<div class="form-group'+(fieldDef.type === 'boolean' ? ' form-group-toggle' : '')+invalidClass+inheritanceClass+'"><label class="form-label" for="'+fieldInputId+'"><span class="setting-field-title">'+fieldDef.label+(isAdvancedField ? '<span class="advanced-setting-badge">Advanced</span>' : '')+requiredForBadge+renderUserEditableSettingToggle(fieldDef)+'</span>'+inheritanceBadge+'</label>'+renderInput(fieldKey, fieldDef, fieldValue, sectionKey, sectionKey)+(fieldDef.description ? '<p class="form-hint">'+fieldDef.description+'</p>' : '')+renderAdditionalFieldHint(sectionKey, fieldKey)+renderApiKeyFormatWarning(fieldKey, fieldValue)+errorHtml+'</div>',
+                    html: '<div class="form-group'+(fieldDef.type === 'boolean' ? ' form-group-toggle' : '')+invalidClass+inheritanceClass+'"><label class="form-label" for="'+fieldInputId+'"><span class="setting-field-title">'+fieldDef.label+(isAdvancedField ? '<span class="advanced-setting-badge">Advanced</span>' : '')+requiredForBadge+'</span>'+inheritanceBadge+'</label>'+renderInput(fieldKey, fieldDef, fieldValue, sectionKey, sectionKey)+(fieldDef.description ? '<p class="form-hint">'+fieldDef.description+'</p>' : '')+renderAdditionalFieldHint(sectionKey, fieldKey)+renderApiKeyFormatWarning(fieldKey, fieldValue)+errorHtml+'</div>',
                 };
             })
             .filter(Boolean);

@@ -179,18 +179,15 @@ func TestFilterUserEditableSettings(t *testing.T) {
 	}
 }
 
-func TestSettingsTemplateUsesCompactEditablePencilToggle(t *testing.T) {
+// The native apps do not read userEditableSettings, so the admin settings
+// page no longer offers the per-field pencil toggle that set it.
+func TestSettingsTemplateHasNoEditablePencilToggle(t *testing.T) {
 	source, err := os.ReadFile("admin_templates/settings.html")
 	if err != nil {
 		t.Fatalf("read settings template: %v", err)
 	}
 	template := string(source)
 	for _, expected := range []string{
-		"user-editable-setting-toggle",
-		"renderUserEditableSettingToggle(fieldDef)",
-		`aria-pressed="`,
-		`<path d="M12 20h9"/>`,
-		"@media (hover: hover) and (pointer: fine)",
 		`aria-label="Which settings you are editing"`,
 		`aria-label="Where these settings come from"`,
 		"ordered-multiselect",
@@ -201,10 +198,9 @@ func TestSettingsTemplateUsesCompactEditablePencilToggle(t *testing.T) {
 			t.Fatalf("settings template missing %q", expected)
 		}
 	}
-	if strings.Contains(template, "user-editable-setting-control") {
-		t.Fatal("settings template should not render the old full-width editable checkbox")
-	}
-	if strings.Contains(template, ".user-editable-setting-toggle:hover,\n.user-editable-setting-toggle:focus-visible") {
-		t.Fatal("touchscreen hover styling must not share the keyboard focus rule")
+	for _, gone := range []string{"user-editable-setting-toggle", "renderUserEditableSettingToggle", "toggleUserEditableSetting"} {
+		if strings.Contains(template, gone) {
+			t.Fatalf("settings template still renders the editable pencil (%q)", gone)
+		}
 	}
 }
