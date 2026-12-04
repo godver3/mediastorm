@@ -2170,8 +2170,8 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 
 	previousRelease := h.previousReleaseFor(titleID, userID, clientID, mediaType)
 	if previousRelease.valid() {
-		log.Printf("[prequeue] Prefer same release: continuing group=%q source=%d resolution=%d from %q",
-			previousRelease.Group, previousRelease.Source, previousRelease.Resolution, previousRelease.Title)
+		log.Printf("[prequeue] Prefer same release: continuing %s source=%d resolution=%d from %q",
+			previousRelease.describe(), previousRelease.Source, previousRelease.Resolution, previousRelease.Title)
 		if resolveFirstReadySource {
 			log.Printf("[prequeue] Prefer same release needs the complete ranked list; ignoring first-ready-source mode")
 			resolveFirstReadySource = false
@@ -3682,10 +3682,10 @@ func (h *PrequeueHandler) searchCombinedPrequeueCandidates(ctx context.Context, 
 		var matched int
 		results, matched = preferSameReleaseOrder(results, previousRelease)
 		if matched > 0 {
-			log.Printf("[prequeue] Prefer same release: moved %d candidate(s) from group %q to the front (first: %q)",
-				matched, previousRelease.Group, results[0].Title)
+			log.Printf("[prequeue] Prefer same release: moved %d candidate(s) from %s to the front (first: %q)",
+				matched, previousRelease.describe(), results[0].Title)
 		} else {
-			log.Printf("[prequeue] Prefer same release: no candidate from group %q; keeping normal ranking", previousRelease.Group)
+			log.Printf("[prequeue] Prefer same release: no candidate from %s; keeping normal ranking", previousRelease.describe())
 		}
 	}
 	if opts.MaxResults > 0 && len(results) > opts.MaxResults {

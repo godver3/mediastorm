@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"log"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +19,11 @@ import (
 // last got for that series to the front of the ranked list. Episodes of one
 // show then keep coming from the same release line instead of flipping between
 // groups whenever another group happens to win on Resolution or Size for a
-// single episode. When no candidate matches, the normal ranking is untouched.
+// single episode. The very same release (a season pack carries one title for
+// every episode) comes first of all. Releases without a group, such as many
+// season packs, are matched on their title line instead: the show name plus
+// the quality part of the title, with the episode number and name left out.
+// When no candidate matches, the normal ranking is untouched.
 
 // releaseFingerprint is the part of a release that identifies its "line":
 // who released it and how it was captured.
@@ -26,33 +31,97 @@ type releaseFingerprint struct {
 	Group      string // lower-cased release group, e.g. "btw"
 	Source     int    // arr source class (WEB-DL, WEBRip, HDTV, ...); 0 = unknown
 	Resolution int    // vertical resolution; 0 = unknown
+	Exact      string // normalized full title, to find the very same release
+	Line       string // normalized title without episode number and name
 	Title      string // original release title, for logging
 }
 
-func (f releaseFingerprint) valid() bool { return f.Group != "" }
+func (f releaseFingerprint) valid() bool { return f.Group != "" || f.Line != "" }
+
+// describe names the release line for logs.
+func (f releaseFingerprint) describe() string {
+	if f.Group != "" {
+		return "group " + `"` + f.Group + `"`
+	}
+	return "title line " + `"` + f.Line + `"`
+}
+
+var (
+	releaseTitleExtension = regexp.MustCompile(`(?i)\.(mkv|mp4|avi|m4v|ts|nzb|torrent)$`)
+	releaseTitleSeparator = regexp.MustCompile(`[\s._\-()\[\]{}+,]+`)
+	// releaseEpisodeMarker finds where the episode number sits in a title.
+	releaseEpisodeMarker = regexp.MustCompile(`\b(s\d{1,3} ?e\d{1,4}(?: ?e?\d{1,4})*|\d{1,2}x\d{2,4}|ep(?:isode)? ?\d{1,4})\b`)
+	// releaseQualityToken finds where the quality part of a title begins.
+	releaseQualityToken = regexp.MustCompile(`\b(\d{3,4}[pi]|4k|uhd|web ?dl|web ?rip|web|hdtv|sdtv|pdtv|dvd ?rip|dvd|blu ?ray|bd ?rip|br ?rip|hdrip|remux|[hx] ?26[45]|hevc|avc)\b`)
+)
+
+func normalizeReleaseTitle(title string) string {
+	title = releaseTitleExtension.ReplaceAllString(strings.TrimSpace(title), "")
+	return strings.TrimSpace(releaseTitleSeparator.ReplaceAllString(strings.ToLower(title), " "))
+}
+
+// releaseLine keeps the show name and the quality part of a normalized title
+// and drops the episode number and name between them, so the episodes of one
+// group-less release line share a key. A title without an episode number (a
+// season pack) is kept whole.
+func releaseLine(normalized string) string {
+	loc := releaseEpisodeMarker.FindStringIndex(normalized)
+	if loc == nil {
+		return normalized
+	}
+	show := strings.TrimSpace(normalized[:loc[0]])
+	rest := normalized[loc[1]:]
+	quality := ""
+	if q := releaseQualityToken.FindStringIndex(rest); q != nil {
+		quality = strings.TrimSpace(rest[q[0]:])
+	}
+	if show == "" && quality == "" {
+		return ""
+	}
+	return show + " ~ " + quality
+}
 
 // fingerprintRelease extracts the release group, source and resolution from a
 // release title using the Sonarr-compatible parser, which also strips
-// re-poster suffixes such as "-Obfuscated".
+// re-poster suffixes such as "-Obfuscated". Releases without a group keep
+// their title line for matching.
 func fingerprintRelease(title string) releaseFingerprint {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return releaseFingerprint{}
 	}
 	rel := arr.Parse(arr.AppSonarr, title)
-	return releaseFingerprint{
+	fp := releaseFingerprint{
 		Group:      strings.ToLower(strings.TrimSpace(rel.ReleaseGroup)),
 		Source:     int(rel.Quality.Source),
 		Resolution: rel.Quality.Resolution,
+		Exact:      normalizeReleaseTitle(title),
 		Title:      title,
 	}
+	if fp.Group == "" {
+		fp.Line = releaseLine(fp.Exact)
+	}
+	return fp
 }
 
 // continuityTier scores how closely a candidate continues the previous
-// release: 3 = same group, source and resolution; 2 = same group and source;
+// release: 4 = the very same release; 3 = same group, source and resolution
+// (or, without a group, the same title line); 2 = same group and source;
 // 1 = same group only; 0 = no match.
 func continuityTier(prev, candidate releaseFingerprint) int {
-	if !prev.valid() || candidate.Group != prev.Group {
+	if !prev.valid() {
+		return 0
+	}
+	if prev.Exact != "" && candidate.Exact == prev.Exact {
+		return 4
+	}
+	if prev.Group == "" {
+		if candidate.Group == "" && candidate.Line == prev.Line {
+			return 3
+		}
+		return 0
+	}
+	if candidate.Group != prev.Group {
 		return 0
 	}
 	if prev.Source == 0 || candidate.Source != prev.Source {
@@ -71,17 +140,17 @@ func preferSameReleaseOrder(results []models.NZBResult, prev releaseFingerprint)
 	if !prev.valid() || len(results) == 0 {
 		return results, 0
 	}
-	buckets := make([][]models.NZBResult, 4)
+	buckets := make([][]models.NZBResult, 5)
 	for _, r := range results {
 		tier := continuityTier(prev, fingerprintRelease(r.Title))
 		buckets[tier] = append(buckets[tier], r)
 	}
-	matched := len(buckets[1]) + len(buckets[2]) + len(buckets[3])
+	matched := len(buckets[1]) + len(buckets[2]) + len(buckets[3]) + len(buckets[4])
 	if matched == 0 {
 		return results, 0
 	}
 	out := make([]models.NZBResult, 0, len(results))
-	for tier := 3; tier >= 0; tier-- {
+	for tier := 4; tier >= 0; tier-- {
 		out = append(out, buckets[tier]...)
 	}
 	return out, matched
@@ -135,10 +204,10 @@ func (m *releaseContinuityMemory) recordAndLog(how, titleID, userID, mediaType s
 	fp, ok := m.record(titleID, userID, mediaType, result)
 	switch {
 	case ok:
-		log.Printf("[prequeue] Prefer same release: remembered %s group=%q source=%d resolution=%d from %q for title=%s user=%s",
-			how, fp.Group, fp.Source, fp.Resolution, fp.Title, titleID, userID)
+		log.Printf("[prequeue] Prefer same release: remembered %s %s source=%d resolution=%d from %q for title=%s user=%s",
+			how, fp.describe(), fp.Source, fp.Resolution, fp.Title, titleID, userID)
 	case strings.TrimSpace(result.Title) != "" && titleID != "" && userID != "":
-		log.Printf("[prequeue] Prefer same release: %s %q has no release group; not remembered (title=%s user=%s)",
+		log.Printf("[prequeue] Prefer same release: %s %q has no release group or title line; not remembered (title=%s user=%s)",
 			how, strings.TrimSpace(result.Title), titleID, userID)
 	}
 }
