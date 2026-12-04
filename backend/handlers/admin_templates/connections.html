@@ -383,12 +383,22 @@ function renderCards() {
                         <span>${getStatusLabel(c.status)}</span>
                         ${c.durationMs != null ? `<span class="conn-card-time">${formatDuration(c.durationMs)}</span>` : ''}
                     </div>
-                    ${c.message ? '<div class="conn-card-message">' + escapeHtml(c.message) + '</div>' : ''}
+                    ${c.message ? '<div class="conn-card-message" title="' + escapeHtml(c.message) + '">' + escapeHtml(briefMessage(c.message)) + '</div>' : ''}
                 </div>
             `).join('') +
             '</div>';
         grid.appendChild(section);
     }
+}
+
+// Connection-test messages can be long diagnostics (e.g. WebDAV listings);
+// show only the first clause on the card and keep the full text as a tooltip.
+function briefMessage(message) {
+    let text = String(message || '').trim();
+    const cut = text.search(/;|\.\s|:\s*\n/);
+    if (cut > 0) text = text.slice(0, cut);
+    if (text.length > 120) text = text.slice(0, 117).trimEnd() + '…';
+    return text;
 }
 
 function updateCard(index, status, message, durationMs) {
@@ -402,14 +412,11 @@ function updateCard(index, status, message, durationMs) {
     statusEl.innerHTML = `<span class="dot ${status}"></span><span>${getStatusLabel(status)}</span>${durationMs != null ? `<span class="conn-card-time">${formatDuration(durationMs)}</span>` : ''}`;
     const msgEl = el.querySelector('.conn-card-message');
     if (message) {
-        if (msgEl) {
-            msgEl.textContent = message;
-        } else {
-            const m = document.createElement('div');
-            m.className = 'conn-card-message';
-            m.textContent = message;
-            el.appendChild(m);
-        }
+        const m = msgEl || document.createElement('div');
+        m.className = 'conn-card-message';
+        m.textContent = briefMessage(message);
+        m.title = message;
+        if (!msgEl) el.appendChild(m);
     } else if (msgEl) {
         msgEl.remove();
     }
