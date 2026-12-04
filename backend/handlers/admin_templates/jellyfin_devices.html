@@ -4,26 +4,31 @@
 
 {{define "styles"}}
 <style>
-.jf-toolbar { display:flex; justify-content:space-between; gap:1rem; align-items:center; margin-bottom:1rem; flex-wrap:wrap; }
-.jf-list { display:grid; gap:.75rem; }
-.jf-card { border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--bg-secondary); padding:1rem; display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; }
-.jf-main { min-width:0; }
-.jf-title { font-weight:700; font-size:1rem; overflow-wrap:anywhere; }
-.jf-meta { color:var(--text-secondary); font-size:.82rem; margin-top:.25rem; overflow-wrap:anywhere; }
-.jf-empty { text-align:center; color:var(--text-secondary); padding:3rem 1rem; }
+.jf-empty { padding:2rem 1rem; text-align:center; color:var(--text-muted); }
+.jf-app { font-weight:600; overflow-wrap:anywhere; }
+.jf-sub { color:var(--text-muted); font-size:.78rem; margin-top:.15rem; overflow-wrap:anywhere; }
+.jf-actions { text-align:right; white-space:nowrap; }
 </style>
 {{end}}
 
 {{define "content"}}
-<div class="page-header">
-    <h1>Jellyfin Devices</h1>
-    <p>Apps signed in through the Jellyfin bridge. Signing a device out ends its session; the app has to sign in again.</p>
+<div class="page-header" data-page-group="Media &amp; playback">
+    <div class="page-header-copy">
+        <div class="page-kicker">Media &amp; playback</div>
+        <h1>Jellyfin devices</h1>
+        <p>Apps signed in through the Jellyfin bridge. Signing a device out ends its session; the app has to sign in again.</p>
+    </div>
 </div>
-<div class="jf-toolbar">
-    <span style="color:var(--text-secondary);font-size:.82rem;">{{if .IsAdmin}}All accounts{{else}}Your account{{end}}</span>
-    <button class="btn btn-secondary" onclick="loadJellyfinDevices()">Refresh</button>
+
+<div class="card">
+    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>{{if .IsAdmin}}Signed-in apps (all accounts){{else}}Signed-in apps{{end}}</h2>
+        <button class="btn btn-secondary" onclick="loadJellyfinDevices()">Refresh</button>
+    </div>
+    <div class="card-body" style="padding:0;">
+        <div id="jf-devices"><div class="jf-empty">Loading devices…</div></div>
+    </div>
 </div>
-<div id="jf-devices" class="jf-list"><div class="jf-empty">Loading devices…</div></div>
 {{end}}
 
 {{define "scripts"}}
@@ -38,20 +43,21 @@ async function loadJellyfinDevices() {
         if (!response.ok) throw new Error(await response.text());
         const devices = await response.json();
         if (!devices.length) {
-            list.innerHTML = '<div class="card jf-empty">No Jellyfin app is signed in.</div>';
+            list.innerHTML = '<div class="jf-empty">No Jellyfin app is signed in.</div>';
             return;
         }
-        list.innerHTML = devices.map(d => `
-            <div class="jf-card">
-                <div class="jf-main">
-                    <div class="jf-title">${escapeJF(d.client || 'Unknown app')}</div>
-                    <div class="jf-meta">Profile ${escapeJF(d.profileName || d.profileId)}${d.username ? ' · account ' + escapeJF(d.username) : ''}${d.ipAddress ? ' · ' + escapeJF(d.ipAddress) : ''}</div>
-                    <div class="jf-meta">Signed in ${formatJFTime(d.createdAt)} · expires ${formatJFTime(d.expiresAt)}</div>
-                </div>
-                <button class="btn btn-danger" onclick="revokeJellyfinDevice('${encodeURIComponent(d.id)}')">Sign Out</button>
-            </div>`).join('');
+        list.innerHTML = `<div class="table-container"><table>
+            <thead><tr><th>App</th><th>Profile</th><th>IP address</th><th>Signed in</th><th>Expires</th><th></th></tr></thead>
+            <tbody>${devices.map(d => `<tr>
+                <td><div class="jf-app">${escapeJF(d.client || 'Unknown app')}</div></td>
+                <td>${escapeJF(d.profileName || d.profileId)}${d.username ? `<div class="jf-sub">Account ${escapeJF(d.username)}</div>` : ''}</td>
+                <td>${escapeJF(d.ipAddress) || '—'}</td>
+                <td>${formatJFTime(d.createdAt)}</td>
+                <td>${formatJFTime(d.expiresAt)}</td>
+                <td class="jf-actions"><button class="btn btn-danger btn-sm" onclick="revokeJellyfinDevice('${encodeURIComponent(d.id)}')">Sign out</button></td>
+            </tr>`).join('')}</tbody></table></div>`;
     } catch (error) {
-        list.innerHTML = '<div class="card jf-empty">Failed to load devices.</div>';
+        list.innerHTML = '<div class="jf-empty">Failed to load devices.</div>';
     }
 }
 
