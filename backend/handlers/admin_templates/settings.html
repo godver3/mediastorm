@@ -1300,6 +1300,7 @@
 
     .settings-workspace {
         grid-template-columns: 1fr;
+        min-width: 0;
     }
 
     .settings-category-nav {
@@ -1438,7 +1439,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 .spanels, .spanel-run { display: grid; gap: 1rem; }
 .srow-control { display: flex; justify-content: flex-end; align-items: center; }
 .srow-wide .srow-control { justify-content: flex-start; }
-.spanel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); padding: 0.9rem 1.15rem 0.6rem; scroll-margin-top: 1rem; transition: box-shadow 0.3s ease; }
+.spanel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); padding: 0.9rem 1.15rem 0.6rem; scroll-margin-top: 1rem; transition: box-shadow 0.3s ease; }
 .spanel.has-issue { border-color: var(--warning); }
 .spanel-flash { box-shadow: 0 0 0 2px var(--accent); }
 .spanel-head { margin-bottom: 0.35rem; }
@@ -2014,7 +2015,22 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
         url.hash = '';
         history.pushState({}, '', url);
         renderSettings();
-        requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+        requestAnimationFrame(scrollToSettingsCategoryHeader);
+    }
+
+    // On phones the page header is sticky, so a category opens with its own header just
+    // below it instead of at the very top of the page (above the scope card and tabs).
+    function scrollToSettingsCategoryHeader() {
+        const workspace = document.getElementById('settingsCategoryWorkspace');
+        const target = workspace && !workspace.hidden ? workspace : document.getElementById('settingsHome');
+        if (!target || !window.matchMedia('(max-width: 760px)').matches) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+        const stickyHeader = document.querySelector('.settings-page-header');
+        const offset = stickyHeader ? stickyHeader.getBoundingClientRect().height : 0;
+        const top = target.getBoundingClientRect().top + window.scrollY - offset - 8;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }
 
     function toggleSettingsMobileSearch(button) {
@@ -8754,7 +8770,7 @@ function safeProfileColor(c, fallback) {
         // The enable toggle reuses the shared .toggle component instead of a bespoke one.
         const styles = '<style>'+
             '.shelves-container{position:relative;}'+
-            '.shelf-type-badge,.shelf-source-badge{display:inline-flex;align-items:center;height:18px;line-height:1;font-size:10px;padding:0 6px;border-radius:4px;font-weight:normal;white-space:nowrap;vertical-align:middle;}'+
+            '.shelf-type-badge,.shelf-source-badge{display:inline-flex;align-items:center;height:18px;line-height:1;font-size:10px;padding:0 6px;border-radius:4px;font-weight:normal;white-space:nowrap;vertical-align:middle;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;}'+
             '.shelf-type-badge{background:color-mix(in srgb, var(--accent) 25%, transparent);color:#c7d2fe;}'+
             '.shelf-source-badge{background:rgba(59,130,246,0.18);border:1px solid rgba(59,130,246,0.25);color:#93c5fd;}'+
             '.shelf-filter-badge{font-size:12px;margin-left:4px;opacity:0.8;}'+
