@@ -145,14 +145,16 @@ function SettingsPage() {
             </button>
           ))}
           {session?.isMaster && (
-            <a
-              href={`${serverBasePath()}/admin`}
-              className="flex h-10 shrink-0 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition hover:bg-surface hover:text-fg lg:mt-4 lg:border-t lg:border-line lg:pt-4 lg:h-auto"
-            >
-              <Icon name="lock" size={18} />
-              Admin
-              <Icon name="chevronRight" size={14} className="ml-auto hidden lg:block" />
-            </a>
+            <div className="shrink-0 lg:mt-3 lg:border-t lg:border-line lg:pt-3">
+              <a
+                href={`${serverBasePath()}/admin`}
+                className="flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition hover:bg-surface hover:text-fg"
+              >
+                <Icon name="lock" size={18} />
+                Admin
+                <Icon name="chevronRight" size={14} className="ml-auto hidden lg:block" />
+              </a>
+            </div>
           )}
         </nav>
         <div className="min-w-0 max-w-3xl">
