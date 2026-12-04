@@ -82,6 +82,7 @@ import (
 	"novastream/services/streaming"
 	"novastream/services/trakt"
 	"novastream/services/usenet"
+	"novastream/services/usenetengine"
 	user_settings "novastream/services/user_settings"
 	"novastream/services/users"
 	"novastream/services/watchlist"
@@ -356,7 +357,11 @@ func main() {
 			}
 		}
 	} else {
-		log.Printf("warning: no usenet providers configured; streaming will be disabled")
+		if len(usenetengine.EnabledEngines(settings, "")) > 0 {
+			log.Printf("no NNTP usenet providers configured; usenet streaming uses the external usenet engine")
+		} else {
+			log.Printf("warning: no usenet providers or external usenet engine configured; usenet streaming will be disabled")
+		}
 	}
 
 	// Initialize NZB system with queue and metadata
@@ -1517,6 +1522,7 @@ func main() {
 	updatesHandler := handlers.NewUpdatesHandler()
 	r.HandleFunc("/admin/api/updates/status", adminUIHandler.RequireAuth(updatesHandler.Status)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/api/onboarding/status", adminUIHandler.RequireMasterAuth(adminUIHandler.GetOnboardingStatus)).Methods(http.MethodGet)
+	r.HandleFunc("/admin/api/diagnostics", adminUIHandler.RequireMasterAuth(adminUIHandler.GetDiagnostics)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/api/onboarding/skip", adminUIHandler.RequireMasterAuth(adminUIHandler.SkipOnboarding)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/api/onboarding/complete", adminUIHandler.RequireMasterAuth(adminUIHandler.CompleteOnboarding)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/api/walkthrough/dismiss", adminUIHandler.RequireMasterAuth(adminUIHandler.DismissAdminWalkthrough)).Methods(http.MethodPost)

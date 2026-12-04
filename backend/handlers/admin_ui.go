@@ -50,6 +50,7 @@ import (
 	"novastream/services/accounts"
 	"novastream/services/calendar"
 	"novastream/services/debrid"
+	"novastream/services/diagnostics"
 	"novastream/services/history"
 	"novastream/services/indexer"
 	"novastream/services/invitations"
@@ -2385,18 +2386,12 @@ func (h *AdminUIHandler) buildOnboardingStatus() (onboardingStatus, error) {
 		}
 	}
 
-	switch strings.ToLower(strings.TrimSpace(string(settings.Streaming.ServiceMode))) {
-	case "debrid":
-		status.HasStreamingProvider = status.EnabledDebridProviders > 0
-		status.HasSearchSource = status.EnabledTorrentScrapers > 0
-	case "usenet":
-		status.HasStreamingProvider = status.EnabledUsenetProviders > 0
-		status.HasSearchSource = status.EnabledUsenetIndexers > 0
-	default:
-		status.HasStreamingProvider = status.EnabledDebridProviders > 0 && status.EnabledUsenetProviders > 0
-		status.HasSearchSource = status.EnabledTorrentScrapers > 0 && status.EnabledUsenetIndexers > 0
-	}
-	status.HasMetadataProvider = strings.TrimSpace(settings.Metadata.TMDBAPIKey) != ""
+	// Hybrid needs either the usenet or the debrid path, not both; external
+	// usenet engines count as streaming providers; TMDB or TVDB covers search.
+	paths := diagnostics.PathsFor(settings, "")
+	status.HasStreamingProvider = paths.Streamable()
+	status.HasSearchSource = paths.UsableSearch()
+	status.HasMetadataProvider = diagnostics.HasMetadata(settings)
 	status.HasUsableProfile = status.ProfileCount > 0
 	status.SetupComplete = !status.DefaultPassword && status.HasStreamingProvider && status.HasSearchSource && status.HasMetadataProvider && status.HasUsableProfile
 	status.NeedsOnboarding = !status.Completed && !status.Skipped && !status.SetupComplete

@@ -1093,6 +1093,44 @@ body.numbers-station-open {
         flex-direction: column;
     }
 }
+
+.dashboard-troubleshooter {
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+}
+.dashboard-troubleshooter.has-blockers { border-color: rgba(239, 68, 68, 0.55); }
+.dashboard-troubleshooter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+.dashboard-troubleshooter-head h2 { margin: 0; font-size: 1rem; }
+.dashboard-troubleshooter-summary { color: var(--text-secondary); font-size: 0.85rem; }
+.dashboard-troubleshooter-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.dashboard-troubleshooter-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.625rem 0;
+    border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+}
+.dashboard-troubleshooter-item:first-child { border-top: none; padding-top: 0; }
+.dashboard-troubleshooter-dot { width: 0.6rem; height: 0.6rem; margin-top: 0.4rem; border-radius: 50%; background: var(--text-muted); }
+.dashboard-troubleshooter-item.blocker .dashboard-troubleshooter-dot { background: var(--danger); }
+.dashboard-troubleshooter-item.warning .dashboard-troubleshooter-dot { background: var(--warning); }
+.dashboard-troubleshooter-title { font-weight: 600; }
+.dashboard-troubleshooter-detail { color: var(--text-secondary); font-size: 0.85rem; margin-top: 0.15rem; }
+.dashboard-troubleshooter-fix { white-space: nowrap; }
+@media (max-width: 640px) {
+    .dashboard-troubleshooter-item { grid-template-columns: auto minmax(0, 1fr); }
+    .dashboard-troubleshooter-fix { grid-column: 2; justify-self: start; }
+}
 </style>
 {{end}}
 
@@ -1170,6 +1208,16 @@ body.numbers-station-open {
         </svg>
     </button>
 </section>
+
+{{if .IsAdmin}}
+<section id="dashboardTroubleshooter" class="dashboard-troubleshooter" aria-labelledby="dashboardTroubleshooterHeading" hidden>
+    <div class="dashboard-troubleshooter-head">
+        <h2 id="dashboardTroubleshooterHeading">Troubleshooter</h2>
+        <span id="dashboardTroubleshooterSummary" class="dashboard-troubleshooter-summary"></span>
+    </div>
+    <ul id="dashboardTroubleshooterList" class="dashboard-troubleshooter-list"></ul>
+</section>
+{{end}}
 
 <div id="dashboardGrid" class="dashboard-grid grid-stack" aria-label="Dashboard modules" data-layout-url="{{.ServerBasePath}}/admin/api/dashboard/layout" data-can-edit="{{.IsAdmin}}">
     <div class="dashboard-grid-loading"><span>Loading dashboard layout…</span></div>
@@ -1280,7 +1328,7 @@ body.numbers-station-open {
                 {{if gt (countEnabledProviders .Settings.Usenet) 0}}
                 <span class="status-badge online"><span class="status-dot"></span> Ready</span>
                 {{else}}
-                <span class="status-badge offline"><span class="status-dot"></span> Not set</span>
+                {{if eq (printf "%s" $.Settings.Streaming.ServiceMode) "debrid"}}<span class="status-badge" title="Not needed in the current service mode">Not used</span>{{else if eq (printf "%s" $.Settings.Streaming.ServiceMode) "hybrid"}}<span class="status-badge" title="Optional in hybrid mode">Optional</span>{{else}}<span class="status-badge offline"><span class="status-dot"></span> Not set</span>{{end}}
                 {{end}}
             </div>
             <div class="provider-health-row">
@@ -1291,7 +1339,7 @@ body.numbers-station-open {
                 {{if gt (countEnabledDebrid .Settings.Streaming.DebridProviders) 0}}
                 <span class="status-badge online"><span class="status-dot"></span> Ready</span>
                 {{else}}
-                <span class="status-badge offline"><span class="status-dot"></span> Not set</span>
+                {{if eq (printf "%s" $.Settings.Streaming.ServiceMode) "usenet"}}<span class="status-badge" title="Not needed in the current service mode">Not used</span>{{else if eq (printf "%s" $.Settings.Streaming.ServiceMode) "hybrid"}}<span class="status-badge" title="Optional in hybrid mode">Optional</span>{{else}}<span class="status-badge offline"><span class="status-dot"></span> Not set</span>{{end}}
                 {{end}}
             </div>
             <div class="provider-health-row">
@@ -1302,7 +1350,7 @@ body.numbers-station-open {
                 {{if gt (countEnabledIndexers .Settings.Indexers) 0}}
                 <span class="status-badge online"><span class="status-dot"></span> Ready</span>
                 {{else}}
-                <span class="status-badge offline"><span class="status-dot"></span> Not set</span>
+                {{if eq (printf "%s" $.Settings.Streaming.ServiceMode) "debrid"}}<span class="status-badge" title="Not needed in the current service mode">Not used</span>{{else if eq (printf "%s" $.Settings.Streaming.ServiceMode) "hybrid"}}<span class="status-badge" title="Optional in hybrid mode">Optional</span>{{else}}<span class="status-badge offline"><span class="status-dot"></span> Not set</span>{{end}}
                 {{end}}
             </div>
             <div class="provider-health-row">
@@ -1313,7 +1361,7 @@ body.numbers-station-open {
                 {{if gt (countEnabledScrapers .Settings.TorrentScrapers) 0}}
                 <span class="status-badge online"><span class="status-dot"></span> Ready</span>
                 {{else}}
-                <span class="status-badge offline"><span class="status-dot"></span> Not set</span>
+                {{if eq (printf "%s" $.Settings.Streaming.ServiceMode) "usenet"}}<span class="status-badge" title="Not needed in the current service mode">Not used</span>{{else if eq (printf "%s" $.Settings.Streaming.ServiceMode) "hybrid"}}<span class="status-badge" title="Optional in hybrid mode">Optional</span>{{else}}<span class="status-badge offline"><span class="status-dot"></span> Not set</span>{{end}}
                 {{end}}
             </div>
         </div>
@@ -2768,10 +2816,17 @@ body.numbers-station-open {
         if (meta) meta.textContent = totals.total > 0 ? 'Enabled provider and source entries' : 'Add providers in Settings';
     }
 
+    let diagnosticsBlockers = 0;
     function setDashboardSystemStatus(healthy) {
         const label = document.getElementById('dashboardSystemStatus');
         const meta = document.getElementById('dashboardSystemStatusMeta');
         const dot = document.getElementById('dashboardSystemStatusDot');
+        if (healthy && diagnosticsBlockers > 0) {
+            if (label) label.textContent = 'Needs attention';
+            if (meta) meta.textContent = `${diagnosticsBlockers} blocking ${diagnosticsBlockers === 1 ? 'issue' : 'issues'} in Troubleshooter`;
+            dot?.classList.add('warning');
+            return;
+        }
         if (label) label.textContent = healthy ? 'Operational' : 'Needs attention';
         if (meta) meta.textContent = healthy ? 'Backend is responding normally' : 'Backend status is unavailable';
         dot?.classList.toggle('warning', !healthy);
@@ -2951,6 +3006,45 @@ body.numbers-station-open {
     function startBackendUptimeTimer() {
         if (backendUptimeTimer) clearInterval(backendUptimeTimer);
         backendUptimeTimer = setInterval(renderBackendUptime, 1000);
+    }
+
+    async function loadDiagnostics() {
+        const card = document.getElementById('dashboardTroubleshooter');
+        if (!card) return;
+        try {
+            const response = await fetch(basePath + '/api/diagnostics', { credentials: 'same-origin' });
+            if (!response.ok) throw new Error(`Status ${response.status}`);
+            renderDiagnostics(await response.json());
+        } catch (error) {
+            console.warn('Failed to load diagnostics:', error);
+        }
+    }
+
+    function renderDiagnostics(report) {
+        const card = document.getElementById('dashboardTroubleshooter');
+        const list = document.getElementById('dashboardTroubleshooterList');
+        const summary = document.getElementById('dashboardTroubleshooterSummary');
+        const issues = Array.isArray(report?.issues) ? report.issues : [];
+        card.hidden = issues.length === 0;
+        card.classList.toggle('has-blockers', report.blockers > 0);
+        const parts = [];
+        if (report.blockers) parts.push(`${report.blockers} blocking`);
+        if (report.warnings) parts.push(`${report.warnings} ${report.warnings === 1 ? 'warning' : 'warnings'}`);
+        const notes = issues.length - (report.blockers || 0) - (report.warnings || 0);
+        if (notes > 0) parts.push(`${notes} ${notes === 1 ? 'note' : 'notes'}`);
+        summary.textContent = parts.join(' · ');
+        list.innerHTML = issues.map(issue => `
+            <li class="dashboard-troubleshooter-item ${escapeHtml(issue.severity)}">
+                <span class="dashboard-troubleshooter-dot" aria-label="${escapeHtml(issue.severity)}"></span>
+                <div>
+                    <div class="dashboard-troubleshooter-title">${escapeHtml(issue.title)}</div>
+                    <div class="dashboard-troubleshooter-detail">${escapeHtml(issue.detail)}</div>
+                </div>
+                ${issue.fixPath ? `<a class="btn btn-sm btn-secondary dashboard-troubleshooter-fix" href="${escapeHtml(basePath + '/' + issue.fixPath)}">${escapeHtml(issue.fixText || 'Fix')}</a>` : ''}
+            </li>`).join('');
+        const hadBlockers = diagnosticsBlockers > 0;
+        diagnosticsBlockers = report.blockers || 0;
+        if (diagnosticsBlockers > 0 || hadBlockers) setDashboardSystemStatus(true);
     }
 
     async function loadBackendUptime() {
@@ -3907,6 +4001,7 @@ body.numbers-station-open {
             // Re-test endpoints
             if (isAdmin) {
                 testEndpoints();
+                loadDiagnostics();
                 refreshDebridStatus();
             }
             // Reconnect SSE to get fresh stream data
@@ -4415,6 +4510,7 @@ body.numbers-station-open {
         startDashboardStatsAutoRefresh();
         loadDashboardUpdateNotification();
         if (isAdmin) {
+            loadDiagnostics();
             testEndpoints();
             refreshDebridStatus();
         }

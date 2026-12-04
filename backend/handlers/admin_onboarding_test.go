@@ -70,7 +70,7 @@ func TestAdminOnboardingStatus_DefaultNeedsOnboarding(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%s", rr.Code, http.StatusOK, rr.Body.String())
 	}
-	if got := rr.Body.String(); !containsAll(got, `"needsOnboarding":true`, `"defaultPassword":true`, `"hasSearchSource":false`) {
+	if got := rr.Body.String(); !containsAll(got, `"needsOnboarding":true`, `"defaultPassword":true`, `"hasStreamingProvider":false`) {
 		t.Fatalf("unexpected onboarding status body: %s", got)
 	}
 	if got := rr.Body.String(); !strings.Contains(got, `"adminWalkthroughDismissed":false`) {
@@ -122,18 +122,27 @@ func TestAdminOnboardingStatus_SearchSourceFollowsStreamingMode(t *testing.T) {
 		name          string
 		mode          config.StreamingServiceMode
 		addIndexer    bool
+		debrid        bool
+		usenet        bool
 		wantHasSearch string
 	}{
 		{name: "debrid accepts torrent source", mode: config.StreamingServiceModeDebrid, wantHasSearch: `"hasSearchSource":true`},
 		{name: "usenet requires indexer", mode: config.StreamingServiceModeUsenet, wantHasSearch: `"hasSearchSource":false`},
-		{name: "hybrid requires both source classes", mode: config.StreamingServiceModeHybrid, wantHasSearch: `"hasSearchSource":false`},
-		{name: "hybrid accepts both source classes", mode: config.StreamingServiceModeHybrid, addIndexer: true, wantHasSearch: `"hasSearchSource":true`},
+		{name: "hybrid with debrid only accepts torrent source", mode: config.StreamingServiceModeHybrid, debrid: true, wantHasSearch: `"hasSearchSource":true`},
+		{name: "hybrid with usenet only requires indexer", mode: config.StreamingServiceModeHybrid, usenet: true, wantHasSearch: `"hasSearchSource":false`},
+		{name: "hybrid with usenet and indexer", mode: config.StreamingServiceModeHybrid, usenet: true, addIndexer: true, wantHasSearch: `"hasSearchSource":true`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, sessionsSvc, _ := newAdminOnboardingTestHandler(t, func(settings *config.Settings) {
 				settings.Streaming.ServiceMode = tt.mode
+				if tt.debrid {
+					settings.Streaming.DebridProviders = []config.DebridProviderSettings{{Name: "TorBox", Provider: "torbox", APIKey: "key", Enabled: true}}
+				}
+				if tt.usenet {
+					settings.Usenet = []config.UsenetSettings{{Name: "News", Host: "news.test", Port: 563, Enabled: true}}
+				}
 				if tt.addIndexer {
 					settings.Indexers = []config.IndexerConfig{{Name: "Newznab", Type: "newznab", URL: "http://indexer.test/api", APIKey: "key", Enabled: true}}
 				}
@@ -148,6 +157,11 @@ func TestAdminOnboardingStatus_SearchSourceFollowsStreamingMode(t *testing.T) {
 			}
 			if got := rr.Body.String(); !strings.Contains(got, tt.wantHasSearch) {
 				t.Fatalf("unexpected onboarding status body: %s", got)
+			}
+			if tt.debrid || tt.usenet {
+				if got := rr.Body.String(); !strings.Contains(got, `"hasStreamingProvider":true`) {
+					t.Fatalf("hybrid with one provider type should count as a streaming provider: %s", got)
+				}
 			}
 		})
 	}
