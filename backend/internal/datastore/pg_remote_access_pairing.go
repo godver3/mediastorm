@@ -63,6 +63,14 @@ func (r *pgRemoteAccessPairingRepo) Update(ctx context.Context, pairing *models.
 	return nil
 }
 
+func (r *pgRemoteAccessPairingRepo) TouchLastAuthenticated(ctx context.Context, peerID string, at time.Time) error {
+	_, err := r.pool.Exec(ctx, `UPDATE remote_access_pairings SET last_authenticated_at=$2 WHERE peer_id=$1 AND revoked_at IS NULL`, peerID, at)
+	if err != nil {
+		return fmt.Errorf("touch remote access pairing: %w", err)
+	}
+	return nil
+}
+
 func (r *pgRemoteAccessPairingRepo) Delete(ctx context.Context, id string) error {
 	_, err := r.pool.Exec(ctx, `DELETE FROM remote_access_pairings WHERE id=$1`, id)
 	return err

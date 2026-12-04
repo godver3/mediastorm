@@ -87,7 +87,7 @@
 .household-toggle { width: 18px; height: 18px; flex: 0 0 auto; transition: transform 0.2s; }
 .household-card.collapsed .household-toggle { transform: rotate(-90deg); }
 .household-card.collapsed .household-contents { display: none; }
-.household-icon { width: 44px; height: 44px; border-radius: 10px; background: var(--accent); color: white; display: grid; place-items: center; flex: 0 0 auto; }
+.household-icon { width: 44px; height: 44px; border-radius: 10px; background: var(--accent); color: var(--accent-contrast); display: grid; place-items: center; flex: 0 0 auto; }
 .household-summary { flex: 1; min-width: 140px; }
 .household-name { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; font-weight: 600; }
 .household-meta { margin-top: 0.2rem; color: var(--text-muted); font-size: 0.8rem; }
@@ -1737,6 +1737,8 @@ async function deleteInvitation(invitationId) {
     }
 }
 
+const REMOTE_CONNECTED_WINDOW_MS = 5 * 60 * 1000;
+
 function formatConnectionDate(dateStr) {
     const date = new Date(dateStr);
     return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
@@ -1775,16 +1777,35 @@ function renderConnectionInvites() {
         return;
     }
 
+    // A device keeps one pairing; re-pairing it with a new invite replaces the
+    // older claims. Only the newest live claim per device represents it.
+    const latestClaimByPeer = new Map();
+    visibleInvites.forEach(inv => {
+        if (!inv.usedAt || inv.revokedAt || !inv.usedByPeerId) return;
+        const prev = latestClaimByPeer.get(inv.usedByPeerId);
+        if (!prev || new Date(inv.usedAt) > new Date(prev.usedAt)) latestClaimByPeer.set(inv.usedByPeerId, inv);
+    });
+
     function inviteState(inv) {
         if (inv.revokedAt) return { label: 'Revoked', cls: 'warning' };
-        if (inv.usedAt) return { label: 'Claimed', badge: 'Connected', cls: 'online' };
+        if (inv.usedAt && inv.usedByPeerId && latestClaimByPeer.get(inv.usedByPeerId) !== inv) {
+            return { label: 'Superseded', cls: 'warning' };
+        }
+        if (inv.usedAt) {
+            // lastSeenAt = last request through the Iroh proxy (recorded at most once a minute).
+            const seen = inv.lastSeenAt ? new Date(inv.lastSeenAt).getTime() : NaN;
+            if (Number.isFinite(seen) && Date.now() - seen <= REMOTE_CONNECTED_WINDOW_MS) {
+                return { label: 'Claimed', badge: 'Connected', cls: 'online' };
+            }
+            return { label: 'Claimed', badge: inv.lastSeenAt ? 'Seen ' + formatRelativeTime(inv.lastSeenAt) : 'Not seen yet', cls: '' };
+        }
         if (new Date(inv.expiresAt) <= now) return { label: 'Expired', cls: 'warning' };
         return { label: 'Waiting', cls: 'warning' };
     }
 
     const renderCard = inv => {
         const state = inviteState(inv);
-        const inactive = state.label === 'Revoked' || state.label === 'Expired';
+        const inactive = state.label === 'Revoked' || state.label === 'Expired' || state.label === 'Superseded';
         return `
             <div class="card" style="margin-bottom: 0.75rem; ${inactive ? 'opacity: 0.6;' : ''}">
                 <div class="card-body" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
@@ -1795,7 +1816,7 @@ function renderConnectionInvites() {
                         </div>
                         <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">
                             Created: ${formatConnectionDate(inv.createdAt)}
-                            ${inv.usedAt ? ' | Claimed: ' + formatConnectionDate(inv.usedAt) : ' | Expires if unused: ' + formatConnectionDate(inv.expiresAt)}
+                            ${inv.usedAt && state.label === 'Superseded' ? ' | Claimed: ' + formatConnectionDate(inv.usedAt) + ' | Replaced by a newer pairing of this device' : inv.usedAt ? ' | Claimed: ' + formatConnectionDate(inv.usedAt) + ' | Last seen via remote access: ' + (inv.lastSeenAt ? formatConnectionDate(inv.lastSeenAt) : 'never') : ' | Expires if unused: ' + formatConnectionDate(inv.expiresAt)}
                         </div>
                         ${!inactive && !inv.usedAt && inv.connectionCode ? `
                             <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.35rem; overflow-wrap: anywhere;">
@@ -1813,9 +1834,9 @@ function renderConnectionInvites() {
     };
     const waiting = visibleInvites.filter(inv => inviteState(inv).label === 'Waiting');
     const connected = visibleInvites.filter(inv => inviteState(inv).label === 'Claimed');
-    const history = visibleInvites.filter(inv => ['Revoked', 'Expired'].includes(inviteState(inv).label));
+    const history = visibleInvites.filter(inv => ['Revoked', 'Expired', 'Superseded'].includes(inviteState(inv).label));
     container.innerHTML = (waiting.length ? renderListSection('Waiting to be claimed', waiting, renderCard) : '')
-        + renderListSection('Connected devices', connected, renderCard, 'No devices have connected through an invite yet.')
+        + renderListSection('Paired devices', connected, renderCard, 'No devices have connected through an invite yet.')
         + renderHistorySection(history, renderCard);
 }
 

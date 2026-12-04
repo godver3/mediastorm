@@ -25,6 +25,8 @@ type RemoteAccessInvite struct {
 	UsedByPeerID   string     `json:"usedByPeerId,omitempty"`
 	RevokedAt      *time.Time `json:"revokedAt,omitempty"`
 	CreatedAt      time.Time  `json:"createdAt"`
+	// LastSeenAt is derived from the peer's pairing (last request over Iroh); not persisted on the invite.
+	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`
 }
 
 // RemoteAccessPairing is the durable device authorization created by consuming an

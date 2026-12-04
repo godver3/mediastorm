@@ -157,10 +157,43 @@ func (s *Service) ListInvites(ctx context.Context) ([]models.RemoteAccessInvite,
 	if err != nil {
 		return nil, err
 	}
+	var lastSeen map[string]*time.Time
+	if s.pairings != nil {
+		if pairings, err := s.pairings.List(ctx); err == nil {
+			lastSeen = make(map[string]*time.Time, len(pairings))
+			for _, p := range pairings {
+				lastSeen[p.PeerID] = p.LastAuthenticatedAt
+			}
+		}
+	}
 	for i := range invites {
 		invites[i].Token = ""
+		if invites[i].UsedByPeerID != "" {
+			invites[i].LastSeenAt = lastSeen[invites[i].UsedByPeerID]
+		}
 	}
 	return invites, nil
+}
+
+// lastSeenWriteInterval throttles last_authenticated_at writes: every proxied
+// request is authorized, but the admin UI only needs minute-level freshness.
+const lastSeenWriteInterval = time.Minute
+
+// touchPairing records that the paired device just reached the host over Iroh.
+// Failures are logged and never block the request.
+func (s *Service) touchPairing(ctx context.Context, pairing *models.RemoteAccessPairing) {
+	now := s.now()
+	if pairing.LastAuthenticatedAt != nil && now.Sub(*pairing.LastAuthenticatedAt) < lastSeenWriteInterval {
+		return
+	}
+	toucher, ok := s.pairings.(datastore.RemoteAccessPairingToucher)
+	if !ok {
+		return
+	}
+	pairing.LastAuthenticatedAt = &now
+	if err := toucher.TouchLastAuthenticated(ctx, pairing.PeerID, now); err != nil {
+		log.Printf("[remote-access] record last seen for peer failed: %v", err)
+	}
 }
 
 func (s *Service) RevokeInvite(ctx context.Context, id string) error {
@@ -291,14 +324,17 @@ func (s *Service) AuthorizePeer(ctx context.Context, peerID, credential string) 
 		if pairing == nil || pairing.RevokedAt != nil {
 			return false, nil
 		}
-		if pairing.CredentialHash == "" {
-			return true, nil
+		if pairing.CredentialHash != "" {
+			actual, err := hashPairingCredential(credential)
+			if err != nil {
+				return false, nil
+			}
+			if subtle.ConstantTimeCompare([]byte(pairing.CredentialHash), []byte(actual)) != 1 {
+				return false, nil
+			}
 		}
-		actual, err := hashPairingCredential(credential)
-		if err != nil {
-			return false, nil
-		}
-		return subtle.ConstantTimeCompare([]byte(pairing.CredentialHash), []byte(actual)) == 1, nil
+		s.touchPairing(ctx, pairing)
+		return true, nil
 	}
 	invites, err := s.invites.List(ctx)
 	if err != nil {

@@ -96,6 +96,7 @@ type remoteAccessInviteResponse struct {
 	UsedByPeerID   string     `json:"usedByPeerId,omitempty"`
 	RevokedAt      *time.Time `json:"revokedAt,omitempty"`
 	CreatedAt      time.Time  `json:"createdAt"`
+	LastSeenAt     *time.Time `json:"lastSeenAt,omitempty"`
 }
 
 // Identity is an unauthenticated LAN probe. It exposes only the public Iroh endpoint ID.
@@ -280,6 +281,7 @@ func toRemoteAccessInviteResponse(inv models.RemoteAccessInvite) remoteAccessInv
 		UsedByPeerID:   inv.UsedByPeerID,
 		RevokedAt:      inv.RevokedAt,
 		CreatedAt:      inv.CreatedAt,
+		LastSeenAt:     inv.LastSeenAt,
 	}
 }
 

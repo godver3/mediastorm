@@ -17,8 +17,9 @@ type fakeInviteRepo struct {
 }
 
 type fakePairingRepo struct {
-	byID   map[string]models.RemoteAccessPairing
-	byPeer map[string]string
+	byID    map[string]models.RemoteAccessPairing
+	byPeer  map[string]string
+	touches int
 }
 
 func newFakePairingRepo() *fakePairingRepo {
@@ -53,6 +54,16 @@ func (r *fakePairingRepo) Create(_ context.Context, pairing *models.RemoteAccess
 
 func (r *fakePairingRepo) Update(ctx context.Context, pairing *models.RemoteAccessPairing) error {
 	return r.Create(ctx, pairing)
+}
+
+func (r *fakePairingRepo) TouchLastAuthenticated(_ context.Context, peerID string, at time.Time) error {
+	r.touches++
+	if id, ok := r.byPeer[peerID]; ok {
+		pairing := r.byID[id]
+		pairing.LastAuthenticatedAt = &at
+		r.byID[id] = pairing
+	}
+	return nil
 }
 
 func (r *fakePairingRepo) Delete(_ context.Context, id string) error {
@@ -655,5 +666,45 @@ func TestSuperviseEmptiesRendezvousFileWhenNoActiveInvites(t *testing.T) {
 	}
 	if codes := readRendezvousCodes(t, path); len(codes) != 0 {
 		t.Fatalf("expected no active codes after expiry, got %v", codes)
+	}
+}
+
+func TestAuthorizePeerRecordsThrottledLastSeen(t *testing.T) {
+	invites := newFakeInviteRepo()
+	pairings := newFakePairingRepo()
+	svc := NewService(invites, &fakeHost{}, pairings)
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+	credential := strings.Repeat("a", 43)
+	inv, err := svc.CreateInvite(context.Background(), "account-1", CreateInviteRequest{ExpiresIn: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ClaimInvite(context.Background(), inv.Token, "device-1", credential); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := svc.ListInvites(context.Background())
+	if len(list) != 1 || list[0].LastSeenAt != nil {
+		t.Fatalf("before any proxied request lastSeenAt = %v", list[0].LastSeenAt)
+	}
+	for i := 0; i < 3; i++ {
+		if ok, _ := svc.AuthorizePeer(context.Background(), "device-1", credential); !ok {
+			t.Fatal("not authorized")
+		}
+	}
+	if pairings.touches != 1 {
+		t.Fatalf("touches = %d, want 1 (throttled)", pairings.touches)
+	}
+	if ok, _ := svc.AuthorizePeer(context.Background(), "device-1", strings.Repeat("b", 43)); ok || pairings.touches != 1 {
+		t.Fatal("wrong credential must not authorize or record last seen")
+	}
+	now = now.Add(2 * time.Minute)
+	svc.AuthorizePeer(context.Background(), "device-1", credential)
+	if pairings.touches != 2 {
+		t.Fatalf("touches = %d, want 2 after interval", pairings.touches)
+	}
+	list, _ = svc.ListInvites(context.Background())
+	if list[0].LastSeenAt == nil || !list[0].LastSeenAt.Equal(now) {
+		t.Fatalf("lastSeenAt = %v, want %v", list[0].LastSeenAt, now)
 	}
 }

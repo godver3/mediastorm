@@ -176,6 +176,12 @@ type RemoteAccessPairingRepository interface {
 	Count(ctx context.Context) (int64, error)
 }
 
+// RemoteAccessPairingToucher records when a paired device last authenticated over
+// Iroh without rewriting other columns (so it cannot race a concurrent revoke).
+type RemoteAccessPairingToucher interface {
+	TouchLastAuthenticated(ctx context.Context, peerID string, at time.Time) error
+}
+
 // RemoteAccessPairingClaimer is implemented by repositories that can consume an
 // invitation, create its durable pairing, and retire the invitation secret in one
 // database statement.
