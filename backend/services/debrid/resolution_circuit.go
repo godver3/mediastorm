@@ -2,6 +2,7 @@ package debrid
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -39,6 +40,11 @@ type providerResolutionCircuit struct {
 
 	accountBaseBackoff time.Duration
 	accountMaxBackoff  time.Duration
+
+	addSlots providerSlots
+	// reapOrphans removes torrents accepted after an add timed out; tests
+	// replace it to observe calls.
+	reapOrphans func(provider Provider, magnetURL string, startedAt time.Time)
 }
 
 type ResolutionCircuitOpenError struct {
@@ -67,6 +73,7 @@ func newProviderResolutionCircuit() *providerResolutionCircuit {
 
 		accountBaseBackoff: defaultAccountDeniedCooldown,
 		accountMaxBackoff:  defaultAccountDeniedMaxCooldown,
+		reapOrphans:        reapTimedOutAdd,
 	}
 }
 
@@ -102,6 +109,11 @@ func (c *providerResolutionCircuit) after(provider, operation string, callErr er
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	if callErr != nil && parentErr != nil {
 		// The caller went away; this says nothing about provider health.
+		c.releaseProbe(provider)
+		return
+	}
+	if callErr != nil && errors.Is(callErr, ErrProviderRateLimited) {
+		// Pacing, not an outage: later calls wait for the slowdown instead.
 		c.releaseProbe(provider)
 		return
 	}
@@ -180,17 +192,33 @@ func (p *resolutionCircuitProvider) callContext(ctx context.Context, operation s
 }
 
 func (p *resolutionCircuitProvider) AddMagnet(ctx context.Context, magnetURL string) (*AddMagnetResult, error) {
+	release, err := p.acquireAddSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	callCtx, cancel, err := p.callContext(ctx, "add magnet")
 	if err != nil {
 		return nil, err
 	}
 	defer cancel()
+	startedAt := time.Now()
 	result, err := p.Provider.AddMagnet(callCtx, magnetURL)
+	if err != nil && callCtx.Err() != nil && p.circuit.reapOrphans != nil {
+		// Timed out or cancelled mid-request: the provider may still have
+		// accepted the magnet, which would leave an orphan in the account.
+		p.circuit.reapOrphans(p.Provider, magnetURL, startedAt.Add(-10*time.Second))
+	}
 	p.circuit.after(p.Name(), "add magnet", err, ctx.Err())
 	return result, err
 }
 
 func (p *resolutionCircuitProvider) AddTorrentFile(ctx context.Context, data []byte, filename string) (*AddMagnetResult, error) {
+	release, err := p.acquireAddSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	callCtx, cancel, err := p.callContext(ctx, "add torrent")
 	if err != nil {
 		return nil, err
@@ -223,15 +251,13 @@ func (p *resolutionCircuitProvider) SelectFiles(ctx context.Context, torrentID, 
 	return err
 }
 
+// DeleteTorrent is cleanup, so it bypasses an open circuit: refusing it would
+// strand the torrent in the user's account. It still gets the API timeout but
+// never changes circuit state.
 func (p *resolutionCircuitProvider) DeleteTorrent(ctx context.Context, torrentID string) error {
-	callCtx, cancel, err := p.callContext(ctx, "delete torrent")
-	if err != nil {
-		return err
-	}
+	callCtx, cancel := context.WithTimeout(ctx, p.circuit.apiTimeout)
 	defer cancel()
-	err = p.Provider.DeleteTorrent(callCtx, torrentID)
-	p.circuit.after(p.Name(), "delete torrent", err, ctx.Err())
-	return err
+	return p.Provider.DeleteTorrent(callCtx, torrentID)
 }
 
 func (p *resolutionCircuitProvider) UnrestrictLink(ctx context.Context, link string) (*UnrestrictResult, error) {

@@ -128,10 +128,28 @@ func (l *realDebridRateLimiter) recordSuccess(now time.Time) {
 	l.lastUpdate = now
 }
 
+// WaitForRateLimit blocks until an active rate-limit slowdown has passed.
+// The resolution circuit calls it before starting the per-call API timeout,
+// so time spent pacing never counts as a slow provider.
+func (c *RealDebridClient) WaitForRateLimit(ctx context.Context) error {
+	return c.waitForRateLimit(ctx)
+}
+
+// rateLimitWaitFits reports whether waiting delay still leaves time before
+// ctx's deadline; when it doesn't, the caller fails with ErrProviderRateLimited
+// instead of running into a deadline that looks like a provider outage.
+func rateLimitWaitFits(ctx context.Context, delay time.Duration) bool {
+	deadline, ok := ctx.Deadline()
+	return !ok || time.Until(deadline) > delay
+}
+
 func (c *RealDebridClient) waitForRateLimit(ctx context.Context) error {
 	delay := c.rateLimiter.delayUntil(time.Now())
 	if delay <= 0 {
 		return nil
+	}
+	if !rateLimitWaitFits(ctx, delay) {
+		return fmt.Errorf("%w: real-debrid slowdown active for %v", ErrProviderRateLimited, delay.Round(time.Millisecond))
 	}
 	log.Printf("[realdebrid] rate limit slowdown active, waiting %v before next request", delay)
 	timer := time.NewTimer(delay)
@@ -254,6 +272,10 @@ func (c *RealDebridClient) doWithRetry(req *http.Request, maxRetries int) (*http
 
 		log.Printf("[realdebrid] %s, retrying in %v (attempt %d/%d): %s",
 			retryReason, delay, attempt+1, maxRetries, string(body))
+
+		if resp.StatusCode == http.StatusTooManyRequests && !rateLimitWaitFits(req.Context(), delay) {
+			return nil, fmt.Errorf("%w: real-debrid asked to retry in %v", ErrProviderRateLimited, delay)
+		}
 
 		select {
 		case <-time.After(delay):
@@ -684,4 +706,48 @@ func (c *RealDebridClient) SelectFiles(ctx context.Context, torrentID string, fi
 // useHTTPTransport installs rt (the provider's proxy) for all API calls.
 func (c *RealDebridClient) useHTTPTransport(rt http.RoundTripper) {
 	c.httpClient = newProviderAPIClient(rt, "Real-Debrid")
+}
+
+// FindTorrentIDByHash returns the newest torrent with infoHash that was added
+// at or after addedAfter, or "" when none is found. Only the most recent page
+// of torrents is checked: callers look for something added seconds ago.
+func (c *RealDebridClient) FindTorrentIDByHash(ctx context.Context, infoHash string, addedAfter time.Time) (string, error) {
+	if c.apiKey == "" {
+		return "", fmt.Errorf("real-debrid API key not configured")
+	}
+	hash := strings.ToLower(strings.TrimSpace(infoHash))
+	if hash == "" {
+		return "", nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/torrents?limit=50", nil)
+	if err != nil {
+		return "", fmt.Errorf("build torrents list request: %w", err)
+	}
+	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", c.apiKey))
+	resp, err := c.doWithRetry(req, 1)
+	if err != nil {
+		return "", fmt.Errorf("torrents list request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		return "", nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("torrents list failed with status %d", resp.StatusCode)
+	}
+	var torrents []TorrentInfo
+	if err := json.NewDecoder(resp.Body).Decode(&torrents); err != nil {
+		return "", fmt.Errorf("decode torrents list: %w", err)
+	}
+	for _, t := range torrents {
+		if strings.ToLower(t.Hash) != hash {
+			continue
+		}
+		added, err := time.Parse(time.RFC3339, t.Added)
+		if err != nil || added.Before(addedAfter) {
+			continue
+		}
+		return t.ID, nil
+	}
+	return "", nil
 }

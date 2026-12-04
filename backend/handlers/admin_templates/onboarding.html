@@ -49,6 +49,8 @@
 .check-state { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
 .check-item.done .check-state { color: var(--success); }
 .hidden { display: none !important; }
+.connect-device a { color: var(--accent-hover); }
+.connect-device code { font-size: 0.9rem; color: var(--text-primary); word-break: break-all; }
 @media (max-width: 900px) {
   .onboarding-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup-grid, .setup-row, .source-row { grid-template-columns: 1fr; }
@@ -149,6 +151,7 @@
                     </div>
                     <div id="usenetSearchSources" class="source-list"></div>
                 </div>
+                <p class="form-hint" id="searchDefaultsHint">New servers start with Torrentio for debrid. Keep it, add your own sources, or both.</p>
                 <div class="step-actions">
                     <button class="btn btn-primary" onclick="saveSearchSources()">Save Search Sources</button>
                     <span class="inline-result" id="searchTestResult"></span>
@@ -215,6 +218,7 @@
                         </div>
                     </form>
                 </div>
+                <p class="form-hint" style="margin-top: 1rem;">New servers include a "Primary Profile" on the master account, so this step can already be complete. Add more profiles for each viewer if you like.</p>
                 <div id="accountsSummary" style="margin-top: 1.25rem;"></div>
             </div>
         </section>
@@ -223,6 +227,15 @@
             <div class="card-header"><h2>Review</h2></div>
             <div class="card-body">
                 <div class="checklist" id="reviewChecklist"></div>
+                <div class="connect-device">
+                    <h3 style="font-size: 1rem; margin: 1.25rem 0 0.5rem;">Connect a device</h3>
+                    <p class="form-hint" style="margin-bottom: 0.75rem;">In the mediastorm app, enter this server address and sign in with the master admin username and password (or an account you create later under People &amp; access).</p>
+                    <div class="check-item">
+                        <code id="serverAddress"></code>
+                        <button class="btn btn-secondary btn-sm" type="button" onclick="copyServerAddress()">Copy</button>
+                    </div>
+                    <p class="form-hint" style="margin-top: 0.75rem;">Devices on the same network usually find the server automatically. For access away from home, set up <a href="{{.BasePath}}/remote-access">Remote access</a>; signed-in devices are listed under <a href="{{.BasePath}}/paired-devices">Paired devices</a>.</p>
+                </div>
             </div>
         </section>
 
@@ -430,7 +443,7 @@ function renderProviderFields() {
       <h3 style="font-size: 1rem; margin-bottom: 0.75rem;">Debrid Provider</h3>
       <div class="setup-grid">
         <div class="form-group"><label class="form-label">Name</label><input id="debridName" class="form-input" value="Real-Debrid"></div>
-        <div class="form-group"><label class="form-label">Provider</label><select id="debridProvider" class="form-select"><option value="realdebrid">Real-Debrid</option><option value="torbox">TorBox</option><option value="alldebrid">AllDebrid</option><option value="debridlink">Debrid-Link</option><option value="premiumize">Premiumize</option></select></div>
+        <div class="form-group"><label class="form-label">Provider</label><select id="debridProvider" class="form-select" onchange="syncDebridName()"><option value="realdebrid">Real-Debrid</option><option value="torbox">TorBox</option><option value="alldebrid">AllDebrid</option><option value="debridlink">Debrid-Link</option><option value="premiumize">Premiumize</option></select></div>
         <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">API Key</label><input id="debridApiKey" type="password" class="form-input"></div>
       </div>
     </div>
@@ -450,6 +463,34 @@ function renderProviderFields() {
   renderSearchSourceVisibility();
 }
 
+const debridLabels = { realdebrid: 'Real-Debrid', torbox: 'TorBox', alldebrid: 'AllDebrid', debridlink: 'Debrid-Link', premiumize: 'Premiumize' };
+
+function syncDebridName() {
+  const nameInput = document.getElementById('debridName');
+  const current = nameInput.value.trim();
+  // Only replace a name the user hasn't customised.
+  if (!current || Object.values(debridLabels).includes(current) || current === 'Debrid') {
+    nameInput.value = debridLabels[document.getElementById('debridProvider').value] || 'Debrid';
+  }
+}
+
+// Save into an existing entry for the same provider (including the disabled
+// placeholders a fresh install ships with) so saving twice never duplicates it.
+function upsertProvider(list, matches, entry) {
+  const enabledIndex = list.findIndex(item => matches(item) && item.enabled);
+  const index = enabledIndex >= 0 ? enabledIndex : list.findIndex(matches);
+  if (index >= 0) {
+    list[index] = { ...list[index], ...entry };
+  } else {
+    list.push(entry);
+  }
+}
+
+function copyServerAddress() {
+  const text = document.getElementById('serverAddress').textContent;
+  navigator.clipboard?.writeText(text).then(() => showToast('Server address copied'), () => showToast('Copy failed', 'error'));
+}
+
 async function saveSettings(nextSettings) {
   await requestJSON(basePath + '/api/settings', { method: 'PUT', body: JSON.stringify(nextSettings) });
   Object.assign(settings, nextSettings);
@@ -462,16 +503,18 @@ async function saveStreamingSource() {
   next.streaming.serviceMode = mode;
   if ((mode === 'debrid' || mode === 'hybrid') && document.getElementById('debridApiKey').value.trim()) {
     next.streaming.debridProviders = next.streaming.debridProviders || [];
-    next.streaming.debridProviders.push({
+    const provider = document.getElementById('debridProvider').value;
+    upsertProvider(next.streaming.debridProviders, item => item.provider === provider, {
       name: document.getElementById('debridName').value.trim() || 'Debrid',
-      provider: document.getElementById('debridProvider').value,
+      provider,
       apiKey: document.getElementById('debridApiKey').value.trim(),
       enabled: true
     });
   }
   if ((mode === 'usenet' || mode === 'hybrid') && document.getElementById('usenetHost').value.trim()) {
     next.usenet = next.usenet || [];
-    next.usenet.push({
+    const usenetHost = document.getElementById('usenetHost').value.trim().toLowerCase();
+    upsertProvider(next.usenet, item => String(item.host || '').trim().toLowerCase() === usenetHost, {
       name: document.getElementById('usenetName').value.trim() || 'Usenet',
       host: document.getElementById('usenetHost').value.trim(),
       port: Number(document.getElementById('usenetPort').value || 563),
@@ -919,6 +962,7 @@ async function completeOnboarding() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  document.getElementById('serverAddress').textContent = window.location.origin + (serverBasePath || '');
   document.getElementById('serviceMode').value = settings.streaming?.serviceMode || 'hybrid';
   document.getElementById('tmdbApiKey').value = settings.metadata?.tmdbApiKey || '';
   document.getElementById('tvdbApiKey').value = settings.metadata?.tvdbApiKey || '';

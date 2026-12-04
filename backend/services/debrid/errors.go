@@ -23,8 +23,13 @@ type ProviderError struct {
 // IsProviderAPIUnavailableError reports provider-wide API failures suitable
 // for temporarily pausing new resolution attempts. Item-specific source/CDN
 // failures are intentionally excluded.
+// ErrProviderRateLimited means the provider asked us to slow down and the
+// required wait did not fit in the call's deadline. It is a pacing signal,
+// not an outage: the resolution circuit must not open on it.
+var ErrProviderRateLimited = errors.New("provider rate limited")
+
 func IsProviderAPIUnavailableError(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrProviderRateLimited) {
 		return false
 	}
 	if errors.Is(err, context.DeadlineExceeded) {

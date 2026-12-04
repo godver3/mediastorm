@@ -241,14 +241,23 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 	}
 
 	torrentID := addResp.ID
+	// Clean-up deletes use a detached context: when this candidate loses the
+	// race its ctx is already cancelled, and a delete on that ctx never leaves,
+	// stranding the torrent (often stuck in magnet_conversion or
+	// waiting_files_selection) in the user's account.
+	dropTorrent := func() {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if err := client.DeleteTorrent(dctx, torrentID); err != nil {
+			log.Printf("[debrid-playback] warning: failed to delete torrent %s from %s: %v", torrentID, providerName, err)
+		}
+	}
 	if addResp.CacheStatusKnown && !addResp.Cached {
 		// The add response already said "not cached" (e.g. AllDebrid's ready
 		// flag): skip the file listing/selection round trips. The add helper has
 		// already remembered the hash.
 		log.Printf("[debrid-playback] torrent %s reported not cached on add, removing from %s account", torrentID, providerName)
-		if err := client.DeleteTorrent(ctx, torrentID); err != nil {
-			log.Printf("[debrid-playback] warning: failed to delete non-cached torrent %s: %v", torrentID, err)
-		}
+		dropTorrent()
 		return nil, fmt.Errorf("torrent not cached (reported on add)")
 	}
 	// Register magnet link so the streaming layer can re-add if the torrent expires
@@ -261,6 +270,7 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 	getInfoStart := time.Now()
 	info, err := client.GetTorrentInfo(ctx, torrentID)
 	if err != nil {
+		dropTorrent()
 		return nil, fmt.Errorf("get torrent info: %w", err)
 	}
 	log.Printf("[debrid-playback] TIMING: GetTorrentInfo (1st) took %v (elapsed: %v)", time.Since(getInfoStart), time.Since(resolveStart))
@@ -268,15 +278,15 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 	// Select the most relevant media file (but send all files to trigger caching)
 	selection := selectMediaFiles(info.Files, buildSelectionHints(candidate, info.Filename))
 	if selection == nil {
-		_ = client.DeleteTorrent(ctx, torrentID)
+		dropTorrent()
 		return nil, fmt.Errorf("no media files found in torrent")
 	}
 	if selection.RejectionReason != "" {
-		_ = client.DeleteTorrent(ctx, torrentID)
+		dropTorrent()
 		return nil, fmt.Errorf("%s", selection.RejectionReason)
 	}
 	if len(selection.OrderedIDs) == 0 {
-		_ = client.DeleteTorrent(ctx, torrentID)
+		dropTorrent()
 		return nil, fmt.Errorf("no media files found in torrent")
 	}
 
@@ -290,7 +300,7 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 
 	selectStart := time.Now()
 	if err := client.SelectFiles(ctx, torrentID, fileSelection); err != nil {
-		_ = client.DeleteTorrent(ctx, torrentID)
+		dropTorrent()
 		return nil, fmt.Errorf("select files: %w", err)
 	}
 	log.Printf("[debrid-playback] TIMING: SelectFiles took %v (elapsed: %v)", time.Since(selectStart), time.Since(resolveStart))
@@ -299,7 +309,7 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 	getInfo2Start := time.Now()
 	info, err = client.GetTorrentInfo(ctx, torrentID)
 	if err != nil {
-		_ = client.DeleteTorrent(ctx, torrentID)
+		dropTorrent()
 		return nil, fmt.Errorf("get torrent info after selection: %w", err)
 	}
 	log.Printf("[debrid-playback] TIMING: GetTorrentInfo (2nd) took %v (elapsed: %v)", time.Since(getInfo2Start), time.Since(resolveStart))
@@ -313,14 +323,12 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 		// to avoid leaving orphaned downloads (especially important for Torbox).
 		log.Printf("[debrid-playback] torrent %s is not cached (status=%s), removing from %s account", torrentID, info.Status, providerName)
 		RememberUncached(providerName, infoHash, extractInfoHashFromMagnet(candidate.Link), info.Hash)
-		if err := client.DeleteTorrent(ctx, torrentID); err != nil {
-			log.Printf("[debrid-playback] warning: failed to delete non-cached torrent %s: %v", torrentID, err)
-		}
+		dropTorrent()
 		return nil, fmt.Errorf("torrent not cached (status: %s)", info.Status)
 	}
 
 	if len(info.Links) == 0 {
-		_ = client.DeleteTorrent(ctx, torrentID)
+		dropTorrent()
 		return nil, fmt.Errorf("no download links available")
 	}
 
@@ -340,7 +348,7 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 	}
 
 	if validatedURL, validatedFilename, err := validatePlayableRestrictedLink(ctx, client, restrictedLink, selection.PreferredLabel); err != nil {
-		_ = client.DeleteTorrent(ctx, torrentID)
+		dropTorrent()
 		return nil, err
 	} else if validatedURL != "" {
 		downloadURL = validatedURL
@@ -383,7 +391,7 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 	if isActualURL {
 		// Check for unsupported archives
 		if archiveExt := detectArchiveExtension(downloadURL); archiveExt != "" {
-			_ = client.DeleteTorrent(ctx, torrentID)
+			dropTorrent()
 			return nil, fmt.Errorf("download URL points to unsupported archive (%s)", archiveExt)
 		}
 
@@ -401,19 +409,19 @@ func (s *PlaybackService) resolveWithProvider(ctx context.Context, client Provid
 		//
 		// headReq, err := http.NewRequestWithContext(ctx, http.MethodHead, encodedDownloadURL, nil)
 		// if err != nil {
-		// 	_ = client.DeleteTorrent(ctx, torrentID)
+		// 	dropTorrent()
 		// 	return nil, fmt.Errorf("failed to create HEAD request: %w", err)
 		// }
 		//
 		// headResp, err := http.DefaultClient.Do(headReq)
 		// if err != nil {
-		// 	_ = client.DeleteTorrent(ctx, torrentID)
+		// 	dropTorrent()
 		// 	return nil, fmt.Errorf("download URL not accessible: %w", err)
 		// }
 		// defer headResp.Body.Close()
 		//
 		// if headResp.StatusCode >= 400 {
-		// 	_ = client.DeleteTorrent(ctx, torrentID)
+		// 	dropTorrent()
 		// 	return nil, fmt.Errorf("download URL returned error status: %d %s", headResp.StatusCode, headResp.Status)
 		// }
 		//

@@ -2286,7 +2286,10 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 	finishSearch()
 
 	if choice.resolution == nil {
-		if errors.Is(resolveErr, context.Canceled) || errors.Is(resolveErr, context.DeadlineExceeded) {
+		// Only report "cancelled" when the prequeue itself was cancelled. A
+		// candidate's provider call timing out also wraps DeadlineExceeded,
+		// and its message is what explains the failure to the client.
+		if ctx.Err() != nil && (errors.Is(resolveErr, context.Canceled) || errors.Is(resolveErr, context.DeadlineExceeded)) {
 			h.failPrequeue(prequeueID, "cancelled")
 		} else if errors.Is(resolveErr, errNoSearchCandidates) {
 			errMsg := "no results found"
