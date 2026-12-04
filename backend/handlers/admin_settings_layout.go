@@ -165,7 +165,7 @@ var SettingsLayout = []SettingsLayoutCategory{
 					"clientUI.downloadsDeleteWatched"),
 			}},
 			{ID: "theme", Label: "Theme & accessibility", Items: []SettingsLayoutItem{
-				{Extra: "themePresets", Fields: []string{
+				{Fields: []string{
 					"display.appearance.fontScale", "display.appearance.accentColor", "display.appearance.textColor",
 					"display.appearance.secondaryTextColor", "display.appearance.backgroundColor", "display.appearance.modalBackgroundColor",
 					"display.appearance.buttonStyle", "display.appearance.buttonRadius", "display.appearance.highContrast",

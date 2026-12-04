@@ -53,7 +53,7 @@ func TestSettingsLayoutPlacesEveryVisibleSettingOnce(t *testing.T) {
 					def := sections[sectionKey]
 					fields, _ := def["fields"].(map[string]interface{})
 					field, _ := fields[fieldKey].(map[string]interface{})
-					if !ok || field == nil || field["hidden"] == true {
+					if !ok || field == nil || field["hidden"] == true || field["unused"] == true {
 						t.Fatalf("%s places unknown or hidden field %q", where, path)
 					}
 					if prev, dup := placedField[path]; dup {
@@ -87,7 +87,7 @@ func TestSettingsLayoutPlacesEveryVisibleSettingOnce(t *testing.T) {
 		fields, _ := def["fields"].(map[string]interface{})
 		for fieldKey, raw := range fields {
 			field, _ := raw.(map[string]interface{})
-			if field == nil || field["hidden"] == true {
+			if field == nil || field["hidden"] == true || field["unused"] == true {
 				continue
 			}
 			path := key + "." + fieldKey

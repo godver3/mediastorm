@@ -12587,7 +12587,7 @@ function safeProfileColor(c, fallback) {
     function renderSettingsField(sectionKey, fieldKey, fieldDef) {
         const sectionFieldFilter = filteredFields ? filteredFields.get(sectionKey) : null;
         // Skip hidden fields
-        if (!fieldDef || fieldDef.hidden) return '';
+        if (!fieldDef || fieldDef.hidden || fieldDef.unused) return '';
         if (!settingsSectionVisibleAtCurrentLevel(sectionKey) && !searchTerm) return '';
         const isAdvancedField = fieldDef.advanced || advancedFieldPaths.has(sectionKey + '.' + fieldKey);
         if (!settingsFieldVisibleAtCurrentLevel(sectionKey, fieldKey, isAdvancedField)) return '';
