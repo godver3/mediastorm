@@ -6306,7 +6306,13 @@ func (h *AdminUIHandler) TestUsenetEngine(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	remoteConfig, err := getUsenetEngineRemoteConfig(ctx, engineSettings)
+	// The built-in mediastorm engine server has no categories and does not
+	// implement SAB's get_config, so there is nothing to validate there.
+	isMediastormEngine := strings.EqualFold(strings.TrimSpace(engineSettings.Type), "mediastorm")
+	var remoteConfig *usenetEngineRemoteConfigResponse
+	if !isMediastormEngine {
+		remoteConfig, err = getUsenetEngineRemoteConfig(ctx, engineSettings)
+	}
 	if err != nil {
 		if hint := decypharrAuthHint(engineSettings, err); hint != "" {
 			json.NewEncoder(w).Encode(map[string]interface{}{
