@@ -391,6 +391,12 @@
         loadUsers();
         loadQualityPresets();
         document.getElementById('diag-timeout')?.addEventListener('input', updateSearchTimeoutProjection);
+        // The top-bar command palette links here with ?q= to search titles.
+        const initialQuery = new URLSearchParams(window.location.search).get('q');
+        if (initialQuery) {
+            document.getElementById('searchQuery').value = initialQuery;
+            searchContent();
+        }
     });
 
     // showAnimeDecision tells whether the selected title counts as anime

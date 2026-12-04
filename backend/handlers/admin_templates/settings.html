@@ -1966,7 +1966,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     if (requestedSettingsSection) {
         activeSettingsGroup = settingsCategoryForAnchor(requestedSettingsSection) || activeSettingsGroup;
     }
-    if (advancedSections.has(requestedSettingsSection)) {
+    if (advancedSections.has(requestedSettingsSection.split('.')[0]) || advancedFieldPaths.has(requestedSettingsSection)) {
         settingsLevel = 'advanced';
     }
 
@@ -2185,10 +2185,31 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
         return home?.category || '';
     }
 
-    // A deep link names a panel or a section; return the category that shows it.
+    // A deep link names a panel, a section ("filtering") or a field ("filtering.maxResolution").
+    // Return where it lives: { category, panel, fieldPath }.
+    function resolveSettingsAnchor(anchor) {
+        if (!anchor) return null;
+        for (const category of settingsLayout) {
+            if (category.panels.some(panel => panel.id === anchor)) return { category: category.id, panel: anchor, fieldPath: '' };
+        }
+        const dot = anchor.indexOf('.');
+        const sectionKey = dot < 0 ? anchor : anchor.slice(0, dot);
+        if (!schema[sectionKey]) return null;
+        const fieldPath = dot < 0 ? '' : anchor;
+        if (fieldPath) {
+            // Prefer the panel that lists the field itself, then the one that shows its section.
+            for (const category of settingsLayout) for (const panel of category.panels) {
+                if (panel.items.some(item => (item.fields || []).some(path => path === fieldPath || fieldPath.startsWith(path + '.')))) {
+                    return { category: category.id, panel: panel.id, fieldPath };
+                }
+            }
+        }
+        const home = settingsSectionHome.get(sectionKey) || settingsSectionHome.get(schema[sectionKey]?.parent);
+        return home ? { category: home.category, panel: home.panel, fieldPath } : null;
+    }
+
     function settingsCategoryForAnchor(anchor) {
-        for (const category of settingsLayout) if (category.panels.some(panel => panel.id === anchor)) return category.id;
-        return schema[anchor] ? settingsOverviewGroupForSection(anchor) : '';
+        return resolveSettingsAnchor(anchor)?.category || '';
     }
 
     // Panels of a category that have something to show at the current scope, level and search.
@@ -13840,7 +13861,11 @@ function safeProfileColor(c, fallback) {
     // Scroll to a panel or section and mark it briefly.
     function openSettingsSection(anchor, options = {}) {
         const { scroll = true, historyMode = 'push' } = options;
-        const target = document.getElementById('panel-' + anchor) || document.getElementById('section-' + anchor);
+        const resolved = resolveSettingsAnchor(anchor);
+        const fieldInput = resolved?.fieldPath ? document.getElementById(resolved.fieldPath.replace(/\./g, '_')) : null;
+        const target = fieldInput?.closest('.form-group, .ssection') || fieldInput
+            || document.getElementById('panel-' + anchor) || document.getElementById('section-' + anchor)
+            || (resolved && document.getElementById('panel-' + resolved.panel));
         if (!target) return false;
         if (historyMode !== 'none') {
             const url = new URL(window.location.href);
