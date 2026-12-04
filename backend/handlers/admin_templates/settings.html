@@ -14211,12 +14211,12 @@ function safeProfileColor(c, fallback) {
             contentHtml = renderProfilesSection();
         } else if (sectionDef.custom && sectionKey === 'userAccounts') {
             contentHtml = renderUserAccountsSection();
+        } else if (sectionDef.custom && sectionKey === 'personSharing') {
+            contentHtml = renderPersonSharingSection();
         } else {
             contentHtml = sectionDef.is_array ? renderArraySection(sectionKey, sectionDef) : '<div class="grid grid-2">'+renderObjectSection(sectionKey, sectionDef)+'</div>';
         }
 
-        } else if (sectionDef.custom && sectionKey === 'personSharing') {
-            contentHtml = renderPersonSharingSection();
         // Add preset dropdown before filtering section content
         if (sectionKey === 'filtering' && !selectedClientId) {
             contentHtml = renderPresetDropdown() + contentHtml;
@@ -14616,10 +14616,6 @@ function safeProfileColor(c, fallback) {
         return warningHtml + '<div class="array-items">' + accountsHtml + '</div>' + addButton + addAccountForm;
     }
 
-    async function setProfilePin(profileId, pin) {
-        try {
-            const response = await fetch(basePath + '/api/profiles/pin?profileId=' + encodeURIComponent(profileId), {
-                method: 'PUT',
     // Sharing & Privacy (person scope). These live on the profile record, which
     // the apps read, so they save straight away through the profile endpoints
     // instead of the settings save bar.
@@ -14675,6 +14671,10 @@ function safeProfileColor(c, fallback) {
         savePersonProfileField('share-links', { allowShareLinks: checkbox.checked }, checkbox, () => { checkbox.checked = !checkbox.checked; });
     }
 
+    async function setProfilePin(profileId, pin) {
+        try {
+            const response = await fetch(basePath + '/api/profiles/pin?profileId=' + encodeURIComponent(profileId), {
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ pin: pin })
             });
