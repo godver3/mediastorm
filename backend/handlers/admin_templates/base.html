@@ -2393,14 +2393,27 @@
             margin: 0;
         }
 
+        .admin-sidebar-prefs {
+            display: inline-flex;
+            align-items: stretch;
+            gap: 0.25rem;
+        }
+
         .storm-toggle {
-            font-size: 12px;
-            padding: 0.2rem 0.5rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 0.35rem;
             background: var(--bg-tertiary);
             color: var(--text-secondary);
             border: 1px solid var(--border);
             border-radius: 6px;
             cursor: pointer;
+        }
+
+        .storm-toggle svg {
+            width: 14px;
+            height: 14px;
         }
 
         .storm-toggle[aria-pressed="true"] {
@@ -2523,6 +2536,98 @@
             color: var(--text-muted);
             text-decoration: none;
             font-size: 0.8125rem;
+            font-family: inherit;
+            border: 0;
+            background: none;
+            cursor: pointer;
+        }
+
+        .admin-topbar-kbd {
+            margin-left: auto;
+            padding: 0 0.35rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 0.6875rem;
+        }
+
+        .cmdk-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 12vh 16px 16px;
+            background: color-mix(in srgb, var(--bg) 60%, transparent);
+            backdrop-filter: blur(3px);
+        }
+
+        .cmdk-backdrop[hidden] { display: none; }
+
+        .cmdk {
+            display: flex;
+            flex-direction: column;
+            width: min(640px, 100%);
+            max-height: 70vh;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--bg-elevated);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+        }
+
+        .cmdk-input {
+            width: 100%;
+            padding: 0.9rem 1rem;
+            color: var(--text-primary);
+            border: 0;
+            border-bottom: 1px solid var(--border);
+            background: transparent;
+            font: inherit;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        .cmdk-list {
+            margin: 0;
+            padding: 0.35rem;
+            overflow-y: auto;
+            list-style: none;
+        }
+
+        .cmdk-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.55rem 0.65rem;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .cmdk-item.active { background: var(--bg-hover); }
+
+        .cmdk-kind {
+            flex: 0 0 4.5rem;
+            color: var(--text-muted);
+            font-size: 0.6875rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .cmdk-text { display: flex; min-width: 0; flex-direction: column; }
+        .cmdk-label { color: var(--text-primary); font-size: 0.875rem; }
+        .cmdk-context { overflow: hidden; color: var(--text-muted); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
+        .cmdk-empty { padding: 1rem; color: var(--text-muted); text-align: center; }
+
+        .cmdk-hint {
+            display: flex;
+            gap: 1rem;
+            padding: 0.45rem 1rem;
+            border-top: 1px solid var(--border);
+            color: var(--text-muted);
+            font-size: 0.6875rem;
         }
 
         .admin-topbar-search:hover,
@@ -2720,6 +2825,8 @@
                 padding: 0.5rem;
             }
 
+            .admin-topbar-kbd { display: none; }
+
             .admin-topbar-search span {
                 position: absolute;
                 width: 1px;
@@ -2881,8 +2988,10 @@
                 </div>
                 <div class="admin-sidebar-meta">
                     <span class="admin-sidebar-version">v{{.Version}}</span>
-                    <button type="button" class="storm-toggle" data-storm-toggle aria-pressed="false" title="Toggle rain effect">Rain</button>
-                <label class="theme-picker"><span class="visually-hidden">Theme</span><select data-theme-picker aria-label="Theme"></select></label>
+                    <span class="admin-sidebar-prefs">
+                        <button type="button" class="storm-toggle" data-storm-toggle aria-pressed="false" aria-label="Toggle rain effect" title="Toggle rain effect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15.5A4.5 4.5 0 0 0 17.5 7.3 6 6 0 0 0 6 9a4 4 0 0 0-.5 7.9"/><line x1="8" y1="19" x2="7" y2="22"/><line x1="12" y1="17" x2="11" y2="20"/><line x1="16" y1="19" x2="15" y2="22"/></svg></button>
+                        <label class="theme-picker"><span class="visually-hidden">Theme</span><select data-theme-picker aria-label="Theme"></select></label>
+                    </span>
                 </div>
             </footer>
         </aside>
@@ -2895,7 +3004,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                 </button>
                 <span class="admin-mobile-brand">Mediastorm</span>
-                {{if .IsAdmin}}<a href="{{.BasePath}}/search" class="admin-topbar-search" aria-label="Open search diagnostics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Search…</span></a>{{end}}
+                <button type="button" class="admin-topbar-search" data-command-palette-open data-base-path="{{.BasePath}}"{{if .IsAdmin}} data-content-search{{end}} aria-label="Search pages and settings" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Search…</span><kbd class="admin-topbar-kbd">⌘K</kbd></button>
             </header>
 
             <main class="main-content">
@@ -3345,7 +3454,7 @@
                     items: [
                         '<strong>Diagnostics</strong> covers connections, performance, logs, search diagnostics, and the prequeue.',
                         '<strong>Maintenance</strong> covers backups, cache and database actions, and records such as hidden items, bad streams, resolved NZBs, and share links.',
-                        '<strong>Content search</strong> is always available from the Search box in the top bar.'
+                        '<strong>Search</strong> in the top bar (Ctrl/⌘K) finds any page or setting, or searches titles.'
                     ]
                 },
                 {
@@ -3498,6 +3607,7 @@
         {{end}}
     </script>
 
+    <script src="{{.ServerBasePath}}/api/static/admin-command-palette-v1.js?v={{staticAssetVersion "admin-command-palette-v1.js"}}"></script>
     <script src="{{.ServerBasePath}}/api/static/account-parent-auth-v1.js?v={{staticAssetVersion "account-parent-auth-v1.js"}}"></script>
     {{block "scripts" .}}{{end}}
 </body>
