@@ -134,6 +134,10 @@ func (h *UserSettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err := settings.ClientUI.Validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	restoreScopedLiveSettings(&settings, oldSettings, h.ConfigManager, userID, auth.GetAccountID(r), auth.IsMaster(r))
 	keepUserQualityPresets(&settings, oldSettings)
 
@@ -389,6 +393,7 @@ func (h *UserSettingsHandler) getDefaultsFromGlobal() models.UserSettings {
 				ReduceOverlays:       globalSettings.Display.Appearance.ReduceOverlays,
 			},
 		},
+		ClientUI: globalSettings.ClientUI.Clone(),
 		LiveTV: models.LiveTVSettings{
 			HiddenChannels:     []string{},
 			FavoriteChannels:   []string{},

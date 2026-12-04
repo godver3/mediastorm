@@ -532,6 +532,7 @@ func (s *Service) GetWithDefaults(userID string, defaults models.UserSettings) (
 		} else if *settings.HomeShelves.HomeHeroScale > 1.0 {
 			settings.HomeShelves.HomeHeroScale = models.FloatPtr(1.0)
 		}
+		settings.ClientUI = settings.ClientUI.WithDefaults(defaults.ClientUI)
 		return settings, nil
 	}
 
@@ -695,6 +696,11 @@ func (s *Service) Update(userID string, settings models.UserSettings) error {
 	settings.Playback.AllowedTrackLanguages = sanitizeOptionalLanguageCodes(settings.Playback.AllowedTrackLanguages)
 	settings.Playback.PreferredSubtitleMode = strings.TrimSpace(strings.Trim(settings.Playback.PreferredSubtitleMode, "'\""))
 	settings.Metadata.PrimaryLanguage = sanitizeLanguageCode(settings.Metadata.PrimaryLanguage)
+	settings.ClientUI = settings.ClientUI.Clone()
+	settings.ClientUI.Normalize()
+	if settings.ClientUI.IsEmpty() {
+		settings.ClientUI = nil
+	}
 	if len(settings.Display.NavigationTabVisibility) > 0 {
 		settings.Display.NavigationTabVisibilityIncludesSystemTabs = true
 		settings.Display.NavigationTabVisibilityIncludesWatchlist = true

@@ -67,7 +67,13 @@ type UserSettings struct {
 	Recordings        RecordingSettings      `json:"recordings,omitempty"`
 	// QualityPresets overrides the global quality preset per media type.
 	QualityPresets *QualityPresetSelection `json:"qualityPresets,omitempty"`
+	// ClientUI holds native-client UI defaults (nil fields inherit from the
+	// operator defaults; clients layer device-local overrides on top).
+	ClientUI *ClientUISettings `json:"clientUI,omitempty"`
 }
+
+// ClientUISettings is the synced native-client UI preference block.
+type ClientUISettings = config.ClientUISettings
 
 // QualityPresetSelection picks quality presets per media type. nil inherits,
 // "simple" selects the simple ranking settings, anything else is a preset ID.

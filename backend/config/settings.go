@@ -56,6 +56,8 @@ type Settings struct {
 	BackupRetention BackupRetentionSettings `json:"backupRetention,omitempty"`
 	Sports          SportsSettings          `json:"sports,omitempty"`
 	Security        SecuritySettings        `json:"security"`
+	// ClientUI holds operator defaults for native-client UI preferences.
+	ClientUI ClientUISettings `json:"clientUI"`
 	// QualityPresets selects Sonarr/Radarr-compatible quality presets (TRaSH
 	// profiles) used instead of the simple ranking settings.
 	QualityPresets QualityPresetsSettings `json:"qualityPresets"`
@@ -3723,6 +3725,7 @@ func (m *Manager) saveLocked(s Settings) error {
 	s.Playback.NormalizeAllowedTrackLanguages()
 	s.Playback.NormalizePreroll()
 	s.Sports.Normalize()
+	s.ClientUI.Normalize()
 	if s.Security.ProfileUnlockTTLHours < 0 {
 		s.Security.ProfileUnlockTTLHours = 0
 	}
