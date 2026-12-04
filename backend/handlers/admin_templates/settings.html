@@ -1435,7 +1435,9 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 }
 
 /* Settings panels and compact rows (layout from admin_settings_layout.go). */
-.spanels { display: grid; gap: 1rem; }
+.spanels, .spanel-run { display: grid; gap: 1rem; }
+.srow-control { display: flex; justify-content: flex-end; align-items: center; }
+.srow-wide .srow-control { justify-content: flex-start; }
 .spanel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); padding: 0.9rem 1.15rem 0.6rem; scroll-margin-top: 1rem; transition: box-shadow 0.3s ease; }
 .spanel.has-issue { border-color: var(--warning, #eab308); }
 .spanel-flash { box-shadow: 0 0 0 2px var(--accent); }
@@ -1456,8 +1458,9 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 .srow.form-group-toggle .srow-control { justify-self: end; }
 .srow .toggle { margin: 0; }
 @media (min-width: 1280px) {
-    .spanels { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-    .spanel-wide { grid-column: 1 / -1; }
+    /* Two balanced columns so short panels fill the space under shorter neighbours. */
+    .spanel-run { display: block; columns: 2; column-gap: 1rem; }
+    .spanel-run > .spanel { display: block; break-inside: avoid; margin-bottom: 1rem; }
 }
 @media (min-width: 1280px) {
     #settingsContainer .spanels .form-group.srow { grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); }
@@ -13768,7 +13771,15 @@ function safeProfileColor(c, fallback) {
             if (panels.length === 0) continue;
             totalMatchingSections += panels.length;
             const heading = shownCategories.length > 1 ? '<h2 class="group-title">'+escapeHtml(category.label)+'</h2>' : '';
-            html += '<div class="settings-group" data-category="'+category.id+'">'+heading+'<div class="spanels">'+panels.join('')+'</div></div>';
+            // Full-width panels (list editors) split the page; the panels between them flow in two columns.
+            let body = '';
+            let run = [];
+            const flushRun = () => { if (run.length) body += '<div class="spanel-run">'+run.join('')+'</div>'; run = []; };
+            for (const panelHtml of panels) {
+                if (panelHtml.startsWith('<section class="spanel spanel-wide')) { flushRun(); body += panelHtml; } else run.push(panelHtml);
+            }
+            flushRun();
+            html += '<div class="settings-group" data-category="'+category.id+'">'+heading+'<div class="spanels">'+body+'</div></div>';
         }
 
         // Show "no results" message if search found nothing
