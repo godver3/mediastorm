@@ -6525,6 +6525,26 @@ func testUsenetEngineWebDAV(ctx context.Context, engine config.UsenetEngineSetti
 		return fmt.Errorf("send PROPFIND request: %w", err)
 	}
 	defer resp.Body.Close()
+	// Prefix-routed servers (e.g. the built-in engine's /webdav/) 404 the
+	// slash-less collection URL; retry once with a trailing slash.
+	if resp.StatusCode == http.StatusNotFound && !strings.HasSuffix(base, "/") {
+		slashReq, slashErr := http.NewRequestWithContext(ctx, "PROPFIND", base+"/", nil)
+		if slashErr != nil {
+			return fmt.Errorf("build request: %w", slashErr)
+		}
+		slashReq.Header.Set("Depth", "0")
+		if engine.WebDAVUsername != "" || engine.WebDAVPassword != "" {
+			slashReq.SetBasicAuth(engine.WebDAVUsername, engine.WebDAVPassword)
+		}
+		slashResp, slashErr := apiusage.Do(&http.Client{Timeout: 12 * time.Second}, "Usenet Engine WebDAV", "PROPFIND", slashReq)
+		if slashErr == nil {
+			defer slashResp.Body.Close()
+			if slashResp.StatusCode != http.StatusNotFound {
+				base += "/"
+				resp = slashResp
+			}
+		}
+	}
 	if resp.StatusCode == http.StatusMethodNotAllowed {
 		return nil
 	}
