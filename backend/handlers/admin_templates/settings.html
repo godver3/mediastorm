@@ -1891,6 +1891,9 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
         'homeShelves.homeShelfScale',
         'homeShelves.homeHeroScale',
         'server.allowedPrivateMediaOrigins',
+        'ranking.newestReleaseFirst',
+        'ranking.preferSameRelease',
+        'ranking.splitByService',
         'filtering.adaptivePlaybackEnabled',
         'filtering.adaptiveTargetBufferFactor',
         'filtering.downloadPreferredTerms',
@@ -12697,6 +12700,7 @@ function safeProfileColor(c, fallback) {
         const keys = new Set();
         for (const item of panel.items) {
             if (item.section) keys.add(item.section);
+            if (item.children) for (const [key, def] of Object.entries(schema)) if (def.parent === item.children && !def.group) keys.add(key);
             for (const path of item.fields || []) keys.add(path.split('.')[0]);
         }
         return [...keys];
@@ -12714,7 +12718,9 @@ function safeProfileColor(c, fallback) {
         };
         for (const item of panel.items) {
             if (item.section) addSection(item.section);
-            else paths.push(...(item.fields || []));
+            else if (item.children) {
+                for (const [key, def] of Object.entries(schema)) if (def.parent === item.children && !def.group) addSection(key);
+            } else paths.push(...(item.fields || []));
         }
         return paths;
     }
@@ -12738,8 +12744,29 @@ function safeProfileColor(c, fallback) {
             return renderSettingsField(sectionKey, fieldKey, schema[sectionKey]?.fields?.[fieldKey]);
         }).join('');
         if (!rows) return '';
-        const extra = item.extra === 'themePresets' && !selectedClientId ? '<div class="appearance-theme-presets">'+renderThemeQuickSelect()+'</div>' : '';
-        return '<div class="sgroup">' + (item.group ? '<h4 class="sgroup-title">'+escapeHtml(item.group)+'</h4>' : '') + (item.description ? '<p class="sgroup-desc">'+escapeHtml(item.description)+'</p>' : '') + extra + rows + '</div>';
+        let extra = '';
+        if (item.extra === 'themePresets' && !selectedClientId) extra = '<div class="appearance-theme-presets">'+renderThemeQuickSelect()+'</div>';
+        if (item.extra === 'filteringPresets' && !selectedClientId && settingsSectionInScope('filtering')) extra = renderPresetDropdown();
+        let actions = '';
+        if (item.extra === 'metadataTest' && schema.metadata?.testable && !selectedUserId && !selectedClientId) {
+            actions = '<div class="srow-actions">'+
+                '<button id="test-btn-metadata" class="btn btn-secondary btn-sm" onclick="testObjectSection(\'metadata\')">'+
+                '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Test Connection</button>'+
+                '<span id="test-result-metadata" class="test-result"></span></div>';
+        }
+        // Layout descriptions are trusted constants from admin_settings_layout.go and may hold markup.
+        return '<div class="sgroup">' + (item.group ? '<h4 class="sgroup-title">'+escapeHtml(item.group)+'</h4>' : '') + (item.description ? '<p class="sgroup-desc">'+item.description+'</p>' : '') + extra + rows + actions + '</div>';
+    }
+
+    // A layout item showing only the child sections (sub-lists) of a section.
+    // Gated on the parent so the children keep the parent's level and scope.
+    function renderLayoutChildren(item) {
+        const key = item.children;
+        if (!settingsSectionInScope(key)) return '';
+        if (!searchTerm && !settingsSectionVisibleAtCurrentLevel(key)) return '';
+        if (filteredSections !== null && !filteredSections.has(key)
+            && !Object.entries(schema).some(([child, def]) => def.parent === key && filteredSections.has(child))) return '';
+        return renderNestedSections(key);
     }
 
     // A whole section inside a panel: its editor, nested sections and notes.
@@ -12756,6 +12783,14 @@ function safeProfileColor(c, fallback) {
         else if (sectionDef.custom && sectionKey === 'personSharing') contentHtml = renderPersonSharingSection();
         else contentHtml = sectionDef.is_array ? renderArraySection(sectionKey, sectionDef) : renderObjectSection(sectionKey, sectionDef);
         if (sectionKey === 'filtering' && !selectedClientId) contentHtml = renderPresetDropdown() + contentHtml;
+        const nestedHtml = renderNestedSections(sectionKey);
+        if (!contentHtml && !nestedHtml) return '';
+        const advancedBadge = advancedSections.has(sectionKey) ? '<span class="advanced-setting-badge">Advanced</span>' : '';
+        const title = showTitle ? '<h4 class="ssection-title">'+escapeHtml(sectionDef.label)+advancedBadge+'</h4>' : '';
+        return '<div class="ssection" id="section-'+sectionKey+'">'+title+messagesHtml+descriptionHtml+contentHtml+nestedHtml+'</div>';
+    }
+
+    function renderNestedSections(sectionKey) {
         let nestedHtml = '';
         for (const [nestedKey, nestedDef] of Object.entries(schema)) {
             if (nestedDef.parent !== sectionKey || nestedDef.group) continue;
@@ -12764,10 +12799,7 @@ function safeProfileColor(c, fallback) {
             if (!sectionShowWhenMatches(nestedDef)) continue;
             nestedHtml += renderNestedSectionPanel(nestedKey, nestedDef);
         }
-        if (!contentHtml && !nestedHtml) return '';
-        const advancedBadge = advancedSections.has(sectionKey) ? '<span class="advanced-setting-badge">Advanced</span>' : '';
-        const title = showTitle ? '<h4 class="ssection-title">'+escapeHtml(sectionDef.label)+advancedBadge+'</h4>' : '';
-        return '<div class="ssection" id="section-'+sectionKey+'">'+title+messagesHtml+descriptionHtml+contentHtml+nestedHtml+'</div>';
+        return nestedHtml;
     }
 
     // One card: a panel of the layout. Empty at this scope/level/search -> ''.
@@ -12775,12 +12807,15 @@ function safeProfileColor(c, fallback) {
         const multiple = panel.items.length > 1;
         const blocks = panel.items.map(item => item.section
             ? (settingsShowSectionItem(item.section) ? renderSectionBody(item.section, multiple && String(schema[item.section]?.label).toLowerCase() !== panel.label.toLowerCase()) : '')
-            : renderLayoutGroup(item)).filter(Boolean);
+            : (item.children ? renderLayoutChildren(item) : renderLayoutGroup(item))).filter(Boolean);
         if (blocks.length === 0) return '';
         const issues = settingsPanelSections(panel).some(key => validationErrors[key]);
         const customized = settingsPanelCustomizationCount(panel);
         // Panels holding a list editor (sources, servers, shelves) need the full width.
-        const wide = panel.items.some(item => item.section && (schema[item.section]?.is_array || Object.values(schema).some(def => def.parent === item.section && def.is_array && !def.group)));
+        const wide = panel.items.some(item => {
+            const key = item.section || item.children;
+            return key && ((item.section && schema[key]?.is_array) || Object.values(schema).some(def => def.parent === key && def.is_array && !def.group));
+        });
         return '<section class="spanel'+(wide ? ' spanel-wide' : '')+(issues ? ' has-issue' : '')+'" id="panel-'+panel.id+'">' +
             '<header class="spanel-head"><h3 class="spanel-title">'+escapeHtml(panel.label)+renderCustomizationCount(customized, 'section-customization-count')+'</h3>' +
             (panel.description ? '<p class="spanel-desc">'+escapeHtml(panel.description)+'</p>' : '') + '</header>' +

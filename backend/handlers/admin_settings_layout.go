@@ -15,6 +15,10 @@ type SettingsLayoutItem struct {
 	Group       string   `json:"group,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Fields      []string `json:"fields,omitempty"`
+	// Children shows the child sections of this section (sub-lists such as
+	// per-service filtering or ranking criteria) without the section's own
+	// fields, so those fields can be placed in groups elsewhere.
+	Children string `json:"children,omitempty"`
 	// Extra names a page-rendered helper shown above the group's fields.
 	Extra string `json:"extra,omitempty"`
 }
@@ -37,9 +41,18 @@ type SettingsLayoutCategory struct {
 
 func layoutSection(key string) SettingsLayoutItem { return SettingsLayoutItem{Section: key} }
 
+func layoutChildren(key string) SettingsLayoutItem { return SettingsLayoutItem{Children: key} }
+
+func describedGroup(label, description string, fields ...string) SettingsLayoutItem {
+	return SettingsLayoutItem{Group: label, Description: description, Fields: fields}
+}
+
 func layoutGroup(label string, fields ...string) SettingsLayoutItem {
 	return SettingsLayoutItem{Group: label, Fields: fields}
 }
+
+// filteringTermsNote explains term matching above the release-name term fields.
+const filteringTermsNote = `<strong>Regex format:</strong> Plain text performs a case-insensitive substring match. To use a regex, wrap the complete pattern in forward slashes, for example <code>/\bREMUX\b/</code>. Do not add JavaScript flags such as <code>/pattern/i</code>; matching is already case-insensitive. Preferred-term weights are set with the weight control.`
 
 // SettingsLayout is the order and grouping of the settings page.
 var SettingsLayout = []SettingsLayoutCategory{
@@ -67,10 +80,24 @@ var SettingsLayout = []SettingsLayoutCategory{
 					"streaming.maxAlternateTitleSearches", "streaming.maxDailyUsenetQueries", "streaming.nzbDownloadBudget"),
 			}},
 			{ID: "quality", Label: "Result quality", Description: "Size, resolution, HDR and release-name rules.", Items: []SettingsLayoutItem{
-				layoutSection("filtering"),
-				layoutGroup("More result rules", "playback.maxResultsPerResolution", "display.bypassFilteringForAioStreamsOnly"),
+				{Extra: "filteringPresets", Fields: []string{
+					"filtering.maxResolution", "filtering.maxSizeMovieGb", "filtering.maxSizeEpisodeGb", "filtering.hdrDvPolicy",
+					"filtering.unknownTrackPolicy", "filtering.realDebridRestrictedTermsFilterEnabled",
+					"playback.maxResultsPerResolution", "display.bypassFilteringForAioStreamsOnly",
+				}},
+				describedGroup("Release-name terms", filteringTermsNote,
+					"filtering.requiredTerms", "filtering.filterOutTerms", "filtering.preferredTerms",
+					"filtering.nonPreferredTerms", "filtering.downloadPreferredTerms"),
+				layoutGroup("Per-service filtering", "filtering.splitByService"),
+				layoutChildren("filtering"),
 			}},
-			{ID: "order", Label: "Result order", Description: "How kept results are ranked.", Items: []SettingsLayoutItem{layoutSection("ranking")}},
+			{ID: "order", Label: "Result order", Description: "How kept results are ranked.", Items: []SettingsLayoutItem{
+				layoutGroup("",
+					"ranking.newestReleaseFirst", "ranking.preferSameRelease",
+					"filtering.servicePriority", "filtering.preferredScraper"),
+				layoutGroup("Ranking criteria", "ranking.splitByService"),
+				layoutChildren("ranking"),
+			}},
 			{ID: "anime", Label: "Anime", Items: []SettingsLayoutItem{layoutSection("animeFiltering")}},
 		},
 	},
@@ -92,6 +119,9 @@ var SettingsLayout = []SettingsLayoutCategory{
 				layoutGroup("", "playback.disablePrequeue", "playback.streamMigrationEnabled", "clientUI.autoSwitchSources", "playback.autoPlayTrailersTV"),
 				layoutGroup("Pre-roll",
 					"playback.prerollMode", "playback.prerollAssetId", "playback.prerollMediaScope", "playback.prerollSkipIfPrequeueReady"),
+			}},
+			{ID: "adaptive", Label: "Adaptive playback", Description: "Caps result size and HDR to what each device and connection can play.", Items: []SettingsLayoutItem{
+				layoutGroup("", "filtering.adaptivePlaybackEnabled", "filtering.adaptiveTargetBufferFactor"),
 			}},
 			{ID: "sync", Label: "History & watchlist", Description: "Trakt and Simkl accounts are on the Integrations page.", Items: []SettingsLayoutItem{
 				layoutGroup("", "playback.scrobbleStartDelaySeconds", "playback.watchlistAutoRemoveMovies", "playback.watchlistAutoRemoveShows"),
@@ -135,7 +165,13 @@ var SettingsLayout = []SettingsLayoutCategory{
 		Description: "What the apps look like: home, cards, details pages, navigation, theme and branding.",
 		Panels: []SettingsLayoutPanel{
 			{ID: "home", Label: "Home screen", Items: []SettingsLayoutItem{
-				layoutSection("homeShelves"),
+				layoutGroup("",
+					"homeShelves.exploreCardPosition", "homeShelves.itemCap", "homeShelves.excludeUpcomingFromContinue",
+					"homeShelves.homeShelfFocusModel", "homeShelves.homeShelfScale", "homeShelves.homeHeroScale"),
+				layoutGroup("Top shelf",
+					"homeShelves.mobileTopShelfMode", "homeShelves.mobileTopShelfSourceId",
+					"homeShelves.tvTopShelfMode", "homeShelves.tvTopShelfSourceId"),
+				layoutChildren("homeShelves"),
 				layoutGroup("Home view",
 					"clientUI.defaultHomeViewId", "clientUI.viewSwitcher", "clientUI.peekNextRow", "clientUI.shelfTransition",
 					"display.simpleMode", "display.simpleModeHomeShelves"),
@@ -146,7 +182,7 @@ var SettingsLayout = []SettingsLayoutCategory{
 			{ID: "cards", Label: "Cards & badges", Items: []SettingsLayoutItem{
 				layoutGroup("Cards",
 					"clientUI.cardText", "clientUI.gridCardSize", "clientUI.expandedCardInfo", "clientUI.animateExpansion",
-					"clientUI.focusedInfo", "display.disableTvHomeCardDimming", "display.showSeriesBackdropForMissingEpisodeArt"),
+					"clientUI.focusedInfo", "homeShelves.disableTvLandscapeCardExpansion", "display.disableTvHomeCardDimming", "display.showSeriesBackdropForMissingEpisodeArt"),
 				layoutGroup("Badges",
 					"display.badgeVisibility", "display.watchStateIconStyle", "display.showParsedBadges", "display.showStreamSourceInfo"),
 				layoutGroup("Spoilers",
@@ -192,7 +228,14 @@ var SettingsLayout = []SettingsLayoutCategory{
 		ID: "metadata", Label: "Metadata",
 		Description: "Movie and show information, AI search and ratings.",
 		Panels: []SettingsLayoutPanel{
-			{ID: "info", Label: "Movie & show information", Description: "TMDB, TVDB, languages and AI search.", Items: []SettingsLayoutItem{layoutSection("metadata")}},
+			{ID: "info", Label: "Movie & show information", Description: "TMDB, TVDB and languages.", Items: []SettingsLayoutItem{
+				{Extra: "metadataTest", Fields: []string{
+					"metadata.tmdbApiKey", "metadata.tvdbApiKey", "metadata.language", "metadata.primaryLanguage", "metadata.allowAdultSearch",
+				}},
+			}},
+			{ID: "ai", Label: "AI search", Description: "Natural-language search.", Items: []SettingsLayoutItem{
+				layoutGroup("", "metadata.aiProvider", "metadata.aiApiKey", "metadata.aiModel", "metadata.aiBaseUrl"),
+			}},
 			{ID: "ratings", Label: "Ratings (MDBList)", Items: []SettingsLayoutItem{layoutSection("mdblist")}},
 		},
 	},

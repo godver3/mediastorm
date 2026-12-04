@@ -22,6 +22,7 @@ func TestSettingsLayoutPlacesEveryVisibleSettingOnce(t *testing.T) {
 
 	placedSection := map[string]string{}
 	placedField := map[string]string{}
+	placedChildren := map[string]string{}
 	ids := map[string]bool{}
 	for _, category := range SettingsLayout {
 		if ids[category.ID] {
@@ -43,6 +44,16 @@ func TestSettingsLayoutPlacesEveryVisibleSettingOnce(t *testing.T) {
 						t.Fatalf("section %q placed in %s and %s", item.Section, prev, where)
 					}
 					placedSection[item.Section] = where
+					continue
+				}
+				if item.Children != "" {
+					if _, ok := sections[item.Children]; !ok {
+						t.Fatalf("%s shows children of unknown or hidden section %q", where, item.Children)
+					}
+					if prev, dup := placedChildren[item.Children]; dup {
+						t.Fatalf("children of %q shown in %s and %s", item.Children, prev, where)
+					}
+					placedChildren[item.Children] = where
 					continue
 				}
 				if len(item.Fields) == 0 {
@@ -74,6 +85,8 @@ func TestSettingsLayoutPlacesEveryVisibleSettingOnce(t *testing.T) {
 		parent, _ := def["parent"].(string)
 		_, hasGroup := def["group"]
 		_, parentPlaced := placedSection[parent]
+		_, childrenPlaced := placedChildren[parent]
+		parentPlaced = parentPlaced || childrenPlaced
 		return parent != "" && !hasGroup && parentPlaced
 	}
 	for key, def := range sections {
@@ -97,6 +110,11 @@ func TestSettingsLayoutPlacesEveryVisibleSettingOnce(t *testing.T) {
 		}
 		if _, partly := placedSection[key]; !partly && len(fields) == 0 {
 			t.Errorf("section %q is not on the settings page", key)
+		}
+	}
+	for key, where := range placedChildren {
+		if prev, whole := placedSection[key]; whole {
+			t.Errorf("children of %q shown in %s but the section is also shown whole in %s", key, where, prev)
 		}
 	}
 	for path := range placedField {

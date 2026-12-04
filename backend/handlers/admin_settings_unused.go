@@ -70,7 +70,7 @@ func hideNativeUnusedSettings(schema map[string]interface{}, layout []SettingsLa
 		for _, panel := range layout[c].Panels {
 			items := panel.Items[:0]
 			for _, item := range panel.Items {
-				if item.Section == "" {
+				if item.Section == "" && item.Children == "" {
 					kept := item.Fields[:0]
 					for _, path := range item.Fields {
 						if !unused[path] {
