@@ -1,11 +1,11 @@
 {{template "base" .}}
 
-{{define "title"}}{{if hasSuffix .CurrentPath "/tasks"}}Automations{{else if hasSuffix .CurrentPath "/integrations"}}Connected Services{{else}}Maintenance{{end}} - {{if .IsAdmin}}mediastorm Admin{{else}}mediastorm account{{end}}{{end}}
+{{define "title"}}{{if hasSuffix .CurrentPath "/tasks"}}Automations{{else if hasSuffix .CurrentPath "/integrations"}}Integrations{{else}}Maintenance{{end}} - {{if .IsAdmin}}mediastorm Admin{{else}}mediastorm account{{end}}{{end}}
 
 {{define "content"}}
-<div class="page-header" data-page-group="{{if or (hasSuffix .CurrentPath "/tasks") (hasSuffix .CurrentPath "/integrations")}}Configuration &amp; operations{{else}}Maintenance{{end}}">
+<div class="page-header" data-page-group="{{if or (hasSuffix .CurrentPath "/tasks") (hasSuffix .CurrentPath "/integrations")}}Configuration{{else}}Maintenance{{end}}">
     <div class="page-header-copy">
-        <div class="page-kicker">{{if or (hasSuffix .CurrentPath "/tasks") (hasSuffix .CurrentPath "/integrations")}}Configuration &amp; operations{{else}}Maintenance{{end}}</div>
+        <div class="page-kicker">{{if or (hasSuffix .CurrentPath "/tasks") (hasSuffix .CurrentPath "/integrations")}}Configuration{{else}}Maintenance{{end}}</div>
         {{if hasSuffix .CurrentPath "/tasks"}}
         <h1>Automations</h1>
         <p>Schedule recurring syncs{{if .IsAdmin}}, library scans, backups, and background preparation{{end}}.</p>
@@ -225,14 +225,14 @@
 <section class="maintenance-controls" aria-labelledby="maintenanceControlsTitle">
     <div class="maintenance-controls-heading">
         <h2 id="maintenanceControlsTitle">Maintenance controls</h2>
-        <p>Messages, workers, cache management, diagnostics, and support uploads.</p>
+        <p>Database data and support uploads.</p>
     </div>
     <div class="maintenance-controls-body">
 {{end}}
 
-<!-- SYSTEM CATEGORY -->
-<div class="settings-group">
-    <div class="group-title">System</div>
+<!-- RECORDS CATEGORY (shown on their own /tools/* pages, not on the Maintenance overview) -->
+<div class="settings-group" id="recordsGroup">
+    <div class="group-title">Records</div>
 
     <div class="section" id="hiddenItemsSection">
         <div class="section-header" onclick="toggleSection(this)">
@@ -713,8 +713,8 @@
 
 </div>
 
-<!-- AUTOMATION CATEGORY -->
-<div class="settings-group">
+<!-- AUTOMATION CATEGORY (moved onto the Automations page at load) -->
+<div class="settings-group" id="automationGroup">
     <div class="group-title">Automation</div>
 
     {{if .IsAdmin}}
@@ -1902,6 +1902,8 @@
 {{end}}
 
 <style>
+    /* Profile messages: no native client consumes /api/clients/messages yet. */
+    #profileMessageSection { display: none !important; }
     {{if hasSuffix .CurrentPath "/tasks"}}
     .settings-group { display: none; }
     #tasksPageHost .settings-group { display: block; }
@@ -1909,6 +1911,8 @@
     #tasksPageHost .group-title { display: none; }
     #tasksPageHost #scheduledTasksSection > .section-header { display: none; }
     #tasksPageHost #scheduledTasksSection > .section-content { display: block; padding: 1.25rem; }
+    #tasksPageHost #prequeueManagementSection,
+    #tasksPageHost #backgroundWorkersSection { display: block; margin-top: 1rem; }
     {{else if hasSuffix .CurrentPath "/integrations"}}
     .settings-group { display: none; }
     #integrationsPageHost .settings-group { display: block; }
@@ -1916,6 +1920,8 @@
     {{else}}
     #scheduledTasksSection { display: none; }
     #integrationsGroup { display: none; }
+    #recordsGroup,
+    #automationGroup { display: none; }
     #hiddenItemsSection,
     #badStreamsSection,
     #resolvedNZBsSection,
@@ -3150,6 +3156,10 @@
                 const group = document.createElement('div');
                 group.className = 'settings-group';
                 group.appendChild(section);
+                ['prequeueManagementSection', 'backgroundWorkersSection'].forEach(id => {
+                    const extra = document.getElementById(id);
+                    if (extra) group.appendChild(extra);
+                });
                 host.appendChild(group);
                 section.classList.add('open');
             }
@@ -3171,14 +3181,14 @@
             const accountLoads = isAdmin
                 ? [loadPlexAccounts(), loadTraktAccounts(), loadMdblistAccounts(), loadSimklAccounts(), loadScrobAccounts(), loadJellyfinAccounts(), loadLocalMediaLibraries()]
                 : [loadPlexAccounts(), loadTraktAccounts(), loadMdblistAccounts(), loadSimklAccounts(), loadScrobAccounts(), loadJellyfinAccounts()];
-            await Promise.all([...accountLoads, loadScheduledTasks()]);
+            await Promise.all([...accountLoads, loadScheduledTasks(), ...(isAdmin ? [loadWorkers()] : [])]);
         } else if (isIntegrationsPage) {
             const accountLoads = isAdmin
                 ? [loadPlexAccounts(), loadTraktAccounts(), loadMdblistAccounts(), loadSimklAccounts(), loadScrobAccounts(), loadJellyfinAccounts(), loadJellyfinBridge()]
                 : [loadPlexAccounts(), loadTraktAccounts(), loadMdblistAccounts(), loadSimklAccounts(), loadScrobAccounts(), loadJellyfinAccounts()];
             await Promise.all(accountLoads);
         } else {
-            await Promise.all([loadPlexAccounts(), loadTraktAccounts(), loadMdblistAccounts(), loadSimklAccounts(), loadScrobAccounts(), loadJellyfinAccounts(), loadLocalMediaLibraries(), loadUpdateStatus(false), loadWorkers(), loadShareLogsClients()]);
+            await Promise.all([loadPlexAccounts(), loadTraktAccounts(), loadMdblistAccounts(), loadSimklAccounts(), loadScrobAccounts(), loadJellyfinAccounts(), loadLocalMediaLibraries(), loadUpdateStatus(false), loadShareLogsClients()]);
         }
     });
 

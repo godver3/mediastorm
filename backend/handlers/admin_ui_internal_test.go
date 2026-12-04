@@ -756,8 +756,8 @@ func TestSharedShellUsesOneConsistentNavigationIconSystem(t *testing.T) {
 	if strings.Contains(source, `<span class="sidebar-nav-icon">`) {
 		t.Fatal("shared shell still uses mixed text-glyph navigation icons")
 	}
-	if got := strings.Count(source, `<svg class="sidebar-nav-icon"`); got != 34 {
-		t.Fatalf("shared shell navigation SVG count = %d, want 34", got)
+	if got := strings.Count(source, `<svg class="sidebar-nav-icon"`); got != 33 {
+		t.Fatalf("shared shell navigation SVG count = %d, want 33", got)
 	}
 	for _, marker := range []string{
 		`.sidebar-nav-icon {`,
@@ -831,7 +831,7 @@ func TestSharedShellGroupsAndLeavesShareOnePageMatcher(t *testing.T) {
 	if strings.Contains(source[navStart:navStart+navEnd], `hasSuffix .CurrentPath`) {
 		t.Fatal("sidebar should use onPage for active state, not hand-written hasSuffix chains")
 	}
-	if !strings.Contains(source, `<details class="sidebar-group {{if onPage .CurrentPath "/tools" "/backup" "/hidden-items" "/share-links"}}current{{end}}"`) {
+	if !strings.Contains(source, `<details class="sidebar-group {{if onPage .CurrentPath "/tools" "/backup" "/hidden-items" "/bad-streams" "/resolved-nzbs" "/share-links"}}current{{end}}"`) {
 		t.Fatal("Maintenance group should be current/open on each of its pages like every other group")
 	}
 	for _, destination := range []string{"prequeue", "resolved-nzbs", "bad-streams", "share-links"} {
@@ -889,7 +889,7 @@ func TestSharedShellUsesTruthfulApplicationInformation(t *testing.T) {
 		}
 	}
 	for _, marker := range []string{
-		`<div class="admin-sidebar-version">v{{.Version}}</div>`,
+		`<span class="admin-sidebar-version">v{{.Version}}</span>`,
 		`<footer class="admin-statusbar" aria-label="Application information">`,
 		`<span class="admin-statusbar-state">Mediastorm</span>`,
 	} {
@@ -1407,7 +1407,7 @@ func TestRegularAccountToolsExposeAutomationsAndAllIntegrations(t *testing.T) {
 	}
 	source := strings.ReplaceAll(string(templateBytes), "\r\n", "\n")
 	for _, marker := range []string{
-		"<!-- AUTOMATION CATEGORY -->\n<div class=\"settings-group\">",
+		"<!-- AUTOMATION CATEGORY (moved onto the Automations page at load) -->\n<div class=\"settings-group\" id=\"automationGroup\">",
 		`id="scheduledTasksSection"`,
 		`id="simklAccountsList"`,
 		`id="scrobAccountsList"`,
