@@ -2,6 +2,58 @@
 
 {{define "title"}}Connections - mediastorm Admin{{end}}
 
+{{define "styles"}}
+<style>
+.page-header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+.page-header h1 { margin: 0; }
+.page-header p { margin: 0; color: var(--text-secondary); flex: 1; }
+.collapsible-panel-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 0; padding: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.collapsible-panel-toggle h2 { margin: 0 0 4px 0; font-size: 18px; }
+.collapsible-panel-toggle p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+.collapsible-panel-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 4px; }
+.collapsible-panel-chevron { flex-shrink: 0; color: var(--text-secondary); transition: transform 0.2s ease; }
+.collapsible-panel-toggle[aria-expanded="true"] .collapsible-panel-chevron { transform: rotate(180deg); }
+.collapsible-panel-content { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.collapsible-panel-content[hidden] { display: none; }
+.api-usage-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.api-usage-panel { background: var(--card-bg, var(--bg-secondary)); border: 1px solid var(--border-color, var(--border)); border-radius: 8px; padding: 16px; margin-bottom: 24px; }
+.api-usage-summary { font-size: 13px; color: var(--text-secondary); min-height: 20px; }
+.api-usage-table-wrap { overflow-x: auto; }
+.api-usage-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.api-usage-table th,
+.api-usage-table td { text-align: left; padding: 9px 8px; border-top: 1px solid var(--border-color, var(--border)); white-space: nowrap; }
+.api-usage-table th { color: var(--text-secondary); font-weight: 600; }
+.api-usage-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.api-usage-table .empty-row { color: var(--text-secondary); text-align: center; }
+.connections-grid { display: flex; flex-direction: column; gap: 24px; }
+.conn-group h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary); margin: 0 0 12px 0; padding-bottom: 8px; border-bottom: 1px solid var(--border-color, var(--border)); }
+.conn-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.conn-card { background: var(--card-bg, var(--bg-secondary)); border: 1px solid var(--border-color, var(--border)); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.2s; }
+.conn-card.pass { border-color: var(--success-color, #4caf50); }
+.conn-card.fail { border-color: var(--error-color, #f44336); }
+.conn-card.unconfigured { border-color: var(--border-color, var(--border)); opacity: 0.6; }
+.conn-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.conn-card-name { font-weight: 600; font-size: 14px; }
+.conn-card-badges { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.conn-card-badge { display:inline-flex;align-items:center;justify-content:center;min-width:34px;padding:0.125rem 0.45rem;border-radius:999px;font-size:0.68rem;font-weight:700;letter-spacing:0.04em; }
+.conn-card-badge-tor { background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.35); }
+.conn-card-badge-dir { background:rgba(34,197,94,0.16);color:#22c55e;border:1px solid rgba(34,197,94,0.35); }
+.conn-card-badge-usn { background:rgba(59,130,246,0.16);color:#60a5fa;border:1px solid rgba(96,165,250,0.35); }
+.conn-card-badge-eng { background:rgba(34,197,94,0.16);color:#22c55e;border:1px solid rgba(34,197,94,0.35); }
+.conn-card-badge-meta { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
+.conn-card-status { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 20px; flex-wrap: wrap; }
+.conn-card-status .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.dot.pending { background: var(--text-secondary); }
+.dot.testing { background: var(--warning-color, #ff9800); animation: pulse 1s infinite; }
+.dot.pass { background: var(--success-color, #4caf50); }
+.dot.fail { background: var(--error-color, #f44336); }
+.dot.unconfigured { background: var(--text-secondary); }
+.conn-card-message { font-size: 12px; color: var(--text-secondary); word-break: break-word; }
+.conn-card-time { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+</style>
+{{end}}
+
 {{define "content"}}
 <div class="page-header" data-page-group="Configuration &amp; operations">
     <div class="page-header-copy">
@@ -56,55 +108,7 @@
 
 <div id="connections-grid" class="connections-grid"></div>
 
-<style>
-.page-header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
-.page-header h1 { margin: 0; }
-.page-header p { margin: 0; color: var(--text-secondary, #888); flex: 1; }
-.collapsible-panel-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 0; padding: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
-.collapsible-panel-toggle h2 { margin: 0 0 4px 0; font-size: 18px; }
-.collapsible-panel-toggle p { margin: 0; color: var(--text-secondary, #888); font-size: 13px; }
-.collapsible-panel-toggle:focus-visible { outline: 2px solid var(--accent, #6366f1); outline-offset: 5px; border-radius: 4px; }
-.collapsible-panel-chevron { flex-shrink: 0; color: var(--text-secondary, #888); transition: transform 0.2s ease; }
-.collapsible-panel-toggle[aria-expanded="true"] .collapsible-panel-chevron { transform: rotate(180deg); }
-.collapsible-panel-content { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
-.collapsible-panel-content[hidden] { display: none; }
-.api-usage-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.api-usage-panel { background: var(--card-bg, #1a1a2e); border: 1px solid var(--border-color, #333); border-radius: 8px; padding: 16px; margin-bottom: 24px; }
-.api-usage-summary { font-size: 13px; color: var(--text-secondary, #888); min-height: 20px; }
-.api-usage-table-wrap { overflow-x: auto; }
-.api-usage-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.api-usage-table th,
-.api-usage-table td { text-align: left; padding: 9px 8px; border-top: 1px solid var(--border-color, #333); white-space: nowrap; }
-.api-usage-table th { color: var(--text-secondary, #888); font-weight: 600; }
-.api-usage-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.api-usage-table .empty-row { color: var(--text-secondary, #888); text-align: center; }
-.connections-grid { display: flex; flex-direction: column; gap: 24px; }
-.conn-group h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary, #888); margin: 0 0 12px 0; padding-bottom: 8px; border-bottom: 1px solid var(--border-color, #333); }
-.conn-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.conn-card { background: var(--card-bg, #1a1a2e); border: 1px solid var(--border-color, #333); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.2s; }
-.conn-card.pass { border-color: var(--success-color, #4caf50); }
-.conn-card.fail { border-color: var(--error-color, #f44336); }
-.conn-card.unconfigured { border-color: var(--border-color, #333); opacity: 0.6; }
-.conn-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.conn-card-name { font-weight: 600; font-size: 14px; }
-.conn-card-badges { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.conn-card-badge { display:inline-flex;align-items:center;justify-content:center;min-width:34px;padding:0.125rem 0.45rem;border-radius:999px;font-size:0.68rem;font-weight:700;letter-spacing:0.04em; }
-.conn-card-badge-tor { background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.35); }
-.conn-card-badge-dir { background:rgba(34,197,94,0.16);color:#22c55e;border:1px solid rgba(34,197,94,0.35); }
-.conn-card-badge-usn { background:rgba(59,130,246,0.16);color:#60a5fa;border:1px solid rgba(96,165,250,0.35); }
-.conn-card-badge-eng { background:rgba(34,197,94,0.16);color:#22c55e;border:1px solid rgba(34,197,94,0.35); }
-.conn-card-badge-meta { background: rgba(99, 102, 241, 0.14); color: var(--accent); border: 1px solid rgba(99, 102, 241, 0.28); }
-.conn-card-status { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 20px; flex-wrap: wrap; }
-.conn-card-status .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.dot.pending { background: var(--text-secondary, #888); }
-.dot.testing { background: var(--warning-color, #ff9800); animation: pulse 1s infinite; }
-.dot.pass { background: var(--success-color, #4caf50); }
-.dot.fail { background: var(--error-color, #f44336); }
-.dot.unconfigured { background: var(--text-secondary, #555); }
-.conn-card-message { font-size: 12px; color: var(--text-secondary, #888); word-break: break-word; }
-.conn-card-time { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-</style>
+
 
 <script>
 let settings = {{json .Settings}};

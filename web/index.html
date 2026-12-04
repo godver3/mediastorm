@@ -23,9 +23,11 @@
         touch.rel = 'apple-touch-icon';
         touch.href = root.replace(/watch\/$/, 'apple-touch-icon.png');
         document.head.appendChild(touch);
-        // Apply the last-used accent before first paint so buttons don't flash the
-        // default amber while settings load (lib/theme.ts keeps these up to date).
+        // Apply the last-used theme and accent before first paint so the page doesn't
+        // flash the defaults while settings load (lib/theme.ts keeps these up to date).
         try {
+          var theme = localStorage.getItem('mediastorm.theme');
+          if (/^[a-z]+$/.test(theme || '')) document.documentElement.setAttribute('data-theme', theme);
           var accent = localStorage.getItem('mediastorm.accent');
           if (/^#[0-9a-f]{6}$/i.test(accent || '')) {
             var st = document.documentElement.style;
@@ -36,7 +38,7 @@
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>MediaStorm</title>
   </head>
   <body>

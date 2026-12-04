@@ -72,9 +72,9 @@
     align-items: center;
     justify-content: center;
     padding: 0.12rem 0.42rem;
-    border: 1px solid rgba(99, 102, 241, 0.65);
+    border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
     border-radius: 6px;
-    background: rgba(99, 102, 241, 0.12);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
     color: var(--accent-hover);
     font-size: 0.68rem;
     font-weight: 700;
@@ -464,14 +464,14 @@
     display: flex;
     align-items: center;
     padding: 10px 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgb(var(--tint-rgb) / 0.05);
     border-radius: 6px;
     margin-bottom: 6px;
     user-select: none;
     transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease, opacity 0.15s ease;
 }
 .priority-row.dragging, .shelf-row.dragging, .ranking-row.dragging {
-    background: rgba(99, 102, 241, 0.3);
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     z-index: 100;
     transform: scale(1.02);
@@ -527,7 +527,7 @@
     cursor: pointer;
 }
 .shelf-info-btn:hover, .shelf-info-btn:focus-visible {
-    background: rgba(99,102,241,0.15);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
     color: var(--accent-hover);
 }
 .shelf-info-btn:focus-visible, .shelf-info-close:focus-visible {
@@ -596,7 +596,7 @@
     padding: 1rem;
     border: 1px solid var(--border);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.035);
+    background: rgb(var(--tint-rgb) / 0.035);
 }
 
 .nested-settings-panel-header {
@@ -658,7 +658,7 @@
 
 .branding-wizard-target.active {
     border-color: var(--accent);
-    background: rgba(99, 102, 241, 0.15);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .branding-wizard-control {
@@ -791,7 +791,7 @@
     font-weight: 600;
 }
 
-.settings-index-marker.customized { color: var(--accent-hover); background: rgba(99, 102, 241, 0.15); }
+.settings-index-marker.customized { color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .settings-index-marker.issue { color: #fca5a5; background: rgba(239, 68, 68, 0.15); }
 .settings-category-tabs {
     flex-direction: row;
@@ -818,7 +818,7 @@
 .settings-category-btn:hover,
 .settings-level-btn:hover { color: var(--text-primary); background: var(--bg-tertiary); }
 .settings-category-btn.active,
-.settings-level-btn.active { color: var(--text-primary); background: rgba(99, 102, 241, 0.15); border-color: var(--accent); }
+.settings-level-btn.active { color: var(--text-primary); background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: var(--accent); }
 .settings-category-btn:focus-visible,
 .settings-level-btn:focus-visible {
     outline: 2px solid var(--accent-hover);
@@ -1102,7 +1102,7 @@
 .indexer-table th {
     padding: 0.25rem 0.65rem;
     border: 0;
-    background: rgba(255,255,255,0.025);
+    background: rgb(var(--tint-rgb) / 0.025);
     color: var(--text-muted);
     font-size: 0.75rem;
     font-weight: 700;
@@ -1157,7 +1157,7 @@
     line-height: 1.2;
     text-transform: uppercase;
 }
-.provider-type-badge.debrid { color: var(--accent); background: rgba(99, 102, 241, 0.14); border-color: rgba(99, 102, 241, 0.35); }
+.provider-type-badge.debrid { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .provider-type-badge.torrent { color: var(--warning); background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); }
 .provider-type-badge.direct { color: var(--success); background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.35); }
 .provider-type-name { color: var(--text-muted); font-size: 0.7rem; text-transform: none; }
@@ -1174,7 +1174,7 @@
     font-weight: 600;
     cursor: pointer;
 }
-.indexer-action-btn:hover { background: rgba(99, 102, 241, 0.12); }
+.indexer-action-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .indexer-action-btn.danger { color: var(--danger); }
 .indexer-action-btn.danger:hover { background: rgba(239, 68, 68, 0.1); }
 .indexer-action-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1188,7 +1188,7 @@
     padding: 1rem;
     border: 1px solid var(--accent);
     border-radius: var(--radius);
-    background: rgba(99, 102, 241, 0.05);
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 .provider-table-warning {
     margin-top: 0.75rem;
@@ -1426,7 +1426,7 @@
 .ss-step { padding: 0.15rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; }
 button.ss-step { cursor: pointer; }
 button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); }
-.ss-step.current { color: var(--text-primary); border-color: var(--accent); background: rgba(99, 102, 241, 0.15); font-weight: 600; }
+.ss-step.current { color: var(--text-primary); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); font-weight: 600; }
 .ss-mobile-level { display: none; }
 .ss-card [hidden] { display: none !important; }
 @media (max-width: 760px) {
@@ -1439,7 +1439,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 .srow-control { display: flex; justify-content: flex-end; align-items: center; }
 .srow-wide .srow-control { justify-content: flex-start; }
 .spanel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); padding: 0.9rem 1.15rem 0.6rem; scroll-margin-top: 1rem; transition: box-shadow 0.3s ease; }
-.spanel.has-issue { border-color: var(--warning, #eab308); }
+.spanel.has-issue { border-color: var(--warning); }
 .spanel-flash { box-shadow: 0 0 0 2px var(--accent); }
 .spanel-head { margin-bottom: 0.35rem; }
 .spanel-title { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 1rem; font-weight: 650; }
@@ -6408,7 +6408,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 
         if (data.uploaded) {
             const size = data.fileSize ? ' (' + formatFileSize(data.fileSize) + ')' : '';
-            statusEl.innerHTML = '<span style="color: var(--success, #22c55e);">&#10003;</span> File uploaded' + size;
+            statusEl.innerHTML = '<span style="color: var(--success);">&#10003;</span> File uploaded' + size;
             if (deleteBtn) deleteBtn.style.display = '';
         } else {
             statusEl.textContent = 'No file uploaded';
@@ -7286,7 +7286,7 @@ function safeProfileColor(c, fallback) {
         const rows = hiddenChannelsScopeManager.profiles.map(profile => {
             const countText = profile.hiddenCount === null ? 'Loading...' : `${profile.hiddenCount} hidden channel${profile.hiddenCount === 1 ? '' : 's'}`;
             const manageDisabled = profile.settings ? '' : 'disabled';
-            const errorHtml = profile.error ? `<div style="font-size: 0.8rem; color: var(--danger, #ef4444); margin-top: 0.25rem;">${escapeHtml(profile.error)}</div>` : '';
+            const errorHtml = profile.error ? `<div style="font-size: 0.8rem; color: var(--danger); margin-top: 0.25rem;">${escapeHtml(profile.error)}</div>` : '';
             return `
                 <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.85rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); max-width: 100%; overflow: hidden;">
                     <div style="min-width: 0;">
@@ -7303,7 +7303,7 @@ function safeProfileColor(c, fallback) {
                 These are the profiles available to the current settings view. Choose a profile to hide or unhide its Live TV channels.
             </p>
             ${hiddenChannelsScopeManager.loading ? '<div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;"><span class="spinner-small"></span><span>Loading profile settings...</span></div>' : ''}
-            ${hiddenChannelsScopeManager.error ? '<div style="margin-bottom: 1rem; color: var(--danger, #ef4444);">' + escapeHtml(hiddenChannelsScopeManager.error) + '</div>' : ''}
+            ${hiddenChannelsScopeManager.error ? '<div style="margin-bottom: 1rem; color: var(--danger);">' + escapeHtml(hiddenChannelsScopeManager.error) + '</div>' : ''}
             <div style="display: grid; gap: 0.5rem;">${rows}</div>
         `;
     }
@@ -8476,10 +8476,10 @@ function safeProfileColor(c, fallback) {
             const missing = hasOverride ? globalLiveSourcesMissingFromProfile() : [];
             const missingNames = missing.map((source, i) => escapeHtml(String(source.name || '').trim() || ('Source ' + (i + 1)))).join(', ');
             const missingHint = missing.length
-                ? '<div style="color:var(--warning, #f59e0b);font-size:0.8rem;margin-top:0.35rem;">Not in this profile\'s list, so the apps don\'t show ' + (missing.length === 1 ? 'it' : 'them') + ': ' + missingNames + '.</div>'
+                ? '<div style="color:var(--warning);font-size:0.8rem;margin-top:0.35rem;">Not in this profile\'s list, so the apps don\'t show ' + (missing.length === 1 ? 'it' : 'them') + ': ' + missingNames + '.</div>'
                 : '';
             profileInheritanceControls =
-                '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;padding:0.75rem 0.875rem;margin-bottom:0.875rem;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,0.03);">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;padding:0.75rem 0.875rem;margin-bottom:0.875rem;border:1px solid var(--border);border-radius:8px;background:rgb(var(--tint-rgb) / 0.03);">' +
                     '<div style="min-width:220px;flex:1;">' +
                         '<div style="font-weight:600;color:var(--text-primary);font-size:0.9rem;">' + (hasOverride ? 'Profile source override' : 'Inheriting global sources') + '</div>' +
                         '<div style="color:var(--text-muted);font-size:0.8rem;margin-top:0.2rem;">' + (hasOverride ? 'This profile has its own Live TV source list. Sources added in global settings don\'t reach it; re-inherit to pick up global source changes again.' : 'Editing or deleting a source here creates a profile-specific source list.') + '</div>' +
@@ -8661,10 +8661,10 @@ function safeProfileColor(c, fallback) {
         let inheritanceBadgeHtml = '';
         if (selectedUserId && editingHomeView === 'all') {
             if (isInherited) {
-                inheritanceBadgeHtml = '<span class="inheritance-badge inherited" title="Using global default" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(100,100,100,0.3);border-radius:4px;color:#aaa;">From Global</span>';
+                inheritanceBadgeHtml = '<span class="inheritance-badge inherited" title="Using global default" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(100,100,100,0.3);border-radius:4px;color:var(--text-secondary);">From Global</span>';
             } else {
                 inheritanceBadgeHtml = '<span class="inheritance-badge overridden" title="Profile has custom configuration" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(138,43,226,0.3);border-radius:4px;color:#c9a0dc;">Profile</span>' +
-                    '<button type="button" class="inheritance-reset" onclick="resetShelvesToGlobal()" title="Reset to global defaults" style="margin-left:4px;background:none;border:none;color:#888;cursor:pointer;font-size:14px;">↩</button>';
+                    '<button type="button" class="inheritance-reset" onclick="resetShelvesToGlobal()" title="Reset to global defaults" style="margin-left:4px;background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:14px;">↩</button>';
             }
         }
 
@@ -8731,14 +8731,14 @@ function safeProfileColor(c, fallback) {
         const styles = '<style>'+
             '.shelves-container{position:relative;}'+
             '.shelf-type-badge,.shelf-source-badge{display:inline-flex;align-items:center;height:18px;line-height:1;font-size:10px;padding:0 6px;border-radius:4px;font-weight:normal;white-space:nowrap;vertical-align:middle;}'+
-            '.shelf-type-badge{background:rgba(99,102,241,0.25);color:#c7d2fe;}'+
+            '.shelf-type-badge{background:color-mix(in srgb, var(--accent) 25%, transparent);color:#c7d2fe;}'+
             '.shelf-source-badge{background:rgba(59,130,246,0.18);border:1px solid rgba(59,130,246,0.25);color:#93c5fd;}'+
             '.shelf-filter-badge{font-size:12px;margin-left:4px;opacity:0.8;}'+
             '.shelf-row .toggle{margin-left:12px;}'+
-            '.shelf-edit-btn{background:rgba(255,255,255,0.08);border:none;color:#aaa;font-size:16px;cursor:pointer;padding:8px 10px;line-height:1;border-radius:6px;min-width:36px;min-height:36px;display:flex;align-items:center;justify-content:center;margin-left:8px;}'+
-            '.shelf-edit-btn:hover{color:var(--accent-hover);background:rgba(99,102,241,0.15);}'+
+            '.shelf-edit-btn{background:rgb(var(--tint-rgb) / 0.08);border:none;color:var(--text-secondary);font-size:16px;cursor:pointer;padding:8px 10px;line-height:1;border-radius:6px;min-width:36px;min-height:36px;display:flex;align-items:center;justify-content:center;margin-left:8px;}'+
+            '.shelf-edit-btn:hover{color:var(--accent-hover);background:color-mix(in srgb, var(--accent) 15%, transparent);}'+
             '.shelf-config-btn svg{width:16px;height:16px;}'+
-            '.shelf-delete-btn{background:rgba(255,255,255,0.08);border:none;color:#aaa;font-size:18px;cursor:pointer;padding:8px 10px;line-height:1;border-radius:6px;min-width:36px;min-height:36px;display:flex;align-items:center;justify-content:center;margin-left:4px;}'+
+            '.shelf-delete-btn{background:rgb(var(--tint-rgb) / 0.08);border:none;color:var(--text-secondary);font-size:18px;cursor:pointer;padding:8px 10px;line-height:1;border-radius:6px;min-width:36px;min-height:36px;display:flex;align-items:center;justify-content:center;margin-left:4px;}'+
             '.shelf-delete-btn:hover{color:#e94560;background:rgba(233,69,96,0.15);}'+
             '.shelf-actions{display:flex;align-items:center;}'+
             '@media(max-width:768px){'+
@@ -8752,26 +8752,26 @@ function safeProfileColor(c, fallback) {
                 '.add-custom-list-form .form-group{flex:none !important;width:100%;}'+
                 '.add-custom-list-form button{width:100%;margin-bottom:0;margin-top:4px;}'+
             '}'+
-            '.add-custom-list-form{margin-top:16px;padding:16px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px dashed rgba(255,255,255,0.1);}'+
+            '.add-custom-list-form{margin-top:16px;padding:16px;background:rgb(var(--tint-rgb) / 0.03);border-radius:8px;border:1px dashed rgb(var(--tint-rgb) / 0.1);}'+
             '.add-custom-list-form .form-row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;}'+
             '.add-custom-list-form .form-group{flex:1;margin-bottom:0;}'+
-            '.add-custom-list-form input{width:100%;padding:8px 12px;background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:white;font-size:14px;}'+
-            '.add-custom-list-form button{padding:8px 16px;background:var(--accent);border:none;border-radius:6px;color:white;cursor:pointer;white-space:nowrap;}'+
+            '.add-custom-list-form input{width:100%;padding:8px 12px;background:var(--bg-primary);border:1px solid rgb(var(--tint-rgb) / 0.1);border-radius:6px;color:var(--text-primary);font-size:14px;}'+
+            '.add-custom-list-form button{padding:8px 16px;background:var(--accent);border:none;border-radius:6px;color:var(--accent-contrast);cursor:pointer;white-space:nowrap;}'+
             '.add-custom-list-form button:hover{background:var(--accent-hover);}'+
             // Inherited styling - greyed out when inheriting from global
             '.shelves-inherited .shelf-row{opacity:0.6;background:rgba(100,116,139,0.08);border:1px solid rgba(100,116,139,0.25);}'+
-            '.shelves-inherited .shelf-handle{color:#555;}'+
-            '.shelves-inherited .shelf-name{color:#888;}'+
+            '.shelves-inherited .shelf-handle{color:var(--text-muted);}'+
+            '.shelves-inherited .shelf-name{color:var(--text-secondary);}'+
             '.shelves-inherited .toggle-slider{opacity:0.6;background:rgba(100,116,139,0.2);}'+
-            '.shelves-inherited .toggle input:checked + .toggle-slider{opacity:0.6;background:rgba(99,102,241,0.5);}'+
+            '.shelves-inherited .toggle input:checked + .toggle-slider{opacity:0.6;background:color-mix(in srgb, var(--accent) 50%, transparent);}'+
             '.shelves-inherited .add-custom-list-form{opacity:0.6;}'+
             '.shelves-inherited .add-custom-list-form input,.shelves-inherited .add-custom-list-form select,.shelves-inherited .add-custom-list-form button{opacity:0.7;}'+
-            '.add-custom-list-form select{width:100%;padding:8px 12px;background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:white;font-size:14px;cursor:pointer;}'+
-            '.add-custom-list-form select option{background:#1a1a2e;color:white;}'+
-            '.tmdb-filter-details{width:100%;margin:12px 0;border:1px solid rgba(255,255,255,0.1);border-radius:6px;padding:10px 12px;}'+
-            '.tmdb-filter-details summary{cursor:pointer;color:#aaa;font-size:12px;font-weight:600;}'+
+            '.add-custom-list-form select{width:100%;padding:8px 12px;background:var(--bg-primary);border:1px solid rgb(var(--tint-rgb) / 0.1);border-radius:6px;color:var(--text-primary);font-size:14px;cursor:pointer;}'+
+            '.add-custom-list-form select option{background:var(--bg-secondary);color:var(--text-primary);}'+
+            '.tmdb-filter-details{width:100%;margin:12px 0;border:1px solid rgb(var(--tint-rgb) / 0.1);border-radius:6px;padding:10px 12px;}'+
+            '.tmdb-filter-details summary{cursor:pointer;color:var(--text-secondary);font-size:12px;font-weight:600;}'+
             '.tmdb-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;}'+
-            '.tmdb-filter-grid label{font-size:11px;color:#888;font-weight:600;}'+
+            '.tmdb-filter-grid label{font-size:11px;color:var(--text-secondary);font-weight:600;}'+
             '.tmdb-filter-grid input{margin-top:4px;}'+
             '.tmdb-source-actions{display:flex;gap:8px;align-items:center;align-self:flex-end;height:38px;}'+
             '.tmdb-source-actions button,.add-custom-list-submit{height:38px;display:inline-flex;align-items:center;justify-content:center;}'+
@@ -9067,8 +9067,8 @@ function safeProfileColor(c, fallback) {
                 '<button class="add-custom-list-submit" onclick="addCustomShelf()">Add</button>'+
             '</div>'+
             buildTMDBCustomFilterFields('newShelf', '')+
-            '<p class="form-hint" id="shelfFormHint" style="margin-top:8px;font-size:11px;">Example: https://mdblist.com/lists/garycrawfordgc/top-movies-of-the-week/json<br><span style="color:#9b9b9b;">Hide Unreleased: Only show movies available for home viewing (streaming/digital/physical) and exclude upcoming series.</span></p>'+
-            '<p class="form-hint" id="letterboxdUrlHint" style="margin-top:8px;font-size:11px;display:none;">Paste any public Letterboxd list or watchlist URL — no MDBList account needed.<br><span style="color:#9b9b9b;">Example: https://letterboxd.com/dave/list/official-top-250-narrative-feature-films/</span></p>'+
+            '<p class="form-hint" id="shelfFormHint" style="margin-top:8px;font-size:11px;">Example: https://mdblist.com/lists/garycrawfordgc/top-movies-of-the-week/json<br><span style="color:var(--text-secondary);">Hide Unreleased: Only show movies available for home viewing (streaming/digital/physical) and exclude upcoming series.</span></p>'+
+            '<p class="form-hint" id="letterboxdUrlHint" style="margin-top:8px;font-size:11px;display:none;">Paste any public Letterboxd list or watchlist URL — no MDBList account needed.<br><span style="color:var(--text-secondary);">Example: https://letterboxd.com/dave/list/official-top-250-narrative-feature-films/</span></p>'+
             '<p class="form-hint" id="letterboxdMdblistHint" style="margin-top:8px;font-size:11px;display:none;">Pick a Letterboxd list you\'ve imported into mdblist.com. Don\'t see yours? Import it on MDBList first, then reload this page.</p>'+
         '</div>';
 
@@ -11242,7 +11242,7 @@ function safeProfileColor(c, fallback) {
                         </div>
                         ${settingFields}
                         <div style="margin-bottom:12px;">
-                            <label class="form-label" for="sharedShelfItemLimit" style="font-size:12px;margin-bottom:4px;display:block;">Item Limit <span style="color:#888;font-weight:normal;">(0 = unlimited)</span></label>
+                            <label class="form-label" for="sharedShelfItemLimit" style="font-size:12px;margin-bottom:4px;display:block;">Item Limit <span style="color:var(--text-secondary);font-weight:normal;">(0 = unlimited)</span></label>
                             <input type="number" id="sharedShelfItemLimit" value="${shelf.limit || 0}" min="0" max="500" class="form-input">
                         </div>
                         <p class="form-hint">These values follow the selected profile's Home Shelves configuration and are executed by the backend.</p>
@@ -11572,13 +11572,13 @@ function safeProfileColor(c, fallback) {
                         </div>
                         ${traktSourceFields}
                         ${isRecentlyAiredShelf || isMyUpcomingShelf ? '' : `<div style="margin-bottom:12px;">
-                            <label class="form-label" for="editShelfLimit" style="font-size:12px;margin-bottom:4px;display:block;">Item Limit <span style="color:#888;font-weight:normal;">(0 = unlimited)</span></label>
+                            <label class="form-label" for="editShelfLimit" style="font-size:12px;margin-bottom:4px;display:block;">Item Limit <span style="color:var(--text-secondary);font-weight:normal;">(0 = unlimited)</span></label>
                             <input type="number" id="editShelfLimit" value="${shelf.limit || 0}" min="0" max="500" class="form-input">
                         </div>
                         <div style="margin-bottom:16px;">
                             <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
                                 <input type="checkbox" id="editShelfHideUnreleased" ${shelf.hideUnreleased ? 'checked' : ''} style="margin-top:2px;">
-                                <span style="font-size:14px;">Hide Unreleased <span style="font-size:11px;color:#888;font-weight:normal;">(Filter out movies not yet available for home viewing, and upcoming series)</span></span>
+                                <span style="font-size:14px;">Hide Unreleased <span style="font-size:11px;color:var(--text-secondary);font-weight:normal;">(Filter out movies not yet available for home viewing, and upcoming series)</span></span>
                             </label>
                         </div>`}
                     </div>
@@ -12205,7 +12205,7 @@ function safeProfileColor(c, fallback) {
                 badges.push('<span style="background:rgba(251,191,36,0.15);color:#fbbf24;padding:1px 5px;border-radius:3px;font-size:0.65rem;" title="Preferred scraper">&#9733; scraper</span>');
             }
 
-            const bg = i === 0 ? 'background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.15);' : 'background:rgba(255,255,255,0.03);border:1px solid transparent;';
+            const bg = i === 0 ? 'background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.15);' : 'background:rgb(var(--tint-rgb) / 0.03);border:1px solid transparent;';
             const rank = '<span style="color:var(--text-muted);font-size:0.75rem;min-width:18px;text-align:right;">#' + (i+1) + '</span>';
             const titleSpan = '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace;font-size:0.72rem;" title="' + escapeHtml(r.title) + '">' + escapeHtml(r.title) + '</span>';
             return '<div style="' + resultRowStyle + bg + '">' + rank + titleSpan + '<span style="display:flex;gap:3px;flex-shrink:0;">' + badges.join('') + '</span></div>';
@@ -12223,7 +12223,7 @@ function safeProfileColor(c, fallback) {
             removedHtml += '</div>';
         }
 
-        return '<div style="margin-bottom:1.25rem;padding:0.85rem;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;">' +
+        return '<div style="margin-bottom:1.25rem;padding:0.85rem;background:rgb(var(--tint-rgb) / 0.02);border:1px solid var(--border);border-radius:8px;">' +
             '<div style="font-weight:600;font-size:0.85rem;margin-bottom:0.2rem;color:var(--text-primary);">' + title + '</div>' +
             '<p style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.75rem;">' + description + '</p>' +
             rankedHtml + removedHtml +
@@ -12316,11 +12316,11 @@ function safeProfileColor(c, fallback) {
                 const inheritedLabel = selectedClientId
                     ? (Array.isArray(profileCriteria) && profileCriteria.length > 0 ? 'From Profile' : 'From Global')
                     : 'From Global';
-                inheritanceBadgeHtml = '<span class="inheritance-badge inherited" title="Using inherited ranking criteria" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(100,100,100,0.3);border-radius:4px;color:#aaa;">'+inheritedLabel+'</span>';
+                inheritanceBadgeHtml = '<span class="inheritance-badge inherited" title="Using inherited ranking criteria" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(100,100,100,0.3);border-radius:4px;color:var(--text-secondary);">'+inheritedLabel+'</span>';
             } else {
                 const sourceLabel = selectedClientId ? 'Device' : 'Profile';
                 inheritanceBadgeHtml = '<span class="inheritance-badge overridden" title="'+sourceLabel+' has custom configuration" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(138,43,226,0.3);border-radius:4px;color:#c9a0dc;">'+sourceLabel+'</span>' +
-                    '<button type="button" class="inheritance-reset" onclick="resetRankingToInherited(\''+criteriaPath+'\')" title="Reset to inherited defaults" style="margin-left:4px;background:none;border:none;color:#888;cursor:pointer;font-size:14px;">↩</button>';
+                    '<button type="button" class="inheritance-reset" onclick="resetRankingToInherited(\''+criteriaPath+'\')" title="Reset to inherited defaults" style="margin-left:4px;background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:14px;">↩</button>';
             }
         }
 
@@ -12345,16 +12345,16 @@ function safeProfileColor(c, fallback) {
             '.ranking-container{position:relative;}'+
             '.ranking-row .toggle{margin-left:12px;}'+
             '.ranking-inherited .ranking-row{opacity:0.6;background:rgba(100,116,139,0.08);border:1px solid rgba(100,116,139,0.25);}'+
-            '.ranking-inherited .ranking-handle{color:#555;}'+
-            '.ranking-inherited .ranking-name{color:#888;}'+
+            '.ranking-inherited .ranking-handle{color:var(--text-muted);}'+
+            '.ranking-inherited .ranking-name{color:var(--text-secondary);}'+
             '.ranking-inherited .toggle-slider{opacity:0.6;background:rgba(100,116,139,0.2);}'+
-            '.ranking-inherited .toggle input:checked + .toggle-slider{opacity:0.6;background:rgba(99,102,241,0.5);}'+
+            '.ranking-inherited .toggle input:checked + .toggle-slider{opacity:0.6;background:color-mix(in srgb, var(--accent) 50%, transparent);}'+
             '</style>';
 
         const containerClass = isInherited && selectedUserId ? 'ranking-container ranking-inherited' : 'ranking-container';
         const configuredCriteria = getAtPath(currentSettings, criteriaPath);
         const fallbackBadge = !selectedUserId && criteriaPath !== 'ranking.criteria' && (!Array.isArray(configuredCriteria) || configuredCriteria.length === 0)
-            ? '<span class="inheritance-badge inherited" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(100,100,100,0.3);border-radius:4px;color:#aaa;">Using shared criteria</span>'
+            ? '<span class="inheritance-badge inherited" style="margin-left:8px;font-size:11px;padding:2px 8px;background:rgba(100,100,100,0.3);border-radius:4px;color:var(--text-secondary);">Using shared criteria</span>'
             : '';
         const languagePriority = '<div class="ranking-language-priority" style="padding:12px;margin-bottom:8px;border:1px solid var(--border-color);border-radius:8px;"><strong>1. Preferred Audio Language</strong> <span class="form-hint">Fixed first priority</span><p class="form-hint">When set on your profile or device, matching audio ranks ahead of every rule below, including newest release first. Automatic playback waits for all sources and tries candidates in rank order when this preference is set. Set it under Playback. Unknown audio remains a fallback; filters still apply. Metadata language controls alternate title searches.</p></div>';
         return styles + languagePriority + '<div class="'+containerClass+'" data-ranking-path="'+criteriaPath+'">'+rows+'</div>' + inheritanceBadgeHtml + fallbackBadge;
@@ -13192,11 +13192,11 @@ function safeProfileColor(c, fallback) {
         // Show warning if admin has default password
         let warningHtml = '';
         if (hasDefaultPassword) {
-            warningHtml = '<div style="background: rgba(239, 68, 68, 0.1); border: 1px solid var(--danger, #ef4444); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; display: flex; align-items: flex-start; gap: 0.75rem;">' +
-                '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--danger, #ef4444)" stroke-width="2" style="flex-shrink: 0;">' +
+            warningHtml = '<div style="background: rgba(239, 68, 68, 0.1); border: 1px solid var(--danger); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; display: flex; align-items: flex-start; gap: 0.75rem;">' +
+                '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--danger)" stroke-width="2" style="flex-shrink: 0;">' +
                 '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>' +
                 '<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' +
-                '<div><strong style="color: var(--danger, #ef4444);">Security Warning</strong>' +
+                '<div><strong style="color: var(--danger);">Security Warning</strong>' +
                 '<p style="margin: 0.25rem 0 0; color: var(--text-secondary); font-size: 0.875rem;">The admin account is using the default password. Please change it immediately.</p></div></div>';
         }
 
@@ -13231,12 +13231,12 @@ function safeProfileColor(c, fallback) {
                 ? '<button class="btn btn-sm btn-icon btn-danger" onclick="deleteAccount(\'' + account.id + '\')" title="Delete account">' + icons.trash + '</button>'
                 : '<button class="btn btn-sm btn-icon" disabled title="Cannot delete master account" style="opacity: 0.5; cursor: not-allowed;">' + icons.trash + '</button>';
 
-            const masterBadge = isMaster ? '<span style="background: var(--accent); color: white; padding: 0.125rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 500; margin-left: 0.5rem;">Master</span>' : '';
+            const masterBadge = isMaster ? '<span style="background: var(--accent); color: var(--accent-contrast); padding: 0.125rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 500; margin-left: 0.5rem;">Master</span>' : '';
 
             return '<div class="array-item">' +
                 '<div class="array-item-header" style="flex-wrap: wrap; gap: 0.75rem;">' +
                 '<div class="array-item-title" style="display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 200px;">' +
-                '<div style="width: 40px; height: 40px; border-radius: 50%; background: ' + (isMaster ? 'var(--accent)' : '#6B7280') + '; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 1.125rem; flex-shrink: 0;">' + initial + '</div>' +
+                '<div style="width: 40px; height: 40px; border-radius: 50%; background: ' + (isMaster ? 'var(--accent)' : 'var(--text-muted)') + '; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 1.125rem; flex-shrink: 0;">' + initial + '</div>' +
                 '<div style="flex: 1;">' +
                 '<div style="font-weight: 600;">' + account.username + masterBadge + '</div>' +
                 '</div>' +
@@ -13674,7 +13674,7 @@ function safeProfileColor(c, fallback) {
                 '<div class="array-item-title" style="display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 200px;">' +
                 '<div style="width: 40px; height: 40px; border-radius: 50%; background: ' + avatarColor + '; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 1.125rem; flex-shrink: 0;">' + initial + '</div>' +
                 '<div style="flex: 1;">' +
-                '<div id="name-display-' + profile.id + '" style="font-weight: 600;">' + profile.name + (profile.isKidsProfile ? ' <span style="background: var(--accent); color: white; padding: 0.125rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 500;">Kids</span>' : '') + '</div>' +
+                '<div id="name-display-' + profile.id + '" style="font-weight: 600;">' + profile.name + (profile.isKidsProfile ? ' <span style="background: var(--accent); color: var(--accent-contrast); padding: 0.125rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 500;">Kids</span>' : '') + '</div>' +
                 '<form id="rename-form-' + profile.id + '" onsubmit="handleRenameProfileSubmit(event, \'' + profile.id + '\')" style="display: none; gap: 0.5rem; align-items: center;">' +
                 '<input type="text" id="rename-input-' + profile.id + '" class="form-input" value="' + profile.name + '" style="width: 150px; padding: 0.25rem 0.5rem;">' +
                 '<button type="submit" class="btn btn-sm btn-icon btn-primary" title="Save">' + icons.check + '</button>' +
@@ -13759,7 +13759,7 @@ function safeProfileColor(c, fallback) {
                 const sectionDef = schema[key];
                 return sectionDef?.label || key;
             }).join(', ');
-            bannerHtml += '<div style="background: rgba(234, 179, 8, 0.1); border: 1px solid var(--warning, #eab308); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; display: flex; align-items: flex-start; gap: 0.75rem;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--warning, #eab308)" stroke-width="2" style="flex-shrink: 0; margin-top: 2px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><strong style="color: var(--warning, #eab308);">Configuration warning</strong><p style="margin: 0.25rem 0 0; color: var(--text-secondary); font-size: 0.875rem;">Some recommended settings may be incomplete. Issues found in: '+errorSections+'</p></div></div>';
+            bannerHtml += '<div style="background: rgba(234, 179, 8, 0.1); border: 1px solid var(--warning); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; display: flex; align-items: flex-start; gap: 0.75rem;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--warning)" stroke-width="2" style="flex-shrink: 0; margin-top: 2px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><strong style="color: var(--warning);">Configuration warning</strong><p style="margin: 0.25rem 0 0; color: var(--text-secondary); font-size: 0.875rem;">Some recommended settings may be incomplete. Issues found in: '+errorSections+'</p></div></div>';
         }
 
         let html = bannerHtml;

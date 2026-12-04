@@ -3,27 +3,14 @@
 /*
  * Design tokens. Components use these via Tailwind theme colours
  * (bg-surface, text-muted, border-line, bg-accent, ...) — never raw hex.
- * The web client is dark mode only.
+ * The palette comes from the shared theme file the backend also serves to
+ * /admin and /account; <html data-theme> picks the theme (lib/theme.ts).
  */
+@import '../../../backend/handlers/static/themes.css';
+
 :root {
-  --accent: #f5b400;
-  --accent-contrast: #111111;
-  --bg: #0b0b0f;
-  --bg-elevated: #13131a;
-  --surface: rgb(255 255 255 / 0.05);
-  --surface-strong: rgb(255 255 255 / 0.09);
-  --surface-glass: rgb(22 22 31 / 0.72);
-  --line: rgb(255 255 255 / 0.08);
-  --line-strong: rgb(255 255 255 / 0.16);
-  --text: #f5f6fa;
-  --text-muted: #a3a7ba;
-  --text-faint: #6c7085;
-  --danger: #ef5350;
-  --success: #2ecc71;
-  --warning: #f1c40f;
-  --shadow: 0 18px 40px -18px rgb(0 0 0 / 0.7);
+  --shadow: 0 18px 40px -18px var(--shadow-color);
   --radius: 14px;
-  color-scheme: dark;
 }
 
 @theme inline {
@@ -37,7 +24,7 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-fg: var(--text);
-  --color-muted: var(--text-muted);
+  --color-muted: var(--text-secondary);
   --color-faint: var(--text-faint);
   --color-danger: var(--danger);
   --color-success: var(--success);
@@ -114,9 +101,8 @@
   color: color-mix(in srgb, var(--accent) 70%, var(--text));
 }
 
-/* Native <select> popups (notably Chrome on Windows) render options on a
-   light background while inheriting our light text colour. Give them the
-   dark palette explicitly so every select is readable. */
+/* Native <select> popups (notably Chrome on Windows) don't follow the page
+   colours. Give them the theme palette explicitly so every select is readable. */
 select option,
 select optgroup {
   background-color: var(--bg-elevated);

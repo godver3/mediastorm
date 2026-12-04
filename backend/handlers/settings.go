@@ -1788,3 +1788,18 @@ func (h *SettingsHandler) triggerEPGRefreshIfNewSources(oldSettings config.Setti
 		}()
 	}
 }
+
+// staticURLFor returns the versioned /api/static URL of an embedded asset,
+// prefixed with the configured server base path.
+func staticURLFor(configManager *config.Manager, file string) string {
+	base := ""
+	if configManager != nil {
+		if settings, err := configManager.Load(); err == nil {
+			base = "/" + strings.Trim(settings.Server.BasePath, "/")
+			if base == "/" {
+				base = ""
+			}
+		}
+	}
+	return staticBrandingURL(base, file)
+}

@@ -2027,6 +2027,7 @@ func NewAdminUIHandler(settingsPath, logFile string, hlsManager *HLSManager, use
 		// uploaded image (reusing the app branding slots) when one is present,
 		// otherwise falls back to the bundled static asset. The server base
 		// path is derived from current settings so it stays correct at runtime.
+		"staticURL": func(file string) string { return staticURLFor(configManager, file) },
 		"brandingURL": func(slotName, defaultStatic string) string {
 			settings, err := configManager.Load()
 			if err != nil {
@@ -2224,6 +2225,9 @@ type AdminPageData struct {
 	NoProfiles     bool // true when non-admin user has no profiles
 	Presets        []config.Preset
 	HiddenItems    []adminHiddenItem
+	// DashboardLayout is the saved dashboard layout as JSON, embedded in the
+	// status page so the module grid renders without a follow-up fetch.
+	DashboardLayout template.JS
 }
 
 // AdminStatus holds backend status information
@@ -2315,6 +2319,13 @@ func (h *AdminUIHandler) StatusPage(w http.ResponseWriter, r *http.Request) {
 		Status:         status,
 		Version:        GetBackendVersion(),
 		BuildID:        GetBackendBuildID(),
+	}
+	if path, err := h.dashboardLayoutPath(); err == nil {
+		if layout, err := loadAdminDashboardLayout(path); err == nil {
+			if encoded, err := json.Marshal(dashboardLayoutResponse(layout)); err == nil {
+				data.DashboardLayout = template.JS(encoded)
+			}
+		}
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

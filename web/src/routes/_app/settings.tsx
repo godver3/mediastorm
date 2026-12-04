@@ -41,7 +41,7 @@ import {
   type SectionProps,
 } from '@/components/settings/MoreSections';
 import { cn } from '@/lib/cn';
-import { DEFAULT_ACCENT, applyAccent, normalizeHex } from '@/lib/theme';
+import { THEMES, applyAccent, applyTheme, currentAccent, getTheme, normalizeHex } from '@/lib/theme';
 
 type Section = 'playback' | 'filtering' | 'appearance' | 'menu' | 'home' | 'calendar' | 'profile';
 const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
@@ -269,9 +269,10 @@ function PlaybackSection({ data, update }: SectionProps) {
 }
 
 function AppearanceSection({ data, update }: SectionProps) {
-  const current =
-    normalizeHex(getPath<string>(data, 'display.appearance.accentColor')) ?? DEFAULT_ACCENT;
-  const [custom, setCustom] = useState(current);
+  // null = no profile override: the theme's own accent shows.
+  const current = normalizeHex(getPath<string>(data, 'display.appearance.accentColor'));
+  const [custom, setCustom] = useState(() => current ?? currentAccent());
+  const [theme, setTheme] = useState(getTheme);
   const badges = getPath<string[]>(data, 'display.badgeVisibility') ?? [];
   const setAccent = (hex: string) => {
     applyAccent(hex);
@@ -281,8 +282,48 @@ function AppearanceSection({ data, update }: SectionProps) {
   return (
     <div className="flex flex-col gap-6">
       <SettingsCard
+        title="Theme"
+        description="Saved in this browser and shared with the admin and account pages."
+      >
+        <div
+          className="grid grid-cols-2 gap-3 px-5 py-5 sm:grid-cols-3"
+          role="radiogroup"
+          aria-label="Theme"
+        >
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={theme === t.id}
+              onClick={() => {
+                applyTheme(t.id);
+                setTheme(t.id);
+                if (!current) setCustom(currentAccent());
+              }}
+              className={cn(
+                'flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition hover:border-line-strong',
+                theme === t.id ? 'border-accent ring-1 ring-accent' : 'border-line',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-line-strong"
+                style={{ background: t.swatch[0] }}
+              >
+                <span
+                  className="absolute right-0 bottom-0 h-4 w-4 rounded-tl-full"
+                  style={{ background: t.swatch[1] }}
+                />
+              </span>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </SettingsCard>
+      <SettingsCard
         title="Accent colour"
-        description="Used for highlights, buttons and the active page."
+        description="Used for highlights, buttons and the active page. Reset to use the theme's accent."
       >
         <div
           className="flex flex-wrap items-center gap-3 px-5 py-5"
@@ -324,7 +365,7 @@ function AppearanceSection({ data, update }: SectionProps) {
             className="ml-auto"
             onClick={() => {
               applyAccent(null);
-              setCustom(DEFAULT_ACCENT);
+              setCustom(currentAccent());
               update(['display.appearance.accentColor', undefined]);
             }}
           >

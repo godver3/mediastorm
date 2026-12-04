@@ -11,23 +11,16 @@
     <title>{{block "title" .}}mediastorm Admin{{end}}</title>
     <link rel="icon" type="image/png" sizes="32x32" href="{{brandingURL "web-icon" "favicon-32.png"}}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{brandingURL "web-icon" "favicon-16.png"}}">
+    <link rel="stylesheet" href="{{staticURL "themes.css"}}">
+    <script src="{{staticURL "themes.js"}}"></script>
     <style>
+        /* Palette comes from the shared themes.css; these alias its tokens. */
         :root {
-            --bg-primary: #0d0d12;
-            --bg-secondary: #16161e;
-            --bg-tertiary: #1c1c26;
-            --bg-hover: #242433;
-            --text-primary: #ffffff;
-            --text-secondary: #9ca3af;
-            --text-muted: #7d8592;
-            --accent: #5f62ed;
-            --accent-hover: #818cf8;
-            --accent-strong: #4f46e5;
-            --success: #22c55e;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --border: #2a2a36;
-            --shadow: rgba(0, 0, 0, 0.3);
+            --bg-primary: var(--bg);
+            --bg-secondary: var(--bg-elevated);
+            --text-primary: var(--text);
+            --text-muted: var(--text-faint);
+            --shadow: var(--shadow-color);
             --radius: 8px;
             --radius-lg: 12px;
         }
@@ -115,7 +108,7 @@
 
         .nav-link.active {
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .nav-link svg {
@@ -144,7 +137,7 @@
             pointer-events: none;
             border: 2px solid var(--accent-hover);
             border-radius: var(--radius);
-            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.38), 0 0 0 4px rgba(99, 102, 241, 0.3);
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.38), 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
             transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease, opacity 0.2s ease;
         }
 
@@ -621,7 +614,7 @@
 
         .field-inherited .toggle input:checked + .toggle-slider {
             opacity: 0.6;
-            background: rgba(99, 102, 241, 0.5);
+            background: color-mix(in srgb, var(--accent) 50%, transparent);
         }
 
         .field-inherited .tags-input {
@@ -666,7 +659,7 @@
         .form-select:focus {
             outline: 2px solid transparent;
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(95, 98, 237, 0.18);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
         }
 
         .form-input::placeholder {
@@ -766,7 +759,7 @@
 
         .btn-primary {
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .btn-primary:hover {
@@ -970,7 +963,7 @@
             gap: 0.375rem;
             padding: 0.375rem 0.75rem;
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
             border: none;
             border-radius: var(--radius);
             font-size: 0.8125rem;
@@ -1022,8 +1015,8 @@
             align-items: center;
             gap: 0.5rem;
             padding: 0.75rem 1rem;
-            background: rgba(99, 102, 241, 0.1);
-            border: 1px solid rgba(99, 102, 241, 0.3);
+            background: color-mix(in srgb, var(--accent) 10%, transparent);
+            border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
             border-radius: var(--radius);
             color: var(--accent);
             font-size: 0.875rem;
@@ -1166,7 +1159,7 @@
             gap: 0.25rem;
             padding: 0.25rem 0.5rem;
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
             border-radius: 4px;
             font-size: 0.8125rem;
             max-width: 100%;
@@ -1317,7 +1310,7 @@
         .checkbox-option:has(input:checked) {
             background: var(--accent);
             border-color: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .checkbox-option input[type="checkbox"] {
@@ -1359,7 +1352,7 @@
             gap: 0.25rem;
             padding: 0.25rem 0.5rem;
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
             border-radius: 4px;
             font-size: 0.8125rem;
         }
@@ -1473,7 +1466,7 @@
         .multiselect-option.selected {
             background: var(--accent);
             border-color: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .multiselect-option input[type="checkbox"] {
@@ -1843,12 +1836,12 @@
             z-index: 2200;
             transform: translate(-50%, -50%);
             width: min(42rem, calc(100vw - 2rem));
-            color: rgba(255, 255, 255, 0.92);
+            color: rgb(var(--tint-rgb) / 0.92);
             font-size: clamp(2.5rem, 8vw, 6rem);
             font-weight: 800;
             letter-spacing: 0;
             text-align: center;
-            text-shadow: 0 0 30px rgba(99, 102, 241, 0.55);
+            text-shadow: 0 0 30px color-mix(in srgb, var(--accent) 55%, transparent);
             opacity: 0;
             animation: stormEggTitle 2.8s ease forwards;
         }
@@ -2388,6 +2381,37 @@
             border-top: 1px solid var(--border);
         }
 
+        .admin-sidebar-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .admin-sidebar-meta .admin-sidebar-version {
+            margin: 0;
+        }
+
+        .theme-picker select {
+            font-size: 12px;
+            padding: 0.2rem 0.4rem;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+        }
+
         .admin-sidebar-user {
             display: grid;
             grid-template-columns: 36px minmax(0, 1fr) 44px;
@@ -2404,7 +2428,7 @@
             flex: 0 0 auto;
             border-radius: 50%;
             background: var(--accent);
-            color: #fff;
+            color: var(--accent-contrast);
             font-size: 0.8125rem;
             font-weight: 600;
         }
@@ -2840,7 +2864,10 @@
                     </span>
                     <a href="{{.BasePath}}/logout" class="admin-sidebar-logout" aria-label="Sign out" title="Sign out">↗</a>
                 </div>
-                <div class="admin-sidebar-version">v{{.Version}}</div>
+                <div class="admin-sidebar-meta">
+                    <span class="admin-sidebar-version">v{{.Version}}</span>
+                    <label class="theme-picker"><span class="visually-hidden">Theme</span><select data-theme-picker aria-label="Theme"></select></label>
+                </div>
             </footer>
         </aside>
 

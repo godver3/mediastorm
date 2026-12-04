@@ -99,7 +99,7 @@ export function ServicesShelf({
             }}
             className={cn(
               'flex h-16 w-32 shrink-0 items-center justify-center rounded-card border px-4 transition',
-              'bg-[#0d0d12] hover:border-line-strong focus-visible:outline-2 focus-visible:outline-accent',
+              'bg-elevated hover:border-line-strong focus-visible:outline-2 focus-visible:outline-accent',
               s.id === service.id
                 ? 'border-accent shadow-[0_0_0_1px_var(--accent)]'
                 : 'border-line opacity-70 hover:opacity-100',

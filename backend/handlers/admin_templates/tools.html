@@ -1900,7 +1900,9 @@
     </div>
 </section>
 {{end}}
+{{end}}
 
+{{define "styles"}}
 <style>
     /* Profile messages: no native client consumes /api/clients/messages yet. */
     #profileMessageSection { display: none !important; }
@@ -2020,11 +2022,11 @@
     }
     /* Link styling - consistent light grey with underline */
     a {
-        color: #9ca3af;
+        color: var(--text-secondary);
         text-decoration: underline;
     }
     a:visited {
-        color: #9ca3af;
+        color: var(--text-secondary);
     }
     a:hover {
         color: #d1d5db;
@@ -2424,7 +2426,7 @@
         padding: 1rem;
         border: 1px solid var(--border);
         border-radius: 10px;
-        background: rgba(99, 102, 241, 0.08);
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
     }
     #jellyfinBridgeSection .jf-group-title { margin: 0 0 0.25rem; font-size: 0.9rem; font-weight: 600; }
     #jellyfinBridgeSection .jf-group-description { margin: 0 0 1rem; font-size: 0.8rem; color: var(--text-secondary); }
@@ -2451,13 +2453,13 @@
     #jellyfinBridgeSection .jf-actions { display: flex; justify-content: flex-end; }
     #jellyfinBridgeSection .jf-webclient { margin: 0 0 1rem; font-size: 0.8rem; color: var(--text-secondary); }
     #jellyfinBridgeSection .jf-webclient-state { margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border); font-weight: 500; }
-    #jellyfinBridgeSection .jf-webclient-state.found { color: var(--success, #22c55e); border-color: rgba(34, 197, 94, 0.35); }
-    #jellyfinBridgeSection .jf-webclient-state.missing { color: var(--warning, #f59e0b); border-color: rgba(245, 158, 11, 0.35); }
+    #jellyfinBridgeSection .jf-webclient-state.found { color: var(--success); border-color: rgba(34, 197, 94, 0.35); }
+    #jellyfinBridgeSection .jf-webclient-state.missing { color: var(--warning); border-color: rgba(245, 158, 11, 0.35); }
     #jellyfinBridgeSection .jf-webclient-update { margin: 0 0 0.6rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     #jellyfinBridgeSection .jf-webclient summary { cursor: pointer; font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem; }
     #jellyfinBridgeSection .jf-webclient ol { margin: 0.5rem 0 0.5rem 1.25rem; padding: 0; }
     #jellyfinBridgeSection .jf-webclient li { margin-bottom: 0.6rem; }
-    #jellyfinBridgeSection .jf-webclient pre { margin: 0.4rem 0; padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--bg-primary, rgba(0,0,0,0.3)); border: 1px solid var(--border); overflow-x: auto; }
+    #jellyfinBridgeSection .jf-webclient pre { margin: 0.4rem 0; padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--bg-primary); border: 1px solid var(--border); overflow-x: auto; }
     #jellyfinBridgeSection .jf-webclient code { font-size: 0.78rem; }
     #jellyfinBridgeSection.jf-off #jellyfinBridgeFields { opacity: 0.6; }
     #jellyfinBridgeSection .jf-test-address { grid-column: 1 / -1; }
@@ -2466,8 +2468,8 @@
     #jellyfinBridgeSection .jf-test-results:empty { display: none; }
     #jellyfinBridgeSection .jf-test-results li { display: flex; gap: 0.6rem; align-items: baseline; font-size: 0.82rem; line-height: 1.35; }
     #jellyfinBridgeSection .jf-test-results .jf-check-state { flex: 0 0 3.2rem; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.03em; }
-    #jellyfinBridgeSection .jf-test-results .ok .jf-check-state { color: var(--success, #22c55e); }
-    #jellyfinBridgeSection .jf-test-results .warn .jf-check-state { color: var(--warning, #f59e0b); }
+    #jellyfinBridgeSection .jf-test-results .ok .jf-check-state { color: var(--success); }
+    #jellyfinBridgeSection .jf-test-results .warn .jf-check-state { color: var(--warning); }
     #jellyfinBridgeSection .jf-test-results .fail .jf-check-state { color: var(--danger); }
     #jellyfinBridgeSection .jf-test-results .skip .jf-check-state { color: var(--text-secondary); }
     #jellyfinBridgeSection .jf-test-results .jf-check-name { font-weight: 600; margin-right: 0.35rem; }
@@ -2638,7 +2640,7 @@
         text-transform: uppercase;
     }
     .type-badge.movie {
-        background: rgba(99, 102, 241, 0.2);
+        background: color-mix(in srgb, var(--accent) 20%, transparent);
         color: var(--accent);
     }
     .type-badge.series {
@@ -6267,10 +6269,10 @@ function safeProfileColor(c, fallback) {
                         <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; flex: 1;">
                             <h3 style="margin: 0;">${escapeHtml(task.name || taskTypeLabel)}</h3>
                             <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
-                                <span class="type-badge" style="background: rgba(99, 102, 241, 0.2); color: var(--accent); font-size: 0.7rem;">${taskTypeLabel}</span>
-                                ${listTypeLabel ? `<span class="type-badge" style="background: rgba(99, 102, 241, 0.1); color: var(--accent); font-size: 0.65rem;">${listTypeLabel}</span>` : ''}
+                                <span class="type-badge" style="background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font-size: 0.7rem;">${taskTypeLabel}</span>
+                                ${listTypeLabel ? `<span class="type-badge" style="background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); font-size: 0.65rem;">${listTypeLabel}</span>` : ''}
                                 ${task.config && task.config.dryRun === 'true' ? `<span class="type-badge" style="background: rgba(251, 191, 36, 0.2); color: #fbbf24; font-size: 0.65rem;">DRY RUN</span>` : ''}
-                                ${task.frequency === 'once' ? `<span class="type-badge" style="background: rgba(99, 102, 241, 0.15); color: var(--text-muted); font-size: 0.65rem;">ONE-TIME</span>` : ''}
+                                ${task.frequency === 'once' ? `<span class="type-badge" style="background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--text-muted); font-size: 0.65rem;">ONE-TIME</span>` : ''}
                                 ${task.frequency === 'once' && !task.enabled && task.lastRunAt ? `<span class="type-badge" style="background: rgba(16, 185, 129, 0.2); color: var(--success); font-size: 0.65rem;">COMPLETED</span>` : ''}
                             </div>
                         </div>
@@ -6316,7 +6318,7 @@ function safeProfileColor(c, fallback) {
                             <span class="status-badge ${statusClass}" style="font-size: 0.75rem;">${statusLabel}</span>
                             <span class="text-muted" style="font-size: 0.8125rem;">Last: ${lastRunLabel}</span>
                             ${task.itemsImported > 0 && task.type !== 'backup' ? `<span class="text-muted" style="font-size: 0.8125rem;">${task.itemsImported} items ${task.type === 'prewarm' ? 'warmed' : 'synced'}</span>` : ''}
-                            ${task.dryRunDetails ? `<button class="btn btn-sm" onclick="showDryRunResults('${task.id}')" style="padding: 0.15rem 0.5rem; font-size: 0.75rem; background: rgba(99, 102, 241, 0.2); color: var(--accent);">View Dry Run Results</button>` : ''}
+                            ${task.dryRunDetails ? `<button class="btn btn-sm" onclick="showDryRunResults('${task.id}')" style="padding: 0.15rem 0.5rem; font-size: 0.75rem; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent);">View Dry Run Results</button>` : ''}
                             ${task.lastError ? `<span style="color: var(--danger); font-size: 0.8125rem;">${escapeHtml(scheduledTaskErrorSummary(task.lastError))}</span>` : ''}
                         </div>
                         <div class="task-card-actions" style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
@@ -7501,7 +7503,7 @@ function safeProfileColor(c, fallback) {
         } else {
             addList.innerHTML = toAdd.map(item => `
                 <div style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem; border-bottom: 1px solid var(--border);">
-                    <span class="type-badge" style="background: rgba(99, 102, 241, 0.2); color: var(--accent); font-size: 0.7rem; text-transform: uppercase;">${escapeHtml(item.mediaType)}</span>
+                    <span class="type-badge" style="background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font-size: 0.7rem; text-transform: uppercase;">${escapeHtml(item.mediaType)}</span>
                     <span>${escapeHtml(item.name)}</span>
                 </div>
             `).join('');
@@ -7763,8 +7765,8 @@ function safeProfileColor(c, fallback) {
                     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; flex: 1;">
                         <h3 style="margin: 0;">Metadata Cache Manager</h3>
                         <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
-                            <span class="type-badge" style="background: rgba(99, 102, 241, 0.2); color: var(--accent); font-size: 0.7rem;">Trending</span>
-                            <span class="type-badge" style="background: rgba(99, 102, 241, 0.1); color: var(--accent); font-size: 0.65rem;">TVDB + TMDB</span>
+                            <span class="type-badge" style="background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font-size: 0.7rem;">Trending</span>
+                            <span class="type-badge" style="background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); font-size: 0.65rem;">TVDB + TMDB</span>
                         </div>
                     </div>
                     <span class="status-badge ${statusClass}" style="font-size: 0.75rem; margin-left: auto;">${cm.running ? 'Active' : 'Inactive'}</span>

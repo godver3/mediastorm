@@ -12,13 +12,13 @@
 .onboarding-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
 .onboarding-step-button { width: 100%; min-height: 72px; border: 1px solid var(--border); background: var(--bg-tertiary); color: var(--text-secondary); border-radius: var(--radius); padding: 0.625rem; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 0.5rem; cursor: pointer; text-align: left; transition: border-color 0.2s, background 0.2s, color 0.2s, opacity 0.2s; }
 .onboarding-step-button:hover:not(:disabled) { border-color: var(--accent); color: var(--text-primary); }
-.onboarding-step-button.active { color: var(--text-primary); border-color: var(--accent); background: rgba(99, 102, 241, 0.12); }
+.onboarding-step-button.active { color: var(--text-primary); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .onboarding-step-button.complete { border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.08); color: var(--text-primary); }
 .onboarding-step-button.locked { opacity: 0.55; cursor: not-allowed; }
 .step-topline { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 0.5rem; }
 .step-index { width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--bg-secondary); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; flex-shrink: 0; }
 .onboarding-step-button.complete .step-index { background: var(--success); color: #06140a; }
-.onboarding-step-button.active .step-index { background: var(--accent); color: white; }
+.onboarding-step-button.active .step-index { background: var(--accent); color: var(--accent-contrast); }
 .step-label { font-weight: 600; font-size: 0.82rem; line-height: 1.2; }
 .step-state { font-size: 0.68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .onboarding-step-button.complete .step-state { color: var(--success); }

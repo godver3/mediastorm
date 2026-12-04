@@ -20,8 +20,8 @@
 .search-diagnostics-table th { color: var(--text-secondary); font-weight: 600; }
 .search-diagnostics-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .search-diagnostics-table .empty-row { color: var(--text-muted); text-align: center; }
-.diag-status-pass { color: var(--success, #4caf50); }
-.diag-status-warn { color: var(--warning, #ff9800); }
+.diag-status-pass { color: var(--success); }
+.diag-status-warn { color: var(--warning); }
 .diag-status-fail { max-width: 360px; overflow: hidden; color: var(--error, #f44336); text-overflow: ellipsis; }
 .ranking-guide { margin-bottom: 0.85rem; padding: 0.75rem 0.9rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: 0.8rem; line-height: 1.45; }
 .ranking-guide strong { color: var(--text-primary); }
@@ -239,7 +239,7 @@
 </div>
 
 <!-- Back to Top Button -->
-<button id="backToTopBtn" onclick="scrollToTop()" style="display: none; position: fixed; bottom: 2rem; right: 2rem; z-index: 100; padding: 0.75rem; background: var(--accent); color: white; border: none; border-radius: 50%; cursor: pointer; box-shadow: 0 4px 12px var(--shadow); transition: all 0.2s;" title="Back to top">
+<button id="backToTopBtn" onclick="scrollToTop()" style="display: none; position: fixed; bottom: 2rem; right: 2rem; z-index: 100; padding: 0.75rem; background: var(--accent); color: var(--accent-contrast); border: none; border-radius: 50%; cursor: pointer; box-shadow: 0 4px 12px var(--shadow); transition: all 0.2s;" title="Back to top">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
         <polyline points="18 15 12 9 6 15"/>
     </svg>

@@ -11,6 +11,8 @@ COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci
 COPY web/ ./
+# Shared theme palette (web/src/styles/index.css imports it from ../backend).
+COPY backend/handlers/static/themes.css /backend/handlers/static/themes.css
 RUN npm run build
 
 # Build stage

@@ -15,7 +15,7 @@
     .ll-trail .ll-step { padding: 0.15rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; }
     .ll-trail button.ll-step { cursor: pointer; }
     .ll-trail button.ll-step:hover { color: var(--text-primary); border-color: var(--accent-hover); }
-    .ll-trail .ll-step.current { color: var(--text-primary); border-color: var(--accent); background: rgba(95, 98, 237, 0.16); font-weight: 600; }
+    .ll-trail .ll-step.current { color: var(--text-primary); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
     .ll-explain { margin-top: 0.6rem; }
     .ll-explain b { color: var(--text-primary); font-weight: 600; }
     .ll-level-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
@@ -39,7 +39,7 @@
     .ll-seg-btn + .ll-seg-btn { border-left: 1px solid var(--border); }
     .ll-seg-btn:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-hover); }
     .ll-seg-btn:disabled { cursor: default; opacity: 0.55; }
-    .ll-seg-btn.on { color: #fff; background: var(--accent); font-weight: 600; }
+    .ll-seg-btn.on { color: var(--accent-contrast); background: var(--accent); font-weight: 600; }
     .ll-seg-btn.on.ll-hidden { background: #4b5563; }
     .ll-seg-btn.on.ll-blocked { background: #b91c1c; }
     .ll-columns { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
@@ -55,7 +55,7 @@
     .ll-chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
     .ll-chip { border: 1px solid var(--border); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 0.2rem 0.65rem; font: inherit; font-size: 0.78rem; cursor: pointer; }
     .ll-chip:hover { color: var(--text-primary); }
-    .ll-chip.on { color: var(--text-primary); border-color: var(--accent); background: rgba(95, 98, 237, 0.16); }
+    .ll-chip.on { color: var(--text-primary); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
     .ll-bulk { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; font-size: 0.82rem; color: var(--text-secondary); }
     .ll-bulk .btn { min-height: 0; padding: 0.25rem 0.6rem; font-size: 0.78rem; }
     .ll-bulk label { display: inline-flex; gap: 0.35rem; align-items: center; cursor: pointer; margin-right: 0.25rem; }
@@ -64,7 +64,7 @@
     .ll-list { max-height: 68vh; overflow-y: auto; overscroll-behavior: contain; }
     .ll-row { display: flex; gap: 0.55rem; align-items: center; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
     .ll-row:last-child { border-bottom: 0; }
-    .ll-row.active { background: rgba(95, 98, 237, 0.12); border-left-color: var(--accent); }
+    .ll-row.active { background: color-mix(in srgb, var(--accent) 12%, transparent); border-left-color: var(--accent); }
     .ll-row.hidden .ll-name-text, .ll-row.blocked .ll-name-text { color: var(--text-secondary); }
     .ll-row.blocked .ll-name-text { text-decoration: line-through; }
     .ll-row.dragging { opacity: 0.4; }
@@ -89,13 +89,13 @@
     .ll-meta { font-size: 0.76rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ll-dot { display: inline-block; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--accent-hover); flex: 0 0 auto; }
     .ll-revert { flex: 0 0 auto; border: 1px solid var(--border); background: transparent; color: var(--accent-hover); border-radius: 999px; width: 1.75rem; height: 1.75rem; cursor: pointer; font-size: 0.95rem; line-height: 1; }
-    .ll-revert:hover { color: #fff; border-color: var(--accent-hover); }
+    .ll-revert:hover { color: var(--text-primary); border-color: var(--accent-hover); }
     .ll-revert.none { visibility: hidden; }
-    .ll-logo { flex: 0 0 auto; width: 2.1rem; height: 1.5rem; object-fit: contain; border-radius: 3px; background: rgba(255, 255, 255, 0.04); }
+    .ll-logo { flex: 0 0 auto; width: 2.1rem; height: 1.5rem; object-fit: contain; border-radius: 3px; background: rgb(var(--tint-rgb) / 0.04); }
     .ll-empty { padding: 1.5rem 1rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem; }
     .ll-empty .spinner-small { vertical-align: middle; margin-right: 0.4rem; }
     .ll-more { padding: 0.6rem; text-align: center; }
-    .ll-note { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 0.6rem 0.8rem; margin-bottom: 1rem; font-size: 0.86rem; color: var(--text-secondary); background: rgba(95, 98, 237, 0.06); }
+    .ll-note { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 0.6rem 0.8rem; margin-bottom: 1rem; font-size: 0.86rem; color: var(--text-secondary); background: color-mix(in srgb, var(--accent) 6%, transparent); }
     .ll-note b { color: var(--text-primary); }
     .ll-note.warn { border-left-color: var(--warning); background: rgba(245, 158, 11, 0.06); }
     .ll-pop { position: relative; }

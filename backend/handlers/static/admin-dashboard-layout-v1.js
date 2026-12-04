@@ -396,6 +396,15 @@
         state.layoutURL = state.gridElement.dataset.layoutUrl;
         state.canEdit = state.gridElement.dataset.canEdit === 'true';
         state.detailLevel = localStorage.getItem('mediastorm-dashboard-detail') === 'advanced' ? 'advanced' : 'basic';
+        const embedded = document.getElementById('dashboardLayoutData');
+        if (embedded) {
+            try {
+                initializeGrid(JSON.parse(embedded.textContent));
+                return;
+            } catch (error) {
+                // Fall through to the network fetch.
+            }
+        }
         try {
             const response = await fetch(state.layoutURL, {
                 credentials: 'same-origin',

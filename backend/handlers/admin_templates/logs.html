@@ -6,7 +6,7 @@
         display: flex;
         align-items: flex-start;
         line-height: 1.4;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        border-bottom: 1px solid rgb(var(--tint-rgb) / 0.05);
         padding: 4px 0;
     }
     .log-entry:last-child {
@@ -19,7 +19,7 @@
         margin-right: 12px;
         color: var(--text-muted);
     }
-    .log-time { color: #888; margin-right: 8px; font-size: 0.85em; }
+    .log-time { color: var(--text-secondary); margin-right: 8px; font-size: 0.85em; }
     .log-level { font-weight: bold; margin-right: 8px; min-width: 45px; display: inline-block; }
     .log-level.info { color: #00ca00; }
     .log-level.error { color: #ff3b3b; }
@@ -104,7 +104,7 @@
         }
         .log-msg {
             padding-left: 8px;
-            border-left: 2px solid rgba(255, 255, 255, 0.1);
+            border-left: 2px solid rgb(var(--tint-rgb) / 0.1);
         }
     }
 </style>
@@ -190,7 +190,7 @@
 
     <div class="card-body" style="padding: 0;">
         <div id="logContainer" style="background: #0d1117; color: #c9d1d9; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 12px; padding: 1rem; height: calc(100vh - 330px); overflow-y: auto; white-space: pre-wrap; word-break: break-all;">
-            <div style="color: #666;">Loading logs...</div>
+            <div style="color: var(--text-muted);">Loading logs...</div>
         </div>
     </div>
 
@@ -403,7 +403,7 @@
 
         container.innerHTML = '';
         if (visibleCount === 0) {
-            container.innerHTML = '<div style="color: #666;">No log lines matched the current filters.</div>';
+            container.innerHTML = '<div style="color: var(--text-muted);">No log lines matched the current filters.</div>';
         } else {
             container.appendChild(fragment);
         }

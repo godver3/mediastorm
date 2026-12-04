@@ -7,18 +7,16 @@
     <title>Login - mediastorm Admin</title>
     <link rel="icon" type="image/png" sizes="32x32" href="{{brandingURL "web-icon" "favicon-32.png"}}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{brandingURL "web-icon" "favicon-16.png"}}">
+    <link rel="stylesheet" href="{{staticURL "themes.css"}}">
+    <script src="{{staticURL "themes.js"}}"></script>
     <style>
+        /* Palette comes from the shared themes.css; these alias its tokens. */
         :root {
-            --bg-primary: #0d0d12;
-            --bg-secondary: #16161e;
-            --bg-tertiary: #1c1c26;
-            --text-primary: #ffffff;
-            --text-secondary: #9ca3af;
-            --text-muted: #7d8592;
-            --accent: #5f62ed;
-            --accent-hover: #818cf8;
-            --danger: #ef4444;
-            --border: #2a2a36;
+            --bg-primary: var(--bg);
+            --bg-secondary: var(--bg-elevated);
+            --text-primary: var(--text);
+            --text-muted: var(--text-faint);
+            --shadow: var(--shadow-color);
             --radius: 8px;
             --radius-lg: 12px;
         }
@@ -31,7 +29,7 @@
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            background: radial-gradient(circle at 50% 0%, rgba(95, 98, 237, 0.1), transparent 34rem), var(--bg-primary);
+            background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 34rem), var(--bg-primary);
             color: var(--text-primary);
             min-height: 100vh;
             display: flex;
@@ -123,7 +121,7 @@
         .form-input:focus {
             outline: 2px solid transparent;
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(95, 98, 237, 0.18);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
         }
 
         .btn {
@@ -157,7 +155,7 @@
 
         .btn-primary {
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .btn-primary:hover {

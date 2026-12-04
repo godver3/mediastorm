@@ -247,7 +247,7 @@
     function sourceBadge(source) {
         const colors = {
             watchlist: 'background: rgba(34, 197, 94, 0.1); color: var(--success);',
-            history: 'background: rgba(99, 102, 241, 0.1); color: var(--accent);',
+            history: 'background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent);',
             trending: 'background: rgba(245, 158, 11, 0.1); color: var(--warning);',
             mdblist: 'background: rgba(168, 85, 247, 0.1); color: #a855f7;',
         };
@@ -500,7 +500,7 @@
             const isTomorrow = relDate === 'Tomorrow';
 
             html += '<div style="border-bottom: 1px solid var(--border);">';
-            html += '<div style="padding: 0.75rem 1.25rem; background: ' + (isToday ? 'rgba(99, 102, 241, 0.08)' : 'var(--bg-secondary)') + '; display: flex; align-items: center; justify-content: space-between;">';
+            html += '<div style="padding: 0.75rem 1.25rem; background: ' + (isToday ? 'color-mix(in srgb, var(--accent) 8%, transparent)' : 'var(--bg-secondary)') + '; display: flex; align-items: center; justify-content: space-between;">';
             html += '<div style="font-weight: 600; font-size: 0.875rem;' + (isToday ? ' color: var(--accent);' : '') + '">' + relDate + '</div>';
             html += '<div style="font-size: 0.8125rem; color: var(--text-muted);">' + fullDate + ' &middot; ' + items.length + ' item' + (items.length !== 1 ? 's' : '') + '</div>';
             html += '</div>';
@@ -642,8 +642,8 @@
                 ? '1px solid var(--accent)'
                 : (isSelectedMonth ? '1px solid var(--border)' : '1px dashed var(--border)');
             const backgroundStyle = isToday
-                ? 'rgba(99, 102, 241, 0.06)'
-                : (isSelectedMonth ? 'var(--bg-secondary)' : 'rgba(255, 255, 255, 0.02)');
+                ? 'color-mix(in srgb, var(--accent) 6%, transparent)'
+                : (isSelectedMonth ? 'var(--bg-secondary)' : 'rgb(var(--tint-rgb) / 0.02)');
             const opacityStyle = isSelectedMonth ? '1' : '0.82';
 
             html += '<div style="min-height: 140px; padding: 0.6rem; border: ' + borderStyle + '; border-radius: var(--radius); background: ' + backgroundStyle + '; display: flex; flex-direction: column; gap: 0.5rem; opacity: ' + opacityStyle + ';">';
@@ -663,8 +663,8 @@
                 aggregatedItems.slice(0, 4).forEach(item => {
                     const palette = item.mediaType === 'series'
                         ? {
-                            background: 'rgba(99, 102, 241, 0.12)',
-                            border: 'rgba(99, 102, 241, 0.35)',
+                            background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                            border: 'color-mix(in srgb, var(--accent) 35%, transparent)',
                             accent: 'var(--accent)',
                         }
                         : {

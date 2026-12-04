@@ -260,7 +260,7 @@
             const statusColor = {
                 queued: '#6b7280', searching: '#f59e0b', resolving: '#3b82f6',
                 probing: '#8b5cf6', ready: '#10b981', failed: '#ef4444', expired: '#9ca3af'
-            }[entry.status] || '#6b7280';
+            }[entry.status] || 'var(--text-muted)';
 
             let titleDisplay = escapeHtml(entry.titleName || 'Unknown');
             if (entry.targetEpisode && entry.targetEpisode.seasonNumber > 0) {

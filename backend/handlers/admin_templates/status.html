@@ -13,10 +13,10 @@
     align-items: center;
     margin-bottom: 1.5rem;
     padding: 1rem 3.25rem 1rem 1rem;
-    border: 1px solid rgba(99, 102, 241, 0.35);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
     border-radius: var(--radius-lg);
     background:
-        linear-gradient(135deg, rgba(99, 102, 241, 0.18), rgba(41, 171, 224, 0.1)),
+        linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, transparent), rgba(41, 171, 224, 0.1)),
         var(--bg-secondary);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
 }
@@ -65,12 +65,12 @@
     height: 24px;
     overflow: hidden;
     border-radius: 4px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgb(var(--tint-rgb) / 0.14);
     text-decoration: none;
     font-size: 0.75rem;
     font-weight: 700;
     line-height: 1;
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+    box-shadow: 0 1px 0 rgb(var(--tint-rgb) / 0.08) inset;
 }
 
 .donation-link-label,
@@ -82,8 +82,8 @@
 }
 
 .donation-link-label {
-    background: #555;
-    color: #fff;
+    background: var(--border);
+    color: var(--text-primary);
 }
 
 .donation-link-value {
@@ -109,7 +109,7 @@
     width: 2rem;
     height: 2rem;
     padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgb(var(--tint-rgb) / 0.12);
     border-radius: var(--radius);
     background: rgba(0, 0, 0, 0.18);
     color: var(--text-secondary);
@@ -142,7 +142,7 @@
     border: 1px solid rgba(245, 158, 11, 0.42);
     border-radius: var(--radius-lg);
     background:
-        linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(99, 102, 241, 0.08)),
+        linear-gradient(135deg, rgba(245, 158, 11, 0.16), color-mix(in srgb, var(--accent) 8%, transparent)),
         var(--bg-secondary);
 }
 
@@ -211,7 +211,7 @@
     width: 2rem;
     height: 2rem;
     padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgb(var(--tint-rgb) / 0.12);
     border-radius: var(--radius);
     background: rgba(0, 0, 0, 0.18);
     color: var(--text-secondary);
@@ -435,7 +435,7 @@
 
 .dashboard-toolbar .settings-level-btn.active {
     color: var(--text-primary);
-    background: rgba(99, 102, 241, 0.15);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
     border-color: var(--accent);
 }
 
@@ -498,7 +498,7 @@
 .dashboard-v4 .dashboard-update-banner {
     padding: 0.75rem 3.25rem 0.75rem 1rem;
     border-radius: 8px;
-    background: rgba(99, 102, 241, 0.08);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
     box-shadow: none;
 }
 
@@ -764,8 +764,8 @@ body.numbers-station-open {
 
 .numbers-station-sender::before {
     background:
-        repeating-radial-gradient(circle at 17% 31%, rgba(255, 255, 255, 0.24) 0 1px, transparent 1px 4px),
-        repeating-linear-gradient(93deg, rgba(34, 197, 94, 0.18) 0 1px, rgba(255, 255, 255, 0.08) 1px 2px, transparent 2px 5px);
+        repeating-radial-gradient(circle at 17% 31%, rgb(var(--tint-rgb) / 0.24) 0 1px, transparent 1px 4px),
+        repeating-linear-gradient(93deg, rgba(34, 197, 94, 0.18) 0 1px, rgb(var(--tint-rgb) / 0.08) 1px 2px, transparent 2px 5px);
     background-size: 7px 5px, 11px 9px;
     opacity: 0.04;
     mix-blend-mode: screen;
@@ -1118,7 +1118,7 @@ body.numbers-station-open {
     gap: 0.75rem;
     align-items: start;
     padding: 0.625rem 0;
-    border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+    border-top: 1px solid var(--border-color, rgb(var(--tint-rgb) / 0.08));
 }
 .dashboard-troubleshooter-item:first-child { border-top: none; padding-top: 0; }
 .dashboard-troubleshooter-dot { width: 0.6rem; height: 0.6rem; margin-top: 0.4rem; border-radius: 50%; background: var(--text-muted); }
@@ -1131,6 +1131,806 @@ body.numbers-station-open {
     .dashboard-troubleshooter-item { grid-template-columns: auto minmax(0, 1fr); }
     .dashboard-troubleshooter-fix { grid-column: 2; justify-self: start; }
 }
+</style>
+<style>
+    /* View toggle buttons */
+    .view-toggle-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 28px;
+        background: transparent;
+        border: none;
+        border-radius: calc(var(--radius) - 2px);
+        color: var(--text-muted);
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .view-toggle-btn:hover {
+        color: var(--text-secondary);
+        background: var(--bg-hover);
+    }
+    .view-toggle-btn.active {
+        background: var(--accent);
+        color: var(--accent-contrast);
+    }
+    .view-toggle-btn svg {
+        stroke: currentColor;
+    }
+    .view-toggle-btn.active svg {
+        stroke: white;
+    }
+
+    .live-limits-table td:last-child {
+        max-width: 320px;
+        white-space: normal;
+    }
+
+    .watch-time-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .watch-time-stat {
+        padding: 0.875rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--bg-tertiary);
+        min-width: 0;
+    }
+
+    .watch-time-value {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        line-height: 1.1;
+        white-space: nowrap;
+    }
+
+    .watch-time-label,
+    .watch-time-note {
+        color: var(--text-muted);
+        font-size: 0.75rem;
+    }
+
+    .watch-time-label {
+        margin-top: 0.35rem;
+    }
+
+    .watch-time-note {
+        margin: 0.875rem 0 0;
+    }
+
+    .watch-time-chart {
+        margin-top: 1rem;
+        padding: 0.875rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--bg-secondary);
+    }
+
+    .watch-time-chart-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        color: var(--text-secondary);
+        font-size: 0.75rem;
+        font-weight: 600;
+        margin-bottom: 0.625rem;
+    }
+
+    .watch-time-chart-title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+
+    .watch-time-chart-range {
+        width: auto;
+        min-width: 8.25rem;
+        max-width: 9.5rem;
+        padding: 0.3rem 1.75rem 0.3rem 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 500;
+    }
+
+    .watch-time-chart-header span:last-child {
+        color: var(--text-muted);
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    .watch-time-chart-bar {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        height: 2rem;
+        overflow: hidden;
+        border-radius: calc(var(--radius) - 2px);
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+    }
+
+    .watch-time-chart-segment {
+        min-width: 2px;
+        transition: width 0.25s ease;
+    }
+
+    .watch-time-chart-segment {
+        background: var(--text-muted);
+    }
+
+    .watch-time-chart-empty {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+        font-size: 0.75rem;
+    }
+
+    .watch-time-chart-legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+        gap: 0.625rem;
+        margin-top: 0.75rem;
+    }
+
+    .watch-time-chart-legend-item {
+        min-width: 0;
+        color: var(--text-muted);
+        font-size: 0.72rem;
+    }
+
+    .watch-time-chart-legend-label {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        min-width: 0;
+        margin-bottom: 0.15rem;
+    }
+
+    .watch-time-chart-swatch {
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 999px;
+        flex: 0 0 auto;
+    }
+
+    .watch-time-chart-legend-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .watch-time-chart-legend-value {
+        color: var(--text-secondary);
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .recent-watch-list {
+        display: grid;
+        gap: 0.5rem;
+    }
+
+    .recent-watch-item {
+        display: grid;
+        grid-template-columns: 112px minmax(0, 1fr) auto;
+        gap: 0.75rem;
+        align-items: center;
+        padding: 0.65rem 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .recent-watch-item:last-child {
+        border-bottom: 0;
+    }
+
+    .recent-watch-artwork {
+        width: 112px;
+        aspect-ratio: 16 / 9;
+        border-radius: var(--radius);
+        overflow: hidden;
+        background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-primary) 100%);
+        border: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+        flex: 0 0 auto;
+    }
+
+    .recent-watch-artwork img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .recent-watch-artwork svg {
+        width: 28px;
+        height: 28px;
+        opacity: 0.45;
+    }
+
+    .recent-watch-title {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .recent-watch-subtitle {
+        margin-top: 0.2rem;
+        color: var(--text-muted);
+        font-size: 0.75rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .recent-watch-profile {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.2rem 0.45rem;
+        border-radius: 999px;
+        background: var(--bg-tertiary);
+        color: var(--text-secondary);
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
+
+    .recent-watch-profile-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 999px;
+        background: var(--accent);
+    }
+
+    @media (max-width: 640px) {
+        .watch-time-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .watch-time-chart-legend {
+            grid-template-columns: 1fr;
+        }
+
+        .recent-watch-item {
+            grid-template-columns: 88px minmax(0, 1fr);
+        }
+
+        .recent-watch-artwork {
+            width: 88px;
+        }
+
+        .recent-watch-profile {
+            grid-column: 2;
+            justify-self: start;
+        }
+
+        .live-limits-card .card-header {
+            padding: 1rem 1.25rem;
+        }
+
+        .live-limits-card .card-body {
+            padding: 1rem;
+        }
+
+        .live-limits-table {
+            min-width: 560px;
+        }
+
+        .live-limits-table th,
+        .live-limits-table td {
+            padding: 0.625rem 0.75rem;
+            font-size: 0.8125rem;
+            line-height: 1.3;
+        }
+
+        .live-limits-table th {
+            font-size: 0.6875rem;
+        }
+
+        .live-limits-table td:last-child {
+            max-width: 220px;
+            white-space: normal;
+        }
+    }
+
+    /* Media card grid */
+    .stream-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 220px));
+        gap: 1rem;
+    }
+
+    /* Mobile: poster-style cards in a 2-column grid */
+    @media (max-width: 640px) {
+        .stream-cards-grid {
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.75rem;
+        }
+    }
+
+    /* Media card */
+    .stream-card {
+        background: var(--bg-tertiary);
+        border: 1px solid transparent;
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+    }
+    .stream-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px var(--shadow);
+    }
+    .stream-card.stream-kind-live {
+        border-color: rgba(34, 197, 94, 0.45);
+    }
+    .stream-card.stream-kind-episode {
+        border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+    }
+    .stream-card.stream-kind-movie {
+        border-color: rgba(245, 158, 11, 0.34);
+    }
+    .stream-card-terminate,
+    .stream-table-terminate {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 6px;
+        background: rgba(239, 68, 68, 0.12);
+        color: #ef4444;
+        cursor: pointer;
+        transition: background 0.2s, color 0.2s, opacity 0.2s;
+    }
+    .stream-card-terminate:hover,
+    .stream-table-terminate:hover {
+        background: #ef4444;
+        color: white;
+    }
+    .stream-card-terminate:disabled,
+    .stream-table-terminate:disabled {
+        cursor: default;
+        opacity: 0.55;
+    }
+    .stream-card-terminate {
+        position: absolute;
+        top: 0.5rem;
+        left: 0.5rem;
+        z-index: 2;
+        background: rgba(0, 0, 0, 0.7);
+        color: white;
+        backdrop-filter: blur(4px);
+    }
+    .stream-card-terminate:hover {
+        background: #ef4444;
+    }
+    .stream-card-terminate svg,
+    .stream-table-terminate svg {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+    }
+
+    .stream-card-media {
+        position: relative;
+        aspect-ratio: 2 / 3;
+        background: var(--bg-primary);
+        overflow: hidden;
+        cursor: pointer;
+    }
+    .stream-card-media:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+    }
+
+    /* Mobile: smaller text/badges */
+    @media (max-width: 640px) {
+        .stream-card-content {
+            padding: 0.625rem;
+        }
+        .stream-card-title {
+            font-size: 0.8125rem;
+        }
+        .stream-card-subtitle {
+            font-size: 0.75rem;
+        }
+        .stream-card-meta {
+            font-size: 0.6875rem;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.25rem;
+        }
+        .stream-card-badges {
+            top: 0.375rem;
+            right: 0.375rem;
+        }
+        .stream-card-badge {
+            font-size: 0.5625rem;
+            padding: 0.0625rem 0.25rem;
+        }
+        .stream-card-live-badge {
+            font-size: 0.5625rem;
+            padding: 0.125rem 0.375rem;
+        }
+        .stream-card-profile {
+            bottom: 0.375rem;
+            left: 0.375rem;
+            font-size: 0.5625rem;
+            padding: 0.125rem 0.375rem;
+        }
+        .stream-card-profile svg {
+            width: 10px;
+            height: 10px;
+        }
+    }
+    .stream-card-poster {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .stream-card-poster-placeholder {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-primary) 100%);
+    }
+    .stream-card-poster-placeholder svg {
+        width: 48px;
+        height: 48px;
+        color: var(--text-muted);
+        opacity: 0.5;
+    }
+
+    .stream-card-live-badge {
+        position: absolute;
+        top: 0.5rem;
+        left: 0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.25rem 0.5rem;
+        background: rgba(239, 68, 68, 0.9);
+        color: white;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        border-radius: 4px;
+        letter-spacing: 0.025em;
+    }
+    .stream-card-profile {
+        position: absolute;
+        bottom: 0.5rem;
+        left: 0.5rem;
+        right: 0.5rem;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.25rem;
+        padding: 0.25rem 0.5rem;
+        background: rgba(0, 0, 0, 0.75);
+        color: white;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        border-radius: 4px;
+        backdrop-filter: blur(4px);
+    }
+    .stream-card-profile svg {
+        opacity: 0.8;
+        margin-top: 1px;
+        flex: 0 0 auto;
+    }
+    .stream-card-profile-copy {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-width: 0;
+        line-height: 1.2;
+    }
+    .stream-card-profile-name,
+    .stream-card-device {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .stream-card-device {
+        margin-top: 0.125rem;
+        color: rgb(var(--tint-rgb) / 0.72);
+        font-size: 0.625rem;
+        font-weight: 400;
+    }
+    .stream-table-profile {
+        width: 200px;
+        min-width: 160px;
+        max-width: 240px;
+        font-size: 0.8125rem;
+    }
+    .stream-table-profile-name,
+    .stream-table-device {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .stream-table-device {
+        margin-top: 0.2rem;
+        color: var(--text-muted);
+        font-size: 0.75rem;
+    }
+    .stream-card-file-overlay {
+        position: absolute;
+        inset: auto 0 0 0;
+        z-index: 4;
+        padding: 0.75rem;
+        background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.58));
+        color: white;
+        font-size: 0.75rem;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+        opacity: 0;
+        transform: translateY(100%);
+        transition: opacity 0.18s, transform 0.18s;
+        pointer-events: none;
+    }
+    .stream-card.show-filename .stream-card-file-overlay {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    .stream-card-live-badge::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        background: white;
+        border-radius: 50%;
+        animation: pulse-live 1.5s infinite;
+    }
+    @keyframes pulse-live {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+
+    .stream-card-badges {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
+        display: flex;
+        gap: 0.25rem;
+    }
+    .stream-card-badge {
+        padding: 0.125rem 0.375rem;
+        font-size: 0.625rem;
+        font-weight: 600;
+        border-radius: 4px;
+    }
+    .stream-card-badge.dv {
+        background: rgba(139, 92, 246, 0.9);
+        color: white;
+    }
+    .stream-card-badge.hdr {
+        background: rgba(245, 158, 11, 0.9);
+        color: white;
+    }
+    .stream-card-badge.hls {
+        background: rgba(34, 197, 94, 0.9);
+        color: white;
+    }
+    .stream-card-badge.direct {
+        background: color-mix(in srgb, var(--accent) 90%, transparent);
+        color: white;
+    }
+    .stream-card-badge.paused {
+        background: rgba(156, 163, 175, 0.9);
+        color: white;
+    }
+    .stream-card-badge.buffering {
+        background: rgba(245, 158, 11, 0.9);
+        color: white;
+    }
+    .stream-card-badge.shared {
+        background: rgba(14, 165, 233, 0.9);
+        color: white;
+    }
+    .stream-card-badge.direct-link {
+        background: rgba(16, 185, 129, 0.9);
+        color: white;
+    }
+    .stream-card-badge.service {
+        background: rgba(17, 24, 39, 0.88);
+        color: white;
+    }
+
+    .stream-card.paused {
+        opacity: 0.6;
+    }
+    .stream-card.paused .stream-card-live-badge {
+        background: rgba(156, 163, 175, 0.9);
+    }
+
+    .stream-card-content {
+        padding: 0.875rem;
+    }
+    .stream-card-heading {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.35rem;
+        min-width: 0;
+    }
+    .stream-card-title {
+        min-width: 0;
+        flex: 1 1 auto;
+        font-weight: 600;
+        font-size: 0.9375rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .stream-card-subtitle {
+        font-size: 0.8125rem;
+        color: var(--text-secondary);
+        margin-bottom: 0.5rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .stream-card-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+    }
+    .stream-card-meta-secondary {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+    .stream-card-meta-item {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+    .stream-card-meta-item svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    .stream-card-progress {
+        height: 3px;
+        background: var(--bg-primary);
+        margin-top: 0.75rem;
+        border-radius: 2px;
+        overflow: hidden;
+    }
+    .stream-card-progress-bar {
+        height: 100%;
+        background: var(--accent);
+        transition: width 0.3s;
+    }
+    .stream-type-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        max-width: 100%;
+        padding: 0.125rem 0.4rem;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        font-size: 0.625rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-transform: uppercase;
+        letter-spacing: 0;
+        white-space: nowrap;
+        flex: 0 0 auto;
+        vertical-align: middle;
+    }
+    .stream-type-chip svg {
+        width: 0.75rem;
+        height: 0.75rem;
+        flex: 0 0 auto;
+        stroke: currentColor;
+    }
+    .stream-type-chip.live {
+        background: rgba(34, 197, 94, 0.16);
+        border-color: rgba(34, 197, 94, 0.4);
+        color: #22c55e;
+    }
+    .stream-type-chip.live::before {
+        content: '';
+        width: 0.375rem;
+        height: 0.375rem;
+        border-radius: 999px;
+        background: currentColor;
+        animation: pulse-live 1.5s infinite;
+    }
+    .stream-type-chip.episode {
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+        color: var(--accent-hover);
+    }
+    .stream-type-chip.movie {
+        background: rgba(245, 158, 11, 0.14);
+        border-color: rgba(245, 158, 11, 0.36);
+        color: #f59e0b;
+    }
+    .stream-type-chip.unknown {
+        background: rgba(156, 163, 175, 0.14);
+        border-color: rgba(156, 163, 175, 0.3);
+        color: var(--text-secondary);
+    }
+    .stream-table-media-heading {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        max-width: 360px;
+        min-width: 0;
+        white-space: nowrap;
+    }
+    .stream-table-media-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .stream-table-media-subtitle {
+        flex: 0 0 auto;
+        color: var(--text-muted);
+        font-size: 0.75rem;
+    }
+    .stream-service-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.125rem 0.4rem;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+        color: var(--accent-hover);
+        font-size: 0.625rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+    .stream-service-badge.usenet {
+        background: rgba(14, 165, 233, 0.14);
+        color: #38bdf8;
+    }
+    .stream-service-badge.stream {
+        background: rgba(34, 197, 94, 0.14);
+        color: #22c55e;
+    }
+    .stream-service-stack {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.2rem;
+    }
+    .stream-debrid-provider {
+        color: var(--text-muted);
+        font-size: 0.625rem;
+        font-weight: 600;
+        line-height: 1.1;
+        white-space: nowrap;
+    }
+    .stream-service-stack.card-service .stream-debrid-provider {
+        padding: 0.1rem 0.3rem;
+        border-radius: 3px;
+        background: rgba(17, 24, 39, 0.88);
+        color: white;
+        text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+    }
 </style>
 {{end}}
 
@@ -1222,6 +2022,7 @@ body.numbers-station-open {
 <div id="dashboardGrid" class="dashboard-grid grid-stack" aria-label="Dashboard modules" data-layout-url="{{.ServerBasePath}}/admin/api/dashboard/layout" data-can-edit="{{.IsAdmin}}">
     <div class="dashboard-grid-loading"><span>Loading dashboard layout…</span></div>
 </div>
+{{if .DashboardLayout}}<script type="application/json" id="dashboardLayoutData">{{.DashboardLayout}}</script>{{end}}
 
 <div class="dashboard-summary-grid" aria-label="Dashboard summary" data-dashboard-module-source hidden>
     <section class="dashboard-summary-card" data-dashboard-module="system-status" data-dashboard-module-label="System Status">
@@ -1979,807 +2780,7 @@ body.numbers-station-open {
 
 {{define "scripts"}}
 <script src="{{.ServerBasePath}}/api/static/gridstack-13.2.0-all.js?v={{buildDigest}}-layout2"></script>
-<script src="{{.ServerBasePath}}/api/static/admin-dashboard-layout-v1.js?v={{buildDigest}}-layout4"></script>
-<style>
-    /* View toggle buttons */
-    .view-toggle-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 28px;
-        background: transparent;
-        border: none;
-        border-radius: calc(var(--radius) - 2px);
-        color: var(--text-muted);
-        cursor: pointer;
-        transition: all 0.2s;
-    }
-    .view-toggle-btn:hover {
-        color: var(--text-secondary);
-        background: var(--bg-hover);
-    }
-    .view-toggle-btn.active {
-        background: var(--accent);
-        color: white;
-    }
-    .view-toggle-btn svg {
-        stroke: currentColor;
-    }
-    .view-toggle-btn.active svg {
-        stroke: white;
-    }
-
-    .live-limits-table td:last-child {
-        max-width: 320px;
-        white-space: normal;
-    }
-
-    .watch-time-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.75rem;
-    }
-
-    .watch-time-stat {
-        padding: 0.875rem;
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        background: var(--bg-tertiary);
-        min-width: 0;
-    }
-
-    .watch-time-value {
-        font-size: 1.35rem;
-        font-weight: 700;
-        color: var(--text-primary);
-        line-height: 1.1;
-        white-space: nowrap;
-    }
-
-    .watch-time-label,
-    .watch-time-note {
-        color: var(--text-muted);
-        font-size: 0.75rem;
-    }
-
-    .watch-time-label {
-        margin-top: 0.35rem;
-    }
-
-    .watch-time-note {
-        margin: 0.875rem 0 0;
-    }
-
-    .watch-time-chart {
-        margin-top: 1rem;
-        padding: 0.875rem;
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        background: var(--bg-secondary);
-    }
-
-    .watch-time-chart-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        color: var(--text-secondary);
-        font-size: 0.75rem;
-        font-weight: 600;
-        margin-bottom: 0.625rem;
-    }
-
-    .watch-time-chart-title {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        min-width: 0;
-    }
-
-    .watch-time-chart-range {
-        width: auto;
-        min-width: 8.25rem;
-        max-width: 9.5rem;
-        padding: 0.3rem 1.75rem 0.3rem 0.55rem;
-        font-size: 0.72rem;
-        font-weight: 500;
-    }
-
-    .watch-time-chart-header span:last-child {
-        color: var(--text-muted);
-        font-weight: 500;
-        white-space: nowrap;
-    }
-
-    .watch-time-chart-bar {
-        position: relative;
-        display: flex;
-        align-items: stretch;
-        height: 2rem;
-        overflow: hidden;
-        border-radius: calc(var(--radius) - 2px);
-        background: var(--bg-tertiary);
-        border: 1px solid var(--border);
-    }
-
-    .watch-time-chart-segment {
-        min-width: 2px;
-        transition: width 0.25s ease;
-    }
-
-    .watch-time-chart-segment {
-        background: var(--text-muted);
-    }
-
-    .watch-time-chart-empty {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--text-muted);
-        font-size: 0.75rem;
-    }
-
-    .watch-time-chart-legend {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-        gap: 0.625rem;
-        margin-top: 0.75rem;
-    }
-
-    .watch-time-chart-legend-item {
-        min-width: 0;
-        color: var(--text-muted);
-        font-size: 0.72rem;
-    }
-
-    .watch-time-chart-legend-label {
-        display: flex;
-        align-items: center;
-        gap: 0.35rem;
-        min-width: 0;
-        margin-bottom: 0.15rem;
-    }
-
-    .watch-time-chart-swatch {
-        width: 0.55rem;
-        height: 0.55rem;
-        border-radius: 999px;
-        flex: 0 0 auto;
-    }
-
-    .watch-time-chart-legend-name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .watch-time-chart-legend-value {
-        color: var(--text-secondary);
-        font-weight: 600;
-        white-space: nowrap;
-    }
-
-    .recent-watch-list {
-        display: grid;
-        gap: 0.5rem;
-    }
-
-    .recent-watch-item {
-        display: grid;
-        grid-template-columns: 112px minmax(0, 1fr) auto;
-        gap: 0.75rem;
-        align-items: center;
-        padding: 0.65rem 0;
-        border-bottom: 1px solid var(--border);
-    }
-
-    .recent-watch-item:last-child {
-        border-bottom: 0;
-    }
-
-    .recent-watch-artwork {
-        width: 112px;
-        aspect-ratio: 16 / 9;
-        border-radius: var(--radius);
-        overflow: hidden;
-        background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-primary) 100%);
-        border: 1px solid var(--border);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--text-muted);
-        flex: 0 0 auto;
-    }
-
-    .recent-watch-artwork img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-    }
-
-    .recent-watch-artwork svg {
-        width: 28px;
-        height: 28px;
-        opacity: 0.45;
-    }
-
-    .recent-watch-title {
-        font-weight: 600;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .recent-watch-subtitle {
-        margin-top: 0.2rem;
-        color: var(--text-muted);
-        font-size: 0.75rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .recent-watch-profile {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        padding: 0.2rem 0.45rem;
-        border-radius: 999px;
-        background: var(--bg-tertiary);
-        color: var(--text-secondary);
-        font-size: 0.72rem;
-        white-space: nowrap;
-    }
-
-    .recent-watch-profile-dot {
-        width: 0.5rem;
-        height: 0.5rem;
-        border-radius: 999px;
-        background: var(--accent);
-    }
-
-    @media (max-width: 640px) {
-        .watch-time-grid {
-            grid-template-columns: 1fr;
-        }
-
-        .watch-time-chart-legend {
-            grid-template-columns: 1fr;
-        }
-
-        .recent-watch-item {
-            grid-template-columns: 88px minmax(0, 1fr);
-        }
-
-        .recent-watch-artwork {
-            width: 88px;
-        }
-
-        .recent-watch-profile {
-            grid-column: 2;
-            justify-self: start;
-        }
-
-        .live-limits-card .card-header {
-            padding: 1rem 1.25rem;
-        }
-
-        .live-limits-card .card-body {
-            padding: 1rem;
-        }
-
-        .live-limits-table {
-            min-width: 560px;
-        }
-
-        .live-limits-table th,
-        .live-limits-table td {
-            padding: 0.625rem 0.75rem;
-            font-size: 0.8125rem;
-            line-height: 1.3;
-        }
-
-        .live-limits-table th {
-            font-size: 0.6875rem;
-        }
-
-        .live-limits-table td:last-child {
-            max-width: 220px;
-            white-space: normal;
-        }
-    }
-
-    /* Media card grid */
-    .stream-cards-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(180px, 220px));
-        gap: 1rem;
-    }
-
-    /* Mobile: poster-style cards in a 2-column grid */
-    @media (max-width: 640px) {
-        .stream-cards-grid {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 0.75rem;
-        }
-    }
-
-    /* Media card */
-    .stream-card {
-        background: var(--bg-tertiary);
-        border: 1px solid transparent;
-        border-radius: var(--radius-lg);
-        overflow: hidden;
-        transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-    }
-    .stream-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 24px var(--shadow);
-    }
-    .stream-card.stream-kind-live {
-        border-color: rgba(34, 197, 94, 0.45);
-    }
-    .stream-card.stream-kind-episode {
-        border-color: rgba(99, 102, 241, 0.36);
-    }
-    .stream-card.stream-kind-movie {
-        border-color: rgba(245, 158, 11, 0.34);
-    }
-    .stream-card-terminate,
-    .stream-table-terminate {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        border: 0;
-        border-radius: 6px;
-        background: rgba(239, 68, 68, 0.12);
-        color: #ef4444;
-        cursor: pointer;
-        transition: background 0.2s, color 0.2s, opacity 0.2s;
-    }
-    .stream-card-terminate:hover,
-    .stream-table-terminate:hover {
-        background: #ef4444;
-        color: white;
-    }
-    .stream-card-terminate:disabled,
-    .stream-table-terminate:disabled {
-        cursor: default;
-        opacity: 0.55;
-    }
-    .stream-card-terminate {
-        position: absolute;
-        top: 0.5rem;
-        left: 0.5rem;
-        z-index: 2;
-        background: rgba(0, 0, 0, 0.7);
-        color: white;
-        backdrop-filter: blur(4px);
-    }
-    .stream-card-terminate:hover {
-        background: #ef4444;
-    }
-    .stream-card-terminate svg,
-    .stream-table-terminate svg {
-        width: 16px;
-        height: 16px;
-        stroke: currentColor;
-    }
-
-    .stream-card-media {
-        position: relative;
-        aspect-ratio: 2 / 3;
-        background: var(--bg-primary);
-        overflow: hidden;
-        cursor: pointer;
-    }
-    .stream-card-media:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: -2px;
-    }
-
-    /* Mobile: smaller text/badges */
-    @media (max-width: 640px) {
-        .stream-card-content {
-            padding: 0.625rem;
-        }
-        .stream-card-title {
-            font-size: 0.8125rem;
-        }
-        .stream-card-subtitle {
-            font-size: 0.75rem;
-        }
-        .stream-card-meta {
-            font-size: 0.6875rem;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 0.25rem;
-        }
-        .stream-card-badges {
-            top: 0.375rem;
-            right: 0.375rem;
-        }
-        .stream-card-badge {
-            font-size: 0.5625rem;
-            padding: 0.0625rem 0.25rem;
-        }
-        .stream-card-live-badge {
-            font-size: 0.5625rem;
-            padding: 0.125rem 0.375rem;
-        }
-        .stream-card-profile {
-            bottom: 0.375rem;
-            left: 0.375rem;
-            font-size: 0.5625rem;
-            padding: 0.125rem 0.375rem;
-        }
-        .stream-card-profile svg {
-            width: 10px;
-            height: 10px;
-        }
-    }
-    .stream-card-poster {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .stream-card-poster-placeholder {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-primary) 100%);
-    }
-    .stream-card-poster-placeholder svg {
-        width: 48px;
-        height: 48px;
-        color: var(--text-muted);
-        opacity: 0.5;
-    }
-
-    .stream-card-live-badge {
-        position: absolute;
-        top: 0.5rem;
-        left: 0.5rem;
-        display: flex;
-        align-items: center;
-        gap: 0.375rem;
-        padding: 0.25rem 0.5rem;
-        background: rgba(239, 68, 68, 0.9);
-        color: white;
-        font-size: 0.6875rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        border-radius: 4px;
-        letter-spacing: 0.025em;
-    }
-    .stream-card-profile {
-        position: absolute;
-        bottom: 0.5rem;
-        left: 0.5rem;
-        right: 0.5rem;
-        display: flex;
-        align-items: flex-start;
-        gap: 0.25rem;
-        padding: 0.25rem 0.5rem;
-        background: rgba(0, 0, 0, 0.75);
-        color: white;
-        font-size: 0.6875rem;
-        font-weight: 500;
-        border-radius: 4px;
-        backdrop-filter: blur(4px);
-    }
-    .stream-card-profile svg {
-        opacity: 0.8;
-        margin-top: 1px;
-        flex: 0 0 auto;
-    }
-    .stream-card-profile-copy {
-        display: flex;
-        flex-direction: column;
-        flex: 1 1 auto;
-        min-width: 0;
-        line-height: 1.2;
-    }
-    .stream-card-profile-name,
-    .stream-card-device {
-        display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .stream-card-device {
-        margin-top: 0.125rem;
-        color: rgba(255, 255, 255, 0.72);
-        font-size: 0.625rem;
-        font-weight: 400;
-    }
-    .stream-table-profile {
-        width: 200px;
-        min-width: 160px;
-        max-width: 240px;
-        font-size: 0.8125rem;
-    }
-    .stream-table-profile-name,
-    .stream-table-device {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .stream-table-device {
-        margin-top: 0.2rem;
-        color: var(--text-muted);
-        font-size: 0.75rem;
-    }
-    .stream-card-file-overlay {
-        position: absolute;
-        inset: auto 0 0 0;
-        z-index: 4;
-        padding: 0.75rem;
-        background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.58));
-        color: white;
-        font-size: 0.75rem;
-        line-height: 1.25;
-        overflow-wrap: anywhere;
-        opacity: 0;
-        transform: translateY(100%);
-        transition: opacity 0.18s, transform 0.18s;
-        pointer-events: none;
-    }
-    .stream-card.show-filename .stream-card-file-overlay {
-        opacity: 1;
-        transform: translateY(0);
-    }
-    .stream-card-live-badge::before {
-        content: '';
-        width: 6px;
-        height: 6px;
-        background: white;
-        border-radius: 50%;
-        animation: pulse-live 1.5s infinite;
-    }
-    @keyframes pulse-live {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.5; }
-    }
-
-    .stream-card-badges {
-        position: absolute;
-        top: 0.5rem;
-        right: 0.5rem;
-        display: flex;
-        gap: 0.25rem;
-    }
-    .stream-card-badge {
-        padding: 0.125rem 0.375rem;
-        font-size: 0.625rem;
-        font-weight: 600;
-        border-radius: 4px;
-    }
-    .stream-card-badge.dv {
-        background: rgba(139, 92, 246, 0.9);
-        color: white;
-    }
-    .stream-card-badge.hdr {
-        background: rgba(245, 158, 11, 0.9);
-        color: white;
-    }
-    .stream-card-badge.hls {
-        background: rgba(34, 197, 94, 0.9);
-        color: white;
-    }
-    .stream-card-badge.direct {
-        background: rgba(99, 102, 241, 0.9);
-        color: white;
-    }
-    .stream-card-badge.paused {
-        background: rgba(156, 163, 175, 0.9);
-        color: white;
-    }
-    .stream-card-badge.buffering {
-        background: rgba(245, 158, 11, 0.9);
-        color: white;
-    }
-    .stream-card-badge.shared {
-        background: rgba(14, 165, 233, 0.9);
-        color: white;
-    }
-    .stream-card-badge.direct-link {
-        background: rgba(16, 185, 129, 0.9);
-        color: white;
-    }
-    .stream-card-badge.service {
-        background: rgba(17, 24, 39, 0.88);
-        color: white;
-    }
-
-    .stream-card.paused {
-        opacity: 0.6;
-    }
-    .stream-card.paused .stream-card-live-badge {
-        background: rgba(156, 163, 175, 0.9);
-    }
-
-    .stream-card-content {
-        padding: 0.875rem;
-    }
-    .stream-card-heading {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        margin-bottom: 0.35rem;
-        min-width: 0;
-    }
-    .stream-card-title {
-        min-width: 0;
-        flex: 1 1 auto;
-        font-weight: 600;
-        font-size: 0.9375rem;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .stream-card-subtitle {
-        font-size: 0.8125rem;
-        color: var(--text-secondary);
-        margin-bottom: 0.5rem;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .stream-card-meta {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.25rem;
-        font-size: 0.75rem;
-        color: var(--text-muted);
-    }
-    .stream-card-meta-secondary {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-    }
-    .stream-card-meta-item {
-        display: flex;
-        align-items: center;
-        gap: 0.25rem;
-    }
-    .stream-card-meta-item svg {
-        width: 12px;
-        height: 12px;
-    }
-
-    .stream-card-progress {
-        height: 3px;
-        background: var(--bg-primary);
-        margin-top: 0.75rem;
-        border-radius: 2px;
-        overflow: hidden;
-    }
-    .stream-card-progress-bar {
-        height: 100%;
-        background: var(--accent);
-        transition: width 0.3s;
-    }
-    .stream-type-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.25rem;
-        max-width: 100%;
-        padding: 0.125rem 0.4rem;
-        border: 1px solid transparent;
-        border-radius: 4px;
-        font-size: 0.625rem;
-        font-weight: 700;
-        line-height: 1.2;
-        text-transform: uppercase;
-        letter-spacing: 0;
-        white-space: nowrap;
-        flex: 0 0 auto;
-        vertical-align: middle;
-    }
-    .stream-type-chip svg {
-        width: 0.75rem;
-        height: 0.75rem;
-        flex: 0 0 auto;
-        stroke: currentColor;
-    }
-    .stream-type-chip.live {
-        background: rgba(34, 197, 94, 0.16);
-        border-color: rgba(34, 197, 94, 0.4);
-        color: #22c55e;
-    }
-    .stream-type-chip.live::before {
-        content: '';
-        width: 0.375rem;
-        height: 0.375rem;
-        border-radius: 999px;
-        background: currentColor;
-        animation: pulse-live 1.5s infinite;
-    }
-    .stream-type-chip.episode {
-        background: rgba(99, 102, 241, 0.16);
-        border-color: rgba(99, 102, 241, 0.38);
-        color: #818cf8;
-    }
-    .stream-type-chip.movie {
-        background: rgba(245, 158, 11, 0.14);
-        border-color: rgba(245, 158, 11, 0.36);
-        color: #f59e0b;
-    }
-    .stream-type-chip.unknown {
-        background: rgba(156, 163, 175, 0.14);
-        border-color: rgba(156, 163, 175, 0.3);
-        color: #9ca3af;
-    }
-    .stream-table-media-heading {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        max-width: 360px;
-        min-width: 0;
-        white-space: nowrap;
-    }
-    .stream-table-media-title {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .stream-table-media-subtitle {
-        flex: 0 0 auto;
-        color: var(--text-muted);
-        font-size: 0.75rem;
-    }
-    .stream-service-badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 0.125rem 0.4rem;
-        border-radius: 4px;
-        background: rgba(99, 102, 241, 0.14);
-        color: #818cf8;
-        font-size: 0.625rem;
-        font-weight: 700;
-        line-height: 1.2;
-        text-transform: uppercase;
-        white-space: nowrap;
-    }
-    .stream-service-badge.usenet {
-        background: rgba(14, 165, 233, 0.14);
-        color: #38bdf8;
-    }
-    .stream-service-badge.stream {
-        background: rgba(34, 197, 94, 0.14);
-        color: #22c55e;
-    }
-    .stream-service-stack {
-        display: inline-flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.2rem;
-    }
-    .stream-debrid-provider {
-        color: var(--text-muted);
-        font-size: 0.625rem;
-        font-weight: 600;
-        line-height: 1.1;
-        white-space: nowrap;
-    }
-    .stream-service-stack.card-service .stream-debrid-provider {
-        padding: 0.1rem 0.3rem;
-        border-radius: 3px;
-        background: rgba(17, 24, 39, 0.88);
-        color: white;
-        text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
-    }
-</style>
+<script src="{{.ServerBasePath}}/api/static/admin-dashboard-layout-v1.js?v={{buildDigest}}-layout5"></script>
 <script>
     let dashboardDetail = localStorage.getItem('mediastorm-dashboard-detail') === 'advanced' ? 'advanced' : 'basic';
 
@@ -3103,7 +3104,7 @@ body.numbers-station-open {
     // Status-badge markup for a derived stream state (shared by table render + live updates).
     function streamStateBadgeHtml(state) {
         if (state.key === 'paused') {
-            return '<span class="status-badge stream-state-badge" style="background: rgba(156, 163, 175, 0.1); color: #9ca3af;">Paused</span>';
+            return '<span class="status-badge stream-state-badge" style="background: rgba(156, 163, 175, 0.1); color: var(--text-secondary);">Paused</span>';
         }
         if (state.key === 'buffering') {
             return '<span class="status-badge stream-state-badge" style="background: rgba(245, 158, 11, 0.12); color: #f59e0b;">Buffering</span>';

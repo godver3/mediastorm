@@ -66,6 +66,7 @@ func NewAccountUIHandler(accountsSvc *accounts.Service, sessionsSvc *sessions.Se
 			}
 			return s[start:end]
 		},
+		"staticURL": func(file string) string { return staticURLFor(configManager, file) },
 		"brandingURL": func(slotName, defaultStatic string) string {
 			if configManager == nil {
 				return staticBrandingURL("", defaultStatic)

@@ -7,24 +7,37 @@
     <title>{{block "title" .}}mediastorm{{end}}</title>
     <link rel="icon" type="image/png" sizes="32x32" href="{{brandingURL "web-icon" "favicon-32.png"}}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{brandingURL "web-icon" "favicon-16.png"}}">
+    <link rel="stylesheet" href="{{staticURL "themes.css"}}">
+    <script src="{{staticURL "themes.js"}}"></script>
     <style>
+        /* Palette comes from the shared themes.css; these alias its tokens. */
         :root {
-            --bg-primary: #0f0f0f;
-            --bg-secondary: #1a1a1a;
-            --bg-tertiary: #252525;
-            --bg-hover: #2d2d2d;
-            --text-primary: #ffffff;
-            --text-secondary: #a0a0a0;
-            --text-muted: #666666;
-            --accent: #6366f1;
-            --accent-hover: #818cf8;
-            --success: #22c55e;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --border: #333333;
-            --shadow: rgba(0, 0, 0, 0.3);
+            --bg-primary: var(--bg);
+            --bg-secondary: var(--bg-elevated);
+            --text-primary: var(--text);
+            --text-muted: var(--text-faint);
+            --shadow: var(--shadow-color);
             --radius: 8px;
             --radius-lg: 12px;
+        }
+
+        .nav-theme-picker select {
+            font-size: 13px;
+            padding: 0.3rem 0.5rem;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
         }
 
         * {
@@ -101,7 +114,7 @@
 
         .nav-link.active {
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .nav-link svg {
@@ -288,7 +301,7 @@
 
         .btn-primary {
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .btn-primary:hover {
@@ -538,7 +551,7 @@
 
         .badge-accent {
             background: var(--accent);
-            color: white;
+            color: var(--accent-contrast);
         }
 
         .badge-success {
@@ -678,12 +691,12 @@
             z-index: 2200;
             transform: translate(-50%, -50%);
             width: min(42rem, calc(100vw - 2rem));
-            color: rgba(255, 255, 255, 0.92);
+            color: rgb(var(--tint-rgb) / 0.92);
             font-size: clamp(2.5rem, 8vw, 6rem);
             font-weight: 800;
             letter-spacing: 0;
             text-align: center;
-            text-shadow: 0 0 30px rgba(99, 102, 241, 0.55);
+            text-shadow: 0 0 30px color-mix(in srgb, var(--accent) 55%, transparent);
             opacity: 0;
             animation: stormEggTitle 2.8s ease forwards;
         }
@@ -868,6 +881,7 @@
                     </svg>
                     Logout
                 </a>
+                <label class="nav-theme-picker"><span class="visually-hidden">Theme</span><select data-theme-picker aria-label="Theme"></select></label>
             </div>
         </div>
     </nav>

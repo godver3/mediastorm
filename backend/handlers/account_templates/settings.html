@@ -64,7 +64,7 @@
 
 .profile-selector-btn.active {
     border-color: var(--accent);
-    background: rgba(99, 102, 241, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .profile-avatar-sm {
@@ -151,7 +151,7 @@
     padding: 0.875rem 1rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: rgba(99, 102, 241, 0.08);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .settings-subgroup-title {
@@ -275,7 +275,7 @@
     gap: 0.25rem;
     padding: 0.25rem 0.5rem;
     background: var(--accent);
-    color: white;
+    color: var(--accent-contrast);
     border-radius: 4px;
     font-size: 0.75rem;
 }
