@@ -3089,6 +3089,7 @@
         if (activeSettingsGroup && activeSettingsGroup !== 'all' && !availableGroups.some(group => group.id === activeSettingsGroup)) {
             activeSettingsGroup = '';
         }
+            if (!selectedUserId && def.profileOnly) return false;
         if (nav) {
             nav.innerHTML = availableGroups.map(group => {
                 const isActive = group.id === activeSettingsGroup;
@@ -3158,7 +3159,7 @@
     function settingsOverviewGroupForSection(sectionKey, sectionDef) {
         if (['indexers', 'debridProviders', 'torrentScrapers', 'live', 'liveTV', 'usenet', 'usenetEngines'].includes(sectionKey)) return 'sources';
         if (['streaming', 'filtering', 'animeFiltering', 'ranking'].includes(sectionKey)) return 'search';
-        if (['playback', 'transmux', 'subtitles'].includes(sectionKey)) return 'playback';
+        if (['playback', 'transmux', 'subtitles', 'personSharing'].includes(sectionKey)) return 'playback';
         if (['metadata', 'mdblist'].includes(sectionKey)) return 'metadata';
         if (sectionKey === 'homeShelves') return 'interface';
         if (sectionKey === 'display') return 'appearance';
@@ -3187,6 +3188,7 @@
         if (selectedClientId) {
             const client = clientsForUser.find(candidate => candidate.id === selectedClientId);
             return 'Device · ' + (client?.nickname || client?.name || 'Selected device');
+            if (!selectedUserId && def.profileOnly) return false;
         }
         if (selectedUserId) {
             const profile = profilesData.find(candidate => candidate.id === selectedUserId);
@@ -3895,7 +3897,7 @@
 
     // Sections that are per-user (when a user is selected, only show these)
     // Per-user sections: liveTV IPTV source overrides are configured here; channel preferences use a custom manager.
-    const perUserSections = ['playback', 'metadata', 'homeShelves', 'homeShelves.shelves', 'filtering', 'filtering.debrid', 'filtering.usenet', 'animeFiltering', 'liveTV', 'liveTV.sources', 'liveTV.playlistSources', 'display', 'network', 'ranking', 'ranking.criteria', 'ranking.debrid.criteria', 'ranking.usenet.criteria'];
+    const perUserSections = ['personSharing', 'playback', 'metadata', 'homeShelves', 'homeShelves.shelves', 'filtering', 'filtering.debrid', 'filtering.usenet', 'animeFiltering', 'liveTV', 'liveTV.sources', 'liveTV.playlistSources', 'display', 'network', 'ranking', 'ranking.criteria', 'ranking.debrid.criteria', 'ranking.usenet.criteria'];
     const clientConfigSections = ['filtering', 'animeFiltering', 'network', 'display', 'playback', 'ranking'];
 
     // Validation state - stores errors by section and field
@@ -14239,6 +14241,8 @@ function safeProfileColor(c, fallback) {
             contentHtml = sectionDef.is_array ? renderArraySection(sectionKey, sectionDef) : '<div class="grid grid-2">'+renderObjectSection(sectionKey, sectionDef)+'</div>';
         }
 
+        } else if (sectionDef.custom && sectionKey === 'personSharing') {
+            contentHtml = renderPersonSharingSection();
         // Add preset dropdown before filtering section content
         if (sectionKey === 'filtering' && !selectedClientId) {
             contentHtml = renderPresetDropdown() + contentHtml;
@@ -14642,6 +14646,61 @@ function safeProfileColor(c, fallback) {
         try {
             const response = await fetch(basePath + '/api/profiles/pin?profileId=' + encodeURIComponent(profileId), {
                 method: 'PUT',
+    // Sharing & Privacy (person scope). These live on the profile record, which
+    // the apps read, so they save straight away through the profile endpoints
+    // instead of the settings save bar.
+    function renderPersonSharingSection() {
+        const profile = profilesData.find(item => item.id === selectedUserId);
+        if (!profile) return '<p class="form-hint">Select a person to manage sharing.</p>';
+        const privacy = profile.activityPrivacy || 'not_shared';
+        const option = (value, label) => '<option value="'+value+'"'+(privacy === value ? ' selected' : '')+'>'+label+'</option>';
+        const shareLinks = isAdmin
+            ? '<label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">' +
+                '<input type="checkbox" id="personShareLinks"'+(profile.allowShareLinks ? ' checked' : '')+' onchange="savePersonShareLinks(this)"> Allow share links and Watch Together rooms</label>' +
+                '<p class="form-hint">Lets this person create shareable playback links and host Watch Together rooms. Saves immediately.</p>'
+            : '<p>'+(profile.allowShareLinks ? 'Allowed' : 'Not allowed')+'</p><p class="form-hint">Only the server admin can change this.</p>';
+        return '<div class="grid grid-2">' +
+            '<div class="form-group">' +
+                '<label class="form-label" for="personActivityPrivacy">Server Activity Sharing</label>' +
+                '<select id="personActivityPrivacy" class="form-input" onchange="savePersonActivityPrivacy(this)">' +
+                    option('not_shared', 'Do not share') + option('shared_anonymous', 'Share anonymously') + option('shared', 'Share with profile name') +
+                '</select>' +
+                '<p class="form-hint">Choose how this person appears in Popular on This Server, Recently Watched, and the active Dashboard shelf. Saves immediately.</p>' +
+            '</div>' +
+            '<div class="form-group"><span class="form-label">Share Links</span>' + shareLinks + '</div>' +
+        '</div>';
+    }
+
+    async function savePersonProfileField(endpoint, body, control, revert) {
+        control.disabled = true;
+        try {
+            const response = await fetch(basePath + '/api/profiles/' + endpoint + '?profileId=' + encodeURIComponent(selectedUserId), {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(body)
+            });
+            if (!response.ok) throw new Error((await response.text()) || response.statusText);
+            const profile = profilesData.find(item => item.id === selectedUserId);
+            if (profile) Object.assign(profile, body);
+            showToast('Saved');
+        } catch (e) {
+            revert();
+            showToast('Could not save: ' + e.message, 'error');
+        } finally {
+            control.disabled = false;
+        }
+    }
+
+    function savePersonActivityPrivacy(select) {
+        const previous = profilesData.find(item => item.id === selectedUserId)?.activityPrivacy || 'not_shared';
+        savePersonProfileField('activity-privacy', { activityPrivacy: select.value }, select, () => { select.value = previous; });
+    }
+
+    function savePersonShareLinks(checkbox) {
+        savePersonProfileField('share-links', { allowShareLinks: checkbox.checked }, checkbox, () => { checkbox.checked = !checkbox.checked; });
+    }
+
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ pin: pin })
             });
@@ -15120,6 +15179,7 @@ function safeProfileColor(c, fallback) {
             }).sort((a, b) => {
                 const aOrder = settingsOverviewSectionOrder.has(a[0]) ? settingsOverviewSectionOrder.get(a[0]) : 1000 + (a[1].order ?? 999);
                 const bOrder = settingsOverviewSectionOrder.has(b[0]) ? settingsOverviewSectionOrder.get(b[0]) : 1000 + (b[1].order ?? 999);
+                if (!selectedUserId && def.profileOnly) return false;
                 return aOrder - bOrder;
             });
 

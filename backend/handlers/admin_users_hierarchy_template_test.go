@@ -54,7 +54,7 @@ func TestAdminUsersPageExplainsAndRendersAccessHierarchy(t *testing.T) {
 		}
 	}
 
-	if strings.Contains(source, `role="tablist"`) || strings.Contains(source, `function switchTab(`) {
+	if strings.Contains(source, `id="tab-households"`) || strings.Contains(source, `function switchTab(`) {
 		t.Fatal("People & access sections should be separate pages, not tabs")
 	}
 	if !strings.Contains(source, `const isExpanded = Boolean(search) || expandedHouseholds.has(a.id)`) ||

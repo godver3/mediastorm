@@ -1579,9 +1579,10 @@ func TestAdminSettingsSharedActivityShelvesExposeAssociatedSettings(t *testing.T
 }
 
 func TestProfileActivityPrivacyCopyIncludesDashboardShelf(t *testing.T) {
-	adminBytes, err := adminTemplates.ReadFile("admin_templates/accounts.html")
+	// Activity sharing moved from the person dialog to the person's Sharing & Privacy settings.
+	adminBytes, err := adminTemplates.ReadFile("admin_templates/settings.html")
 	if err != nil {
-		t.Fatalf("read admin accounts template: %v", err)
+		t.Fatalf("read admin settings template: %v", err)
 	}
 	accountBytes, err := accountTemplatesFS.ReadFile("account_templates/dashboard.html")
 	if err != nil {
@@ -1595,7 +1596,7 @@ func TestProfileActivityPrivacyCopyIncludesDashboardShelf(t *testing.T) {
 		for _, marker := range []string{
 			"Server Activity Sharing",
 			"Recently Watched, and the active Dashboard shelf",
-			">Do not share</option>",
+			"Do not share",
 		} {
 			if !strings.Contains(source, marker) {
 				t.Fatalf("%s profile template missing activity privacy marker %q", name, marker)

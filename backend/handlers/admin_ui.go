@@ -876,6 +876,17 @@ var SettingsSchema = map[string]interface{}{
 			},
 		},
 	},
+	// Person-only section rendered by settings.html; values live on the profile
+	// record (the apps read them there), saved through the profile endpoints.
+	"personSharing": map[string]interface{}{
+		"label":       "Sharing & Privacy",
+		"icon":        "users",
+		"group":       "experience",
+		"order":       50,
+		"custom":      true,
+		"profileOnly": true,
+		"fields":      map[string]interface{}{},
+	},
 	"playback": map[string]interface{}{
 		"label": "Playback Experience",
 		"icon":  "play",

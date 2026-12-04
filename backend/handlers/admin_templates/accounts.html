@@ -80,6 +80,9 @@
 .row-menu-item:hover, .row-menu-item:focus-visible { background: var(--bg-tertiary); outline: none; }
 .row-menu-item.danger { color: var(--danger); margin-top: 0.25rem; border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; padding-top: 0.6rem; }
 .person-meta-warning { color: #fbbf24; }
+.person-panel-tabs { display: flex; gap: 0.25rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.person-panel-tab { padding: 0.5rem 0.9rem; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--text-secondary); font-size: 0.875rem; cursor: pointer; }
+.person-panel-tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
 .household-header:hover { background: var(--bg-secondary); }
 .household-toggle { width: 18px; height: 18px; flex: 0 0 auto; transition: transform 0.2s; }
 .household-card.collapsed .household-toggle { transform: rotate(-90deg); }
@@ -462,7 +465,7 @@ function renderPersonRow(profile, forceShowStale = false) {
             ${avatarHtml}
             <div class="person-summary">
                 <div class="person-name">${escapeHtml(profile.name || 'Unnamed person')}${badges.join('')}</div>
-                <div class="person-meta">${describeDeviceCounts(activeClients.length, staleClients.length)}${outdatedCount > 0 ? ` · <span class="person-meta-warning" title="These devices report an app build that doesn't match this server">${outdatedCount} need an app update</span>` : ''}${profile._maxStreams > 0 ? ` · Max ${profile._maxStreams} streams` : ''}${profileTasks.length > 0 ? ` · ${profileTasks.length} automation${profileTasks.length === 1 ? '' : 's'}` : ''}</div>
+                <div class="person-meta">${describeDeviceCounts(activeClients.length, staleClients.length)}${outdatedCount > 0 ? ` · <span class="person-meta-warning" title="These devices report an app build that doesn't match this server">${outdatedCount} on a different app build</span>` : ''}${profile._maxStreams > 0 ? ` · Max ${profile._maxStreams} streams` : ''}${profileTasks.length > 0 ? ` · ${profileTasks.length} automation${profileTasks.length === 1 ? '' : 's'}` : ''}</div>
             </div>
             <div class="person-actions">
                 <button class="btn btn-secondary btn-sm" onclick="showEditProfileModal('${profile.id}')">Edit</button>
@@ -471,7 +474,6 @@ function renderPersonRow(profile, forceShowStale = false) {
                     menuLink('Stream limit', `${basePath}/settings?profileId=${encodeURIComponent(profile.id)}&category=playback`),
                     menuLink('Notifications', `${basePath}/notifications?profileId=${encodeURIComponent(profile.id)}`),
                     menuLink('Automations', `${basePath}/tasks?profileId=${encodeURIComponent(profile.id)}`),
-                    isAdmin ? menuButton(profile.allowShareLinks ? 'Turn off share links' : 'Allow share links', `toggleProfileShareLinks('${profile.id}', ${jsArg(profile.name)}, ${profile.allowShareLinks ? 'true' : 'false'})`) : '',
                     isAdmin ? menuButton('Move to household…', `showReassignModal('${profile.id}')`) : '',
                     menuButton('Delete person', `deleteProfile('${profile.id}', ${jsArg(profile.name)})`, true),
                 ])}
@@ -647,7 +649,8 @@ function getClientDatestampStatus(client) {
     const backendBuild = String(backendVersionInfo?.buildId || '').trim();
     const appVersion = String(client.appVersion || '').trim();
     const clientBuild = appVersion.includes('+') ? appVersion.split('+')[1].trim() : '';
-    if (!clientBuild || !/^\d{8}$/.test(clientBuild)) return { label: 'No datestamp', detail: 'Client app version is missing a valid build datestamp.' };
+    // Native apps don't send a build datestamp; only the legacy app does, so only compare when present.
+    if (!clientBuild || !/^\d{8}$/.test(clientBuild)) return null;
     if (/^\d{8}$/.test(backendBuild) && clientBuild !== backendBuild) return { label: 'Version mismatch', detail: `Client ${clientBuild} does not match backend ${backendBuild}.` };
     return null;
 }
@@ -940,7 +943,12 @@ function showEditProfileModal(profileId) {
     showModal(`
         <div class="card-header"><h2>${isAdmin ? 'Manage Person' : 'Edit Profile'}</h2></div>
         <div class="card-body">
+            <div class="person-panel-tabs" role="tablist">
+                <button type="button" class="person-panel-tab active" role="tab" aria-selected="true" onclick="switchPersonPanelTab(this, 'profile')">Profile</button>
+                <button type="button" class="person-panel-tab" role="tab" aria-selected="false" onclick="switchPersonPanelTab(this, 'restrictions')">Restrictions</button>
+            </div>
             <form onsubmit="updateProfile(event, '${profileId}')">
+                <div class="person-panel-page" data-panel="profile">
                 <div class="form-group">
                     <label class="form-label">${isAdmin ? 'Person Name' : 'Profile Name'}</label>
                     <input type="text" name="name" class="form-input" value="${escapeHtml(p.name)}" required>
@@ -950,6 +958,9 @@ function showEditProfileModal(profileId) {
                     <label class="form-label">Color${hasIcon ? ' <span style="color: var(--text-muted); font-size: 0.75rem;">(disabled when icon is set)</span>' : ''}</label>
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">${colorOptions}</div>
                 </div>
+                <p class="form-hint">Activity sharing, share links, stream limit and playback preferences are in <a href="${basePath}/settings?profileId=${encodeURIComponent(profileId)}&category=playback">this person's settings</a>.</p>
+                </div>
+                <div class="person-panel-page" data-panel="restrictions" hidden>
                 <div class="form-group">
                     <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
                         <input type="checkbox" name="isKids" ${p.isKidsProfile ? 'checked' : ''}> Kids Profile
@@ -969,21 +980,13 @@ function showEditProfileModal(profileId) {
                     </div>
                     ` : ''}
                 </div>
-                <div class="form-group">
-                    <label class="form-label" for="activityPrivacy-${profileId}">Server Activity Sharing</label>
-                    <select id="activityPrivacy-${profileId}" name="activityPrivacy" class="form-input">
-                        <option value="not_shared" ${(p.activityPrivacy || 'not_shared') === 'not_shared' ? 'selected' : ''}>Do not share</option>
-                        <option value="shared_anonymous" ${p.activityPrivacy === 'shared_anonymous' ? 'selected' : ''}>Share anonymously</option>
-                        <option value="shared" ${p.activityPrivacy === 'shared' ? 'selected' : ''}>Share with profile name</option>
-                    </select>
-                    <p class="form-hint">Choose how this profile appears in Popular on This Server, Recently Watched, and the active Dashboard shelf. New profiles share anonymously by default.</p>
-                </div>
                 <div class="form-group" style="border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 1rem;">
                     <label class="form-label">Profile PIN</label>
                     ${p.hasPin
                         ? `<p style="color: var(--text-muted); font-size: 0.875rem;">PIN is set. <button type="button" class="btn btn-sm btn-danger" onclick="clearPin('${profileId}')">Remove PIN</button></p>`
-                        : `<div style="display: flex; gap: 0.5rem;"><input type="password" name="pin" class="form-input" placeholder="Set a PIN" style="width: 120px;"><button type="button" class="btn btn-sm btn-secondary" onclick="setPin('${profileId}', this.form.pin.value)">Set PIN</button></div>`
+                        : `<div style="display: flex; gap: 0.5rem;"><input type="password" name="pin" class="form-input" placeholder="Set a PIN" style="width: 120px;" inputmode="numeric" autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"><button type="button" class="btn btn-sm btn-secondary" onclick="setPin('${profileId}', this.form.pin.value)">Set PIN</button></div>`
                     }
+                </div>
                 </div>
                 <div style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.5rem;">
                     <button type="button" class="btn btn-secondary" onclick="hideModal()">Cancel</button>
@@ -993,6 +996,16 @@ function showEditProfileModal(profileId) {
         </div>
     `);
     setupColorPicker();
+}
+
+function switchPersonPanelTab(button, panel) {
+    const container = button.closest('.card-body');
+    container.querySelectorAll('.person-panel-tab').forEach(tab => {
+        const active = tab === button;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+    });
+    container.querySelectorAll('.person-panel-page').forEach(page => { page.hidden = page.dataset.panel !== panel; });
 }
 
 async function updateProfile(e, profileId) {
@@ -1022,12 +1035,6 @@ async function updateProfile(e, profileId) {
             });
             if (!kidsResponse.ok) throw new Error(await kidsResponse.text());
         }
-        const privacyResponse = await fetch(basePath + '/api/profiles/activity-privacy?profileId=' + encodeURIComponent(profileId), {
-            method: 'PUT',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ activityPrivacy: form.activityPrivacy.value })
-        });
-        if (!privacyResponse.ok) throw new Error(await privacyResponse.text());
         hideModal();
         showToast('Profile updated');
         loadData();
@@ -1406,22 +1413,6 @@ async function setMaxStreams(e, accountId) {
         if (!res.ok) throw new Error(await res.text());
         hideModal();
         showToast('Stream limit updated');
-        loadData();
-    } catch (err) {
-        showToast('Error: ' + err.message, 'error');
-    }
-}
-
-async function toggleProfileShareLinks(profileId, name, current) {
-    const allow = !current;
-    try {
-        const res = await fetch(basePath + '/api/profiles/share-links?profileId=' + profileId, {
-            method: 'PUT',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ allowShareLinks: allow })
-        });
-        if (!res.ok) throw new Error(await res.text());
-        showToast(allow ? `Share links enabled for ${name}` : `Share links disabled for ${name}`);
         loadData();
     } catch (err) {
         showToast('Error: ' + err.message, 'error');
