@@ -129,6 +129,9 @@ func (ds *DataStore) Notifications() NotificationRepository {
 	return &pgNotificationRepo{pool: ds.pool}
 }
 func (ds *DataStore) SportsLinks() SportsLinksRepository { return &pgSportsLinksRepo{pool: ds.pool} }
+func (ds *DataStore) ReleaseContinuity() ReleaseContinuityRepository {
+	return &pgReleaseContinuityRepo{pool: ds.pool}
+}
 func (ds *DataStore) ProfileUnlocks() ProfileUnlockRepository {
 	return &pgProfileUnlockRepo{pool: ds.pool}
 }

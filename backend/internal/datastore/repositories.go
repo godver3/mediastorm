@@ -86,6 +86,14 @@ type UserCalendarRepository interface {
 	MarkStale(ctx context.Context, userID string) error
 }
 
+// ReleaseContinuityRepository persists the Prefer Same Release memory: the
+// release a profile last got for each series.
+type ReleaseContinuityRepository interface {
+	Put(ctx context.Context, rec ReleaseContinuityRecord) error
+	ListRecent(ctx context.Context, limit int) ([]ReleaseContinuityRecord, error)
+	PruneOldest(ctx context.Context, keep int) (int64, error)
+}
+
 // ProfileUnlockRepository persists server-issued profile PIN unlock grants.
 type ProfileUnlockRepository interface {
 	Create(ctx context.Context, unlock *models.ProfileUnlock) error

@@ -1,16 +1,16 @@
 package handlers
 
 import (
-	"encoding/json"
+	"context"
 	"log"
-	"os"
-	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"novastream/internal/arr"
+	"novastream/internal/datastore"
 	"novastream/models"
 	"novastream/services/playback"
 )
@@ -94,7 +94,8 @@ func normalizeReleaseTitle(title string) string {
 // releaseLine keeps the show name and the quality part of a normalized title
 // and drops the episode number and name between them, so the episodes of one
 // group-less release line share a key. A title without an episode number (a
-// season pack) is kept whole.
+// season pack) is kept whole. A title missing the show name or the quality
+// part has no line.
 func releaseLine(normalized string) string {
 	loc := releaseEpisodeMarker.FindStringIndex(normalized)
 	if loc == nil {
@@ -106,7 +107,9 @@ func releaseLine(normalized string) string {
 	if q := releaseQualityToken.FindStringIndex(rest); q != nil {
 		quality = strings.TrimSpace(rest[q[0]:])
 	}
-	if show == "" && quality == "" {
+	// Without a quality part the line would be just the show name and match
+	// every group-less release of the show, so it is not a line at all.
+	if show == "" || quality == "" {
 		return ""
 	}
 	return show + " ~ " + quality
@@ -193,61 +196,68 @@ type releaseContinuityRecord struct {
 	recordedAt  time.Time
 }
 
+// releaseContinuityStore persists remembered releases (Postgres in
+// production; see datastore.ReleaseContinuityRepository).
+type releaseContinuityStore interface {
+	Put(ctx context.Context, rec datastore.ReleaseContinuityRecord) error
+	ListRecent(ctx context.Context, limit int) ([]datastore.ReleaseContinuityRecord, error)
+	PruneOldest(ctx context.Context, keep int) (int64, error)
+}
+
 // releaseContinuityMemory remembers, per profile and series, the release the
-// last series prequeue or hand pick settled on. With a file set it is saved
-// there, so a restart keeps it; otherwise the lookup falls back to the
-// persisted prequeue entries, which expire soon.
+// last series prequeue or hand pick settled on. With a store set, records are
+// written through to it and loaded from it at startup, so a restart keeps
+// them; otherwise the lookup falls back to the persisted prequeue entries,
+// which expire soon.
 type releaseContinuityMemory struct {
 	mu      sync.Mutex
 	records map[string]releaseContinuityRecord
-	path    string
-	saveMu  sync.Mutex
+	store   releaseContinuityStore
+	// persist runs a store write; tests replace it to run synchronously.
+	persist func(func())
 }
 
-// releaseContinuityMaxRecords caps the saved records; the oldest go first.
+// releaseContinuityMaxRecords caps the remembered records; the oldest go first.
 const releaseContinuityMaxRecords = 5000
 
-type releaseContinuityFileRecord struct {
-	Title      string    `json:"title"`
-	RecordedAt time.Time `json:"recordedAt"`
-}
+const releaseContinuityStoreTimeout = 5 * time.Second
 
 func newReleaseContinuityMemory() *releaseContinuityMemory {
-	return &releaseContinuityMemory{records: make(map[string]releaseContinuityRecord)}
+	return &releaseContinuityMemory{
+		records: make(map[string]releaseContinuityRecord),
+		persist: func(fn func()) { go fn() },
+	}
 }
 
 func releaseContinuityKey(titleID, userID string) string {
 	return strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(titleID)
 }
 
-// load reads saved records from path and saves there from now on. Records
-// keep only the release title and are fingerprinted again on load.
-func (m *releaseContinuityMemory) load(path string) {
-	if m == nil || strings.TrimSpace(path) == "" {
+// useStore loads the newest saved records from store and writes every new
+// record through to it from now on. Records keep only the release title and
+// are fingerprinted again on load.
+func (m *releaseContinuityMemory) useStore(store releaseContinuityStore) {
+	if m == nil || store == nil {
 		return
 	}
 	m.mu.Lock()
-	m.path = path
+	m.store = store
 	m.mu.Unlock()
-	data, err := os.ReadFile(path)
+	ctx, cancel := context.WithTimeout(context.Background(), releaseContinuityStoreTimeout)
+	defer cancel()
+	saved, err := store.ListRecent(ctx, releaseContinuityMaxRecords)
 	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Printf("[prequeue] Prefer same release: cannot read %s: %v", path, err)
-		}
-		return
-	}
-	var saved map[string]releaseContinuityFileRecord
-	if err := json.Unmarshal(data, &saved); err != nil {
-		log.Printf("[prequeue] Prefer same release: cannot parse %s: %v", path, err)
+		log.Printf("[prequeue] Prefer same release: cannot load remembered releases: %v", err)
 		return
 	}
 	loaded := 0
 	m.mu.Lock()
-	for key, rec := range saved {
-		fp := fingerprintRelease(rec.Title)
-		if !fp.valid() {
+	for _, rec := range saved {
+		fp := fingerprintRelease(rec.ReleaseTitle)
+		if !fp.valid() || rec.UserID == "" || rec.TitleID == "" {
 			continue
 		}
+		key := releaseContinuityKey(rec.TitleID, rec.UserID)
 		if cur, ok := m.records[key]; ok && cur.recordedAt.After(rec.RecordedAt) {
 			continue
 		}
@@ -255,57 +265,55 @@ func (m *releaseContinuityMemory) load(path string) {
 		loaded++
 	}
 	m.mu.Unlock()
-	log.Printf("[prequeue] Prefer same release: loaded %d remembered release(s) from %s", loaded, path)
+	log.Printf("[prequeue] Prefer same release: loaded %d remembered release(s)", loaded)
 }
 
-// save writes the records to the file, if one is set.
-func (m *releaseContinuityMemory) save() {
-	m.saveMu.Lock()
-	defer m.saveMu.Unlock()
-	m.mu.Lock()
-	path := m.path
-	if path == "" {
-		m.mu.Unlock()
-		return
+// pruneLocked drops the oldest records down to the cap and reports whether
+// any were dropped. m.mu must be held.
+func (m *releaseContinuityMemory) pruneLocked() bool {
+	excess := len(m.records) - releaseContinuityMaxRecords
+	if excess <= 0 {
+		return false
 	}
-	if len(m.records) > releaseContinuityMaxRecords {
-		m.pruneLocked()
+	type aged struct {
+		key string
+		at  time.Time
 	}
-	out := make(map[string]releaseContinuityFileRecord, len(m.records))
+	all := make([]aged, 0, len(m.records))
 	for key, rec := range m.records {
-		out[key] = releaseContinuityFileRecord{Title: rec.fingerprint.Title, RecordedAt: rec.recordedAt}
+		all = append(all, aged{key, rec.recordedAt})
 	}
-	m.mu.Unlock()
-	data, err := json.Marshal(out)
-	if err != nil {
-		return
+	sort.Slice(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	for _, a := range all[:excess] {
+		delete(m.records, a.key)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		log.Printf("[prequeue] Prefer same release: cannot save %s: %v", path, err)
-		return
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		log.Printf("[prequeue] Prefer same release: cannot save %s: %v", path, err)
-		return
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		log.Printf("[prequeue] Prefer same release: cannot save %s: %v", path, err)
-	}
+	return true
 }
 
-// pruneLocked drops the oldest records down to the cap. m.mu must be held.
-func (m *releaseContinuityMemory) pruneLocked() {
-	for len(m.records) > releaseContinuityMaxRecords {
-		var oldestKey string
-		var oldest time.Time
-		for key, rec := range m.records {
-			if oldestKey == "" || rec.recordedAt.Before(oldest) {
-				oldestKey, oldest = key, rec.recordedAt
+// writeThrough saves one record to the store, if one is set, pruning the
+// store too when the memory was pruned.
+func (m *releaseContinuityMemory) writeThrough(titleID, userID string, rec releaseContinuityRecord, pruned bool) {
+	m.mu.Lock()
+	store, persist := m.store, m.persist
+	m.mu.Unlock()
+	if store == nil {
+		return
+	}
+	row := datastore.ReleaseContinuityRecord{
+		UserID: userID, TitleID: titleID, ReleaseTitle: rec.fingerprint.Title, RecordedAt: rec.recordedAt,
+	}
+	persist(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), releaseContinuityStoreTimeout)
+		defer cancel()
+		if err := store.Put(ctx, row); err != nil {
+			log.Printf("[prequeue] Prefer same release: cannot save pick for title=%s user=%s: %v", titleID, userID, err)
+		}
+		if pruned {
+			if _, err := store.PruneOldest(ctx, releaseContinuityMaxRecords); err != nil {
+				log.Printf("[prequeue] Prefer same release: cannot prune saved picks: %v", err)
 			}
 		}
-		delete(m.records, oldestKey)
-	}
+	})
 }
 
 // record stores the release selected for a series episode. Non-series titles
@@ -334,9 +342,11 @@ func (m *releaseContinuityMemory) recordSince(titleID, userID, mediaType string,
 		m.mu.Unlock()
 		return cur.fingerprint, false, true
 	}
-	m.records[key] = releaseContinuityRecord{fingerprint: fp, recordedAt: time.Now()}
+	rec := releaseContinuityRecord{fingerprint: fp, recordedAt: time.Now()}
+	m.records[key] = rec
+	pruned := m.pruneLocked()
 	m.mu.Unlock()
-	m.save()
+	m.writeThrough(strings.TrimSpace(titleID), strings.TrimSpace(userID), rec, pruned)
 	return fp, true, false
 }
 
@@ -396,13 +406,13 @@ func (m *releaseContinuityMemory) lookup(titleID, userID string, store *playback
 	return best, best.valid()
 }
 
-// SetReleaseContinuityFile keeps the Prefer Same Release memory in path, so
-// remembered releases survive a restart.
-func (h *PrequeueHandler) SetReleaseContinuityFile(path string) {
-	if h == nil {
+// SetReleaseContinuityStore keeps the Prefer Same Release memory in the
+// datastore, so remembered releases survive a restart.
+func (h *PrequeueHandler) SetReleaseContinuityStore(store *datastore.DataStore) {
+	if h == nil || store == nil {
 		return
 	}
-	h.releaseContinuity.load(path)
+	h.releaseContinuity.useStore(store.ReleaseContinuity())
 }
 
 // manualReleaseRecorder lets the playback handler report a source the viewer

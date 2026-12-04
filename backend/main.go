@@ -903,8 +903,8 @@ func main() {
 	prequeueHandler.SetKidsTitleGate(metadataHandler.KidsAllowsTitle)
 	playbackHandler.SetUsersService(userService)
 	playbackHandler.SetReleasePickRecorder(prequeueHandler)
-	prequeueHandler.SetReleaseContinuityFile(filepath.Join(settings.Cache.Directory, "release_continuity.json"))
 	if store != nil {
+		prequeueHandler.SetReleaseContinuityStore(store)
 		prequeueHandler.GetStore().SetDataStore(store)
 	}
 	prequeueHandler.GetStore().SetStoragePath(settings.Cache.Directory)
