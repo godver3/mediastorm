@@ -9,7 +9,7 @@ import (
 )
 
 func (h *RecordingsHandler) bindRecordingChannel(w http.ResponseWriter, r *http.Request, profileID string, payload *createRecordingPayload) bool {
-	enabled, err := liveAccountPolicyEnabled(h.cfgManager)
+	enabled, err := liveAccountPolicyEnabled(r.Context(), h.cfgManager, h.liveChannels)
 	if err != nil {
 		http.Error(w, "channel access unavailable", http.StatusServiceUnavailable)
 		return false
@@ -44,7 +44,7 @@ func (h *RecordingsHandler) bindRecordingChannel(w http.ResponseWriter, r *http.
 
 // AuthorizeRecording also runs for queued and rule-created jobs at actual start.
 func (h *LiveHandler) AuthorizeRecording(ctx context.Context, recording models.Recording) (string, error) {
-	enabled, err := liveAccountPolicyEnabled(h.cfgManager)
+	enabled, err := liveAccountPolicyEnabled(ctx, h.cfgManager, h)
 	if err != nil {
 		return "", err
 	}

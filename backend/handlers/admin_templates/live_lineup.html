@@ -1,0 +1,1147 @@
+{{template "base" .}}
+
+{{define "title"}}Live TV lineup - mediastorm Admin{{end}}
+
+{{define "content"}}
+<style>
+    .ll-muted { color: var(--text-secondary); font-size: 0.85rem; }
+    .ll-card [hidden], .ll-columns [hidden] { display: none !important; }
+    .ll-card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-secondary); padding: 0.9rem 1rem; margin-bottom: 1rem; }
+    .ll-scope { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: flex-end; justify-content: space-between; }
+    .ll-scope-pick { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; }
+    .ll-scope-pick label { display: grid; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+    .ll-scope-pick select { min-width: 13rem; max-width: 100%; }
+    .ll-trail { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-secondary); }
+    .ll-trail .ll-step { padding: 0.15rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; }
+    .ll-trail button.ll-step { cursor: pointer; }
+    .ll-trail button.ll-step:hover { color: var(--text-primary); border-color: var(--accent-hover); }
+    .ll-trail .ll-step.current { color: var(--text-primary); border-color: var(--accent); background: rgba(95, 98, 237, 0.16); font-weight: 600; }
+    .ll-explain { margin-top: 0.6rem; }
+    .ll-explain b { color: var(--text-primary); font-weight: 600; }
+    .ll-level-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .ll-sources { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-secondary); margin-bottom: 1rem; }
+    .ll-sources:empty { display: none; }
+    .ll-source { display: grid; grid-template-columns: minmax(10rem, 1fr) auto; gap: 0.5rem 1.25rem; align-items: center; padding: 0.7rem 1rem; border-bottom: 1px solid var(--border); }
+    .ll-source:last-child { border-bottom: 0; }
+    .ll-source.off .ll-source-name { color: var(--text-secondary); }
+    .ll-source-name { font-weight: 600; overflow-wrap: anywhere; }
+    .ll-source-ctl { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: flex-end; }
+    .ll-source-hint { grid-column: 1 / -1; display: grid; gap: 0.2rem; }
+    .ll-opt { display: flex; gap: 0.45rem; align-items: center; }
+    .ll-opt-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); white-space: nowrap; }
+    @media (max-width: 760px) {
+        .ll-source { grid-template-columns: minmax(0, 1fr); }
+        .ll-source-ctl { justify-content: flex-start; }
+        .ll-opt { flex-wrap: wrap; }
+    }
+    .ll-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--bg-tertiary); flex: 0 0 auto; }
+    .ll-seg-btn { border: 0; background: transparent; color: var(--text-secondary); padding: 0.3rem 0.7rem; font: inherit; font-size: 0.78rem; cursor: pointer; white-space: nowrap; }
+    .ll-seg-btn + .ll-seg-btn { border-left: 1px solid var(--border); }
+    .ll-seg-btn:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-hover); }
+    .ll-seg-btn:disabled { cursor: default; opacity: 0.55; }
+    .ll-seg-btn.on { color: #fff; background: var(--accent); font-weight: 600; }
+    .ll-seg-btn.on.ll-hidden { background: #4b5563; }
+    .ll-seg-btn.on.ll-blocked { background: #b91c1c; }
+    .ll-columns { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+    @media (max-width: 1100px) { .ll-columns { grid-template-columns: minmax(0, 1fr); } }
+    .ll-pane { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-secondary); min-width: 0; }
+    .ll-pane-head { padding: 0.85rem 1rem 0.6rem; border-bottom: 1px solid var(--border); display: grid; gap: 0.6rem; }
+    .ll-pane-title { display: flex; gap: 0.5rem; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+    .ll-pane-title h2 { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+    .ll-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .ll-tools .form-input { flex: 1 1 12rem; min-width: 0; }
+    .ll-tools select.form-input { flex: 0 1 auto; width: auto; max-width: 100%; }
+    .ll-muted a, .ll-note a { color: var(--accent-hover); }
+    .ll-chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+    .ll-chip { border: 1px solid var(--border); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 0.2rem 0.65rem; font: inherit; font-size: 0.78rem; cursor: pointer; }
+    .ll-chip:hover { color: var(--text-primary); }
+    .ll-chip.on { color: var(--text-primary); border-color: var(--accent); background: rgba(95, 98, 237, 0.16); }
+    .ll-bulk { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; font-size: 0.82rem; color: var(--text-secondary); }
+    .ll-bulk .btn { min-height: 0; padding: 0.25rem 0.6rem; font-size: 0.78rem; }
+    .ll-bulk label { display: inline-flex; gap: 0.35rem; align-items: center; cursor: pointer; margin-right: 0.25rem; }
+    .ll-replace { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; padding: 0.5rem 0.6rem; border: 1px dashed var(--border); border-radius: var(--radius); }
+    .ll-replace .form-input { flex: 1 1 9rem; min-width: 0; }
+    .ll-list { max-height: 68vh; overflow-y: auto; overscroll-behavior: contain; }
+    .ll-row { display: flex; gap: 0.55rem; align-items: center; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
+    .ll-row:last-child { border-bottom: 0; }
+    .ll-row.active { background: rgba(95, 98, 237, 0.12); border-left-color: var(--accent); }
+    .ll-row.hidden .ll-name-text, .ll-row.blocked .ll-name-text { color: var(--text-secondary); }
+    .ll-row.blocked .ll-name-text { text-decoration: line-through; }
+    .ll-row.dragging { opacity: 0.4; }
+    .ll-row.drop-before { box-shadow: inset 0 2px 0 var(--accent-hover); }
+    .ll-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent-hover); }
+    .ll-check { margin: 0; flex: 0 0 auto; }
+    .ll-grip { flex: 0 0 auto; border: 0; background: transparent; color: var(--text-muted); cursor: grab; font-size: 0.95rem; line-height: 1; padding: 0.2rem 0.1rem; letter-spacing: -0.15em; }
+    .ll-grip:hover, .ll-grip:focus-visible { color: var(--text-primary); }
+    .ll-grip[disabled] { visibility: hidden; }
+    .ll-main { flex: 1 1 auto; min-width: 0; cursor: pointer; }
+    .ll-main.static { cursor: default; }
+    .ll-name { display: flex; gap: 0.4rem; align-items: center; min-width: 0; }
+    .ll-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .ll-name input { flex: 1 1 auto; min-width: 0; padding: 0.2rem 0.45rem; min-height: 0; font-size: 0.9rem; }
+    .ll-edit { flex: 0 0 auto; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0 0.2rem; font-size: 0.85rem; opacity: 0; }
+    .ll-row:hover .ll-edit, .ll-edit:focus-visible { opacity: 1; }
+    @media (hover: none) { .ll-edit { opacity: 1; } }
+    .ll-edit:hover { color: var(--text-primary); }
+    .ll-badge { flex: 0 0 auto; padding: 0.05rem 0.45rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.7rem; color: var(--text-secondary); white-space: nowrap; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+    .ll-badge.warn { color: var(--warning); border-color: var(--warning); }
+    .ll-badge.bad { color: #f87171; border-color: #b91c1c; }
+    .ll-meta { font-size: 0.76rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ll-dot { display: inline-block; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--accent-hover); flex: 0 0 auto; }
+    .ll-revert { flex: 0 0 auto; border: 1px solid var(--border); background: transparent; color: var(--accent-hover); border-radius: 999px; width: 1.75rem; height: 1.75rem; cursor: pointer; font-size: 0.95rem; line-height: 1; }
+    .ll-revert:hover { color: #fff; border-color: var(--accent-hover); }
+    .ll-revert.none { visibility: hidden; }
+    .ll-logo { flex: 0 0 auto; width: 2.1rem; height: 1.5rem; object-fit: contain; border-radius: 3px; background: rgba(255, 255, 255, 0.04); }
+    .ll-empty { padding: 1.5rem 1rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem; }
+    .ll-empty .spinner-small { vertical-align: middle; margin-right: 0.4rem; }
+    .ll-more { padding: 0.6rem; text-align: center; }
+    .ll-note { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 0.6rem 0.8rem; margin-bottom: 1rem; font-size: 0.86rem; color: var(--text-secondary); background: rgba(95, 98, 237, 0.06); }
+    .ll-note b { color: var(--text-primary); }
+    .ll-note.warn { border-left-color: var(--warning); background: rgba(245, 158, 11, 0.06); }
+    .ll-pop { position: relative; }
+    .ll-pop > summary { list-style: none; cursor: pointer; }
+    .ll-pop > summary::-webkit-details-marker { display: none; }
+    .ll-pop-body { position: absolute; right: 0; top: calc(100% + 0.35rem); z-index: 30; width: min(20rem, 82vw); background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0.75rem; display: grid; gap: 0.5rem; box-shadow: 0 10px 30px var(--shadow); }
+    .ll-pop-list { display: grid; gap: 0.3rem; max-height: 14rem; overflow-y: auto; }
+    .ll-pop-body label { display: flex; gap: 0.45rem; align-items: center; font-size: 0.86rem; cursor: pointer; }
+    .ll-save-bar { position: sticky; bottom: 1rem; z-index: 40; margin-top: 1rem; display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 0.7rem 1rem; border: 1px solid var(--accent); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: 0 10px 30px var(--shadow); }
+    .ll-save-bar[hidden] { display: none; }
+    .ll-save-actions { display: flex; gap: 0.5rem; }
+    .ll-modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+    .ll-modal-backdrop[hidden] { display: none; }
+    .ll-modal { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); width: min(520px, 100%); padding: 1.1rem 1.2rem; display: grid; gap: 0.9rem; }
+    .ll-modal h3 { margin: 0; font-size: 1.05rem; }
+    .ll-modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; }
+    #llToast { position: fixed; bottom: 18px; right: 18px; max-width: min(520px, calc(100vw - 32px)); padding: 0.7rem 1rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-tertiary); display: none; z-index: 1100; }
+    @media (max-width: 640px) {
+        .ll-row { flex-wrap: wrap; }
+        .ll-main { flex-basis: 60%; }
+        .ll-save-bar { bottom: 0.5rem; }
+        .ll-save-actions .btn { flex: 1; }
+    }
+</style>
+
+<div class="page-header" data-page-group="Settings">
+    <div class="page-header-copy">
+        <div class="page-kicker">Live TV</div>
+        <h1>Live TV lineup</h1>
+        {{if .IsAdmin}}
+        <p>Decide which categories and channels people get, what they are called and the order they appear in: for everyone, for one household or for a single profile. Apps pick up changes the next time they load Live TV.</p>
+        {{else}}
+        <p>Choose which categories and channels your household sees, rename them and put them in the order you like, for everyone at home or for a single profile. Apps pick up changes the next time they load Live TV.</p>
+        {{end}}
+    </div>
+</div>
+
+<div class="ll-card">
+    <div class="ll-scope">
+        <div class="ll-scope-pick" id="llScopePick"></div>
+        <div class="ll-level-actions">
+            <span class="ll-muted" id="llLevelCount"></span>
+            <button type="button" class="btn btn-secondary btn-sm" id="llResetLevel" hidden>Reset this level…</button>
+        </div>
+    </div>
+    <div class="ll-trail" id="llTrail" aria-label="Where this lineup gets its settings from"></div>
+    <div class="ll-muted ll-explain" id="llExplain"></div>
+</div>
+
+<div id="llNotices"></div>
+<div class="ll-sources" id="llSources"></div>
+
+<div class="ll-columns" id="llColumns">
+    <section class="ll-pane" aria-label="Categories">
+        <div class="ll-pane-head">
+            <div class="ll-pane-title">
+                <h2>Categories</h2>
+                <span class="ll-muted" id="llCatSummary"></span>
+            </div>
+            <div class="ll-tools">
+                <input type="search" class="form-input" id="llCatSearch" placeholder="Search categories…" aria-label="Search categories">
+                <select class="form-input" id="llCatSource" aria-label="Source" hidden></select>
+            </div>
+            <div class="ll-chips" id="llCatChips"></div>
+            <div class="ll-bulk" id="llCatBulk"></div>
+            <div class="ll-replace" id="llCatReplace" hidden>
+                <input type="text" class="form-input" id="llCatFind" placeholder="Find in names (e.g. US| )" aria-label="Find in names">
+                <input type="text" class="form-input" id="llCatWith" placeholder="Replace with (empty removes it)" aria-label="Replace with">
+                <button type="button" class="btn btn-primary btn-sm" id="llCatReplaceApply">Rename</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="llCatReplaceClose">Close</button>
+            </div>
+        </div>
+        <div class="ll-list" id="llCatList"></div>
+    </section>
+
+    <section class="ll-pane" aria-label="Channels" id="llChPane">
+        <div class="ll-pane-head">
+            <div class="ll-pane-title">
+                <h2 id="llChTitle">Channels</h2>
+                <span class="ll-muted" id="llChSummary"></span>
+            </div>
+            <div class="ll-tools">
+                <input type="search" class="form-input" id="llChSearch" placeholder="Search channels…" aria-label="Search channels">
+                <div class="ll-seg" role="group" aria-label="Where to search" id="llChWhere">
+                    <button type="button" class="ll-seg-btn" data-where="category">This category</button>
+                    <button type="button" class="ll-seg-btn" data-where="all">All channels</button>
+                </div>
+                <select class="form-input" id="llChSort" aria-label="Channel order" hidden>
+                    <option value="provider">Provider order</option>
+                    <option value="name">A to Z</option>
+                    <option value="custom">My order</option>
+                </select>
+            </div>
+            <div class="ll-bulk" id="llChBulk"></div>
+        </div>
+        <div class="ll-list" id="llChList"></div>
+    </section>
+</div>
+
+<div class="ll-save-bar" id="llSaveBar" hidden>
+    <div>
+        <b>Unsaved changes</b>
+        <div class="ll-muted" id="llSaveCopy"></div>
+    </div>
+    <div class="ll-save-actions">
+        <button type="button" class="btn btn-secondary" id="llDiscard">Discard</button>
+        <button type="button" class="btn btn-primary" id="llSave">Save changes</button>
+    </div>
+</div>
+
+<div class="ll-modal-backdrop" id="llModal" hidden>
+    <div class="ll-modal" role="dialog" aria-modal="true" aria-labelledby="llModalTitle">
+        <h3 id="llModalTitle"></h3>
+        <div class="ll-muted" id="llModalBody"></div>
+        <div class="ll-modal-actions" id="llModalActions"></div>
+    </div>
+</div>
+<div id="llToast" role="status"></div>
+
+<script>
+(function () {
+const BASE = '{{.BasePath}}';
+const API = BASE + '/api/live-lineup';
+const IS_ADMIN = {{.IsAdmin}};
+const SEP = '\u0001';
+const NO_CATEGORY = '(No category)';
+const CAT_PAGE = 500, CH_PAGE = 300;
+
+const S = {
+    data: null, draft: null, saved: '', loading: true, error: '',
+    cats: [], catIndex: new Map(),
+    catSearch: '', catFilter: 'all', catSource: '', catShown: CAT_PAGE, catSel: new Set(), active: null,
+    ch: { key: null, list: [], total: 0, truncated: false, loading: false, error: '', where: 'category', q: '', shown: CH_PAGE, sel: new Set(), token: 0 },
+};
+
+function $(id) { return document.getElementById(id); }
+function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
+function plural(n, one, many) { return n.toLocaleString() + ' ' + (n === 1 ? one : (many || one + 's')); }
+function toast(msg, bad) { const t = $('llToast'); t.textContent = msg; t.style.display = 'block'; t.style.borderColor = bad ? '#dc2626' : 'var(--border)'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', bad ? 9000 : 4500); }
+
+async function api(path, opts) {
+    opts = opts || {};
+    const init = { method: opts.method || 'GET', headers: {} };
+    if (opts.body !== undefined) { init.body = JSON.stringify(opts.body); init.headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(API + path, init);
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+    return data;
+}
+
+// A small in-page dialog: resolves with the chosen button's value, or null.
+function ask(title, body, buttons) {
+    return new Promise(resolve => {
+        $('llModalTitle').textContent = title;
+        $('llModalBody').innerHTML = body;
+        const close = value => { $('llModal').hidden = true; document.removeEventListener('keydown', onKey); resolve(value); };
+        const onKey = e => { if (e.key === 'Escape') close(null); };
+        $('llModalActions').innerHTML = '';
+        const cancel = document.createElement('button');
+        cancel.type = 'button'; cancel.className = 'btn btn-secondary'; cancel.textContent = 'Cancel'; cancel.onclick = () => close(null);
+        $('llModalActions').appendChild(cancel);
+        for (const b of buttons) {
+            const el = document.createElement('button');
+            el.type = 'button'; el.className = 'btn ' + (b.danger ? 'btn-danger' : 'btn-primary'); el.textContent = b.label; el.onclick = () => close(b.value);
+            $('llModalActions').appendChild(el);
+        }
+        $('llModal').hidden = false;
+        $('llModal').onclick = e => { if (e.target === $('llModal')) close(null); };
+        document.addEventListener('keydown', onKey);
+        cancel.focus();
+    });
+}
+
+// ---------- lineup documents ----------
+// The page works on two documents: "parent" (everything the levels above
+// say, merged by the server) and the draft of this level's own overrides.
+// An item's value is this level's, else this level's base for the source,
+// else the parent's, else the parent's base, else the provider's.
+function clone(v) { return JSON.parse(JSON.stringify(v || {})); }
+function srcOf(doc, sid) { return doc && doc.sources ? doc.sources[sid] : undefined; }
+function catOf(doc, sid, name) { const s = srcOf(doc, sid); return s && s.categories ? s.categories[name] : undefined; }
+function chOf(doc, sid, name, id) { const c = catOf(doc, sid, name); return c && c.channels ? c.channels[id] : undefined; }
+function ensureSrc(sid) { const d = S.draft; d.sources = d.sources || {}; d.sources[sid] = d.sources[sid] || {}; return d.sources[sid]; }
+function ensureCat(sid, name) { const s = ensureSrc(sid); s.categories = s.categories || {}; s.categories[name] = s.categories[name] || {}; return s.categories[name]; }
+function ensureCh(sid, name, id) { const c = ensureCat(sid, name); c.channels = c.channels || {}; c.channels[id] = c.channels[id] || {}; return c.channels[id]; }
+function isEmpty(o) { return !o || Object.keys(o).length === 0; }
+function prune(doc) {
+    for (const [sid, s] of Object.entries(doc.sources || {})) {
+        for (const [name, c] of Object.entries(s.categories || {})) {
+            for (const [id, ch] of Object.entries(c.channels || {})) {
+                if (ch.enabled == null) delete ch.enabled;
+                if (!ch.access) delete ch.access;
+                if (ch.name == null || ch.name === '') delete ch.name;
+                if (isEmpty(ch)) delete c.channels[id];
+            }
+            if (isEmpty(c.channels)) delete c.channels;
+            if (c.enabled == null) delete c.enabled;
+            if (!c.access) delete c.access;
+            if (c.name == null || c.name === '') delete c.name;
+            if (!c.sort) { delete c.sort; delete c.order; }
+            if (c.sort !== 'custom') delete c.order;
+            if (isEmpty(c)) delete s.categories[name];
+        }
+        if (isEmpty(s.categories)) delete s.categories;
+        if (s.newCategories == null) delete s.newCategories;
+        if (!s.defaultAccess) delete s.defaultAccess;
+        if (isEmpty(s)) delete doc.sources[sid];
+    }
+    if (isEmpty(doc.sources)) delete doc.sources;
+    if (!doc.categoryOrder || !doc.categoryOrder.length) delete doc.categoryOrder;
+    return doc;
+}
+function canon(v) {
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+    return JSON.stringify(v);
+}
+function isDirty() { return S.draft && canon(prune(clone(S.draft))) !== S.saved; }
+
+function scopeType() { return S.data.scope.type; }
+function canAccess() { return S.data.isMaster && scopeType() !== 'profile'; }
+function parentLabel() {
+    const t = scopeType();
+    if (t === 'server') return 'the provider';
+    if (t === 'account') return S.data.isMaster ? 'the server lineup' : "your server admin's lineup";
+    return 'the household lineup';
+}
+
+// Categories.
+function catAccessInherited(c) {
+    const os = srcOf(S.draft, c.sid); if (os && os.defaultAccess) return os.defaultAccess;
+    const pc = catOf(S.data.parent, c.sid, c.name); if (pc && pc.access) return pc.access;
+    const ps = srcOf(S.data.parent, c.sid); if (ps && ps.defaultAccess) return ps.defaultAccess;
+    return 'allow';
+}
+function catAccess(c) { const oc = catOf(S.draft, c.sid, c.name); return (oc && oc.access) || catAccessInherited(c); }
+function catEnabledInherited(c) {
+    const os = srcOf(S.draft, c.sid); if (os && os.newCategories != null) return os.newCategories;
+    const pc = catOf(S.data.parent, c.sid, c.name); if (pc && pc.enabled != null) return pc.enabled;
+    const ps = srcOf(S.data.parent, c.sid); if (ps && ps.newCategories != null) return ps.newCategories;
+    return true;
+}
+function catEnabled(c) { const oc = catOf(S.draft, c.sid, c.name); return oc && oc.enabled != null ? oc.enabled : catEnabledInherited(c); }
+function catState(c) { return catAccess(c) === 'block' ? 'blocked' : (catEnabled(c) ? 'shown' : 'hidden'); }
+function catStateInherited(c) { return catAccessInherited(c) === 'block' ? 'blocked' : (catEnabledInherited(c) ? 'shown' : 'hidden'); }
+function catOriginal(c) { return c.name === '' ? NO_CATEGORY : c.name; }
+function catNameInherited(c) { const pc = catOf(S.data.parent, c.sid, c.name); return pc && pc.name != null ? pc.name : catOriginal(c); }
+function catName(c) { const oc = catOf(S.draft, c.sid, c.name); return oc && oc.name != null ? oc.name : catNameInherited(c); }
+function catChanged(c) { const oc = catOf(S.draft, c.sid, c.name); return !!oc && (oc.enabled != null || !!oc.access || oc.name != null || !!oc.sort); }
+function setCatState(c, state) {
+    const oc = ensureCat(c.sid, c.name);
+    if (state === 'blocked') {
+        if (catAccessInherited(c) === 'block') delete oc.access; else oc.access = 'block';
+        return;
+    }
+    if (canAccess()) { if (catAccessInherited(c) === 'block') oc.access = 'allow'; else delete oc.access; }
+    const want = state === 'shown';
+    if (catEnabledInherited(c) === want) delete oc.enabled; else oc.enabled = want;
+}
+function setCatName(c, value) {
+    value = (value || '').trim();
+    const oc = ensureCat(c.sid, c.name);
+    if (value === '' || value === catNameInherited(c)) delete oc.name; else oc.name = value;
+}
+function resetCat(c) {
+    const oc = catOf(S.draft, c.sid, c.name);
+    if (!oc) return;
+    delete oc.enabled; delete oc.name; delete oc.sort; delete oc.order;
+    if (canAccess()) delete oc.access;
+}
+// Channel changes below a category, counted from the documents alone.
+function channelNotes(c) {
+    const own = (catOf(S.draft, c.sid, c.name) || {}).channels || {};
+    const par = (catOf(S.data.parent, c.sid, c.name) || {}).channels || {};
+    let hidden = 0, blocked = 0;
+    for (const id of new Set([...Object.keys(own), ...Object.keys(par)])) {
+        const o = own[id] || {}, p = par[id] || {};
+        if ((o.access || p.access) === 'block') blocked++;
+        else if ((o.enabled != null ? o.enabled : (p.enabled != null ? p.enabled : true)) === false) hidden++;
+    }
+    blocked = Math.min(blocked, c.channels);
+    return { hidden: Math.min(hidden, c.channels - blocked), blocked: blocked, here: Object.keys(own).length };
+}
+
+// Channels (ch = {id, name, group, source}).
+function chCat(ch) { return S.catIndex.get(ch.source + SEP + ch.group); }
+function chAccessInherited(ch) { const p = chOf(S.data.parent, ch.source, ch.group, ch.id); return (p && p.access) || 'allow'; }
+function chEnabledInherited(ch) { const p = chOf(S.data.parent, ch.source, ch.group, ch.id); return p && p.enabled != null ? p.enabled : true; }
+function chState(ch) {
+    const cat = chCat(ch);
+    if (cat && catAccess(cat) === 'block') return 'blocked';
+    const o = chOf(S.draft, ch.source, ch.group, ch.id) || {};
+    if ((o.access || chAccessInherited(ch)) === 'block') return 'blocked';
+    return (o.enabled != null ? o.enabled : chEnabledInherited(ch)) ? 'shown' : 'hidden';
+}
+function chStateInherited(ch) { return chAccessInherited(ch) === 'block' ? 'blocked' : (chEnabledInherited(ch) ? 'shown' : 'hidden'); }
+function chNameInherited(ch) { const p = chOf(S.data.parent, ch.source, ch.group, ch.id); return p && p.name != null ? p.name : ch.name; }
+function chName(ch) { const o = chOf(S.draft, ch.source, ch.group, ch.id); return o && o.name != null ? o.name : chNameInherited(ch); }
+function chChanged(ch) { return !!chOf(S.draft, ch.source, ch.group, ch.id); }
+function setChState(ch, state) {
+    const o = ensureCh(ch.source, ch.group, ch.id);
+    if (state === 'blocked') {
+        if (chAccessInherited(ch) === 'block') delete o.access; else o.access = 'block';
+        return;
+    }
+    if (canAccess()) { if (chAccessInherited(ch) === 'block') o.access = 'allow'; else delete o.access; }
+    const want = state === 'shown';
+    if (chEnabledInherited(ch) === want) delete o.enabled; else o.enabled = want;
+}
+function setChName(ch, value) {
+    value = (value || '').trim();
+    const o = ensureCh(ch.source, ch.group, ch.id);
+    if (value === '' || value === chNameInherited(ch)) delete o.name; else o.name = value;
+}
+function resetCh(ch) {
+    const c = catOf(S.draft, ch.source, ch.group);
+    if (!c || !c.channels || !c.channels[ch.id]) return;
+    if (canAccess()) delete c.channels[ch.id];
+    else { delete c.channels[ch.id].enabled; delete c.channels[ch.id].name; }
+}
+
+// Category order: the provider's, then the parent's list first, then this level's.
+function foldOrder(keys, refs) {
+    if (!refs || !refs.length) return keys;
+    const have = new Set(keys), listed = [], seen = new Set();
+    for (const r of refs) { const k = r.source + SEP + r.name; if (have.has(k) && !seen.has(k)) { seen.add(k); listed.push(k); } }
+    return listed.concat(keys.filter(k => !seen.has(k)));
+}
+function orderedCats() {
+    let keys = S.cats.map(c => c.key);
+    keys = foldOrder(keys, S.data.parent.categoryOrder);
+    keys = foldOrder(keys, S.draft.categoryOrder);
+    return keys.map(k => S.catIndex.get(k));
+}
+function setOrder(cats) { S.draft.categoryOrder = cats.map(c => ({ source: c.sid, name: c.name })); }
+
+// ---------- loading ----------
+function scopeQuery(scope) {
+    const p = new URLSearchParams();
+    if (scope && scope.type) { p.set('scope', scope.type); if (scope.id) p.set('id', scope.id); }
+    return p;
+}
+async function load(scope, keepDraft) {
+    S.loading = true; S.error = '';
+    if (!S.data) renderLoading();
+    try {
+        const q = scopeQuery(scope).toString();
+        const data = await api(q ? '?' + q : '');
+        data.parent = data.parent || {}; data.own = data.own || {};
+        // Reloading the same level (after a save or a reset) keeps what is
+        // open and filtered; another level starts clean.
+        const sameScope = !!S.data && S.data.scope.type === data.scope.type && (S.data.scope.id || '') === (data.scope.id || '');
+        S.data = data;
+        S.saved = canon(prune(clone(data.own)));
+        S.draft = keepDraft && sameScope && S.draft ? S.draft : clone(data.own);
+        S.cats = []; S.catIndex = new Map();
+        for (const src of data.sources) {
+            if (!src.granted) continue;
+            for (const c of (src.categories || [])) {
+                const cat = { sid: src.id, sourceName: src.name, name: c.name, channels: c.channels, key: src.id + SEP + c.name };
+                S.cats.push(cat); S.catIndex.set(cat.key, cat);
+            }
+        }
+        if (!sameScope) { S.catSel = new Set(); S.catAnchor = null; S.active = null; S.ch = Object.assign(S.ch, { key: null, list: [], total: 0, truncated: false, error: '', sel: new Set(), q: '', where: 'category', shown: CH_PAGE }); $('llChSearch').value = ''; S.catShown = CAT_PAGE; $('llCatReplace').hidden = true; }
+        if (S.active && !S.catIndex.has(S.active)) S.active = null;
+        // Keep the scope in the address so a reload or a shared link returns to it.
+        const url = new URL(window.location.href);
+        url.search = data.scope.type === (data.isMaster ? 'server' : 'account') ? '' : scopeQuery(data.scope).toString();
+        history.replaceState(null, '', url);
+    } catch (e) {
+        // A stale link (a deleted household or profile) falls back to the default level.
+        if (!S.data && scope) return load(null);
+        S.error = e.message;
+    }
+    S.loading = false;
+    renderAll();
+}
+function renderLoading() {
+    $('llCatList').innerHTML = '<div class="ll-empty"><span class="spinner-small"></span>Loading the lineup…</div>';
+    $('llChList').innerHTML = '';
+}
+
+// ---------- scope ----------
+function accountOf(id) { return (S.data.accounts || []).find(a => a.id === id); }
+function renderScope() {
+    const d = S.data, type = d.scope.type, accountId = d.accountId || '';
+    const account = accountOf(accountId);
+    let html = '';
+    const mark = on => on ? ' •' : '';
+    if (d.isMaster) {
+        html += '<label>Lineup for<select class="form-input" id="llPickLevel">';
+        html += '<option value="">Everyone (server lineup)' + mark(d.serverCustomised) + '</option><optgroup label="One household">';
+        for (const a of d.accounts) html += '<option value="' + esc(a.id) + '"' + (a.id === accountId ? ' selected' : '') + '>' + esc(a.name) + (a.isMaster ? ' (administrator)' : '') + mark(a.customised) + '</option>';
+        html += '</optgroup></select></label>';
+    }
+    if (account) {
+        html += '<label>' + (d.isMaster ? 'Applies to' : 'Lineup for') + '<select class="form-input" id="llPickProfile">';
+        html += '<option value="">' + (d.isMaster ? 'The whole household' : 'Everyone at home') + mark(account.customised) + '</option><optgroup label="One profile">';
+        for (const p of account.profiles) html += '<option value="' + esc(p.id) + '"' + (type === 'profile' && p.id === d.scope.id ? ' selected' : '') + (p.kids ? ' disabled' : '') + '>' + esc(p.name) + (p.kids ? ' (kids: no Live TV)' : '') + mark(p.customised) + '</option>';
+        html += '</optgroup></select></label>';
+    }
+    $('llScopePick').innerHTML = html;
+    if ($('llPickLevel')) $('llPickLevel').onchange = e => switchScope(e.target.value ? { type: 'account', id: e.target.value } : { type: 'server' });
+    if ($('llPickProfile')) $('llPickProfile').onchange = e => switchScope(e.target.value ? { type: 'profile', id: e.target.value } : { type: 'account', id: accountId });
+
+    // The trail: where each level gets its settings from.
+    const steps = [{ label: 'Provider', title: 'The categories and channels as your provider lists them' }];
+    steps.push({ label: d.isMaster ? 'Server lineup' : 'Server admin', scope: d.isMaster ? { type: 'server' } : null, current: type === 'server' });
+    if (account) steps.push({ label: (d.isMaster ? account.name : 'Your household'), scope: { type: 'account', id: account.id }, current: type === 'account' });
+    if (type === 'profile') steps.push({ label: d.scopeName, current: true });
+    $('llTrail').innerHTML = steps.map((s, i) => {
+        const arrow = i ? '<span aria-hidden="true">→</span>' : '';
+        if (s.current) return arrow + '<span class="ll-step current" aria-current="true">' + esc(s.label) + '</span>';
+        if (s.scope) return arrow + '<button type="button" class="ll-step" data-step="' + i + '">' + esc(s.label) + '</button>';
+        return arrow + '<span class="ll-step"' + (s.title ? ' title="' + esc(s.title) + '"' : '') + '>' + esc(s.label) + '</span>';
+    }).join('');
+    $('llTrail').querySelectorAll('button[data-step]').forEach(b => b.onclick = () => switchScope(steps[Number(b.dataset.step)].scope));
+
+    let explain;
+    if (type === 'server') explain = 'This is the <b>server lineup</b>: the starting point for every household. A household or profile can adjust it for itself, except for anything you block.';
+    else if (type === 'account' && d.isMaster) explain = 'You are editing the household <b>' + esc(d.scopeName) + '</b>. Anything not changed here follows the server lineup. What you <b>block</b> does not exist for this household; everything else it can rearrange itself.';
+    else if (type === 'account') explain = 'This applies to <b>everyone in your household</b>. Anything you have not changed follows what your server admin set up; the ↺ button puts an item back to that.';
+    else explain = 'This applies to the profile <b>' + esc(d.scopeName) + '</b> only. Anything not changed here follows the household lineup; the ↺ button puts an item back to that.';
+    $('llExplain').innerHTML = explain;
+
+    const n = levelChangeCount(S.draft);
+    $('llLevelCount').textContent = n ? plural(n, 'change') + ' at this level' : 'Nothing changed at this level';
+    $('llResetLevel').hidden = levelChangeCount(d.own) === 0 && !ownHasAccess(d.own);
+}
+function levelChangeCount(doc) {
+    let n = (doc.categoryOrder && doc.categoryOrder.length) ? 1 : 0;
+    for (const s of Object.values(doc.sources || {})) {
+        if (s.newCategories != null) n++;
+        if (s.defaultAccess) n++;
+        for (const c of Object.values(s.categories || {})) {
+            if (c.enabled != null || c.access || c.name != null || c.sort) n++;
+            n += Object.keys(c.channels || {}).length;
+        }
+    }
+    return n;
+}
+function ownHasAccess(doc) {
+    for (const s of Object.values(doc.sources || {})) {
+        if (s.defaultAccess) return true;
+        for (const c of Object.values(s.categories || {})) {
+            if (c.access) return true;
+            for (const ch of Object.values(c.channels || {})) if (ch.access) return true;
+        }
+    }
+    return false;
+}
+async function switchScope(scope) {
+    if (isDirty()) {
+        const go = await ask('Discard unsaved changes?', 'You have changes on this lineup that are not saved yet. Switching throws them away.', [{ label: 'Discard and switch', value: true, danger: true }]);
+        if (!go) { renderScope(); return; }
+    }
+    S.draft = null;
+    await load(scope);
+}
+async function resetLevel() {
+    const d = S.data, type = d.scope.type;
+    const what = type === 'server' ? 'the server lineup' : (type === 'account' ? (d.isMaster ? 'the household ' + esc(d.scopeName) : "your household's lineup") : 'the lineup of ' + esc(d.scopeName));
+    let buttons = [{ label: 'Reset', value: 'all', danger: true }];
+    let body = 'Everything changed for ' + what + ' is removed (names, order, shown and hidden items), so it follows ' + parentLabel() + ' again.';
+    if (type === 'server') body = 'Everything changed in the server lineup is removed, including what you blocked. Every category and channel goes back to how the provider lists it; households keep their own changes.';
+    if (type === 'account' && d.isMaster && ownHasAccess(d.own)) {
+        body += ' You have also blocked or allowed items for this household.';
+        buttons = [{ label: 'Reset, keep blocks', value: 'keep' }, { label: 'Reset everything', value: 'all', danger: true }];
+    }
+    if (isDirty()) body += ' Your unsaved changes are discarded too.';
+    const choice = await ask('Reset this level?', body, buttons);
+    if (!choice) return;
+    try {
+        const q = scopeQuery(d.scope);
+        if (choice === 'keep') q.set('keepAccess', '1');
+        await api('?' + q.toString(), { method: 'DELETE' });
+        S.draft = null;
+        await load(d.scope);
+        toast('Reset. This level follows ' + parentLabel() + ' again.');
+    } catch (e) { toast(e.message, true); }
+}
+
+// ---------- sources ----------
+function seg(act, sid, options, value) {
+    return '<div class="ll-seg" role="group">' + options.map(o => '<button type="button" class="ll-seg-btn' + (o.v === value ? ' on' + (o.cls ? ' ' + o.cls : '') : '') + '" data-act="' + act + '" data-s="' + esc(sid) + '" data-v="' + o.v + '"' + (o.t ? ' title="' + esc(o.t) + '"' : '') + ' aria-pressed="' + (o.v === value) + '">' + o.label + '</button>').join('') + '</div>';
+}
+function renderSources() {
+    const d = S.data, type = d.scope.type;
+    const notices = [];
+    if (!d.sources.length) {
+        notices.push('<div class="ll-note warn">' + (d.isMaster
+            ? '<b>No Live TV source yet.</b> Add a provider under <a href="' + BASE + '/settings?category=sources">Settings → Sources</a>, then arrange its channels here.'
+            : (type === 'profile' ? '<b>This profile has no Live TV source.</b>' : '<b>Your household has no Live TV source yet.</b> Your server admin decides which sources a household gets.')) + '</div>');
+    }
+    $('llNotices').innerHTML = notices.join('');
+    $('llColumns').style.display = S.cats.length || d.sources.some(s => s.granted) ? '' : 'none';
+    const up = type === 'account' ? 'server' : 'household';
+    const follow = type === 'server' ? null : { v: 'follow', label: 'Follow ' + up, t: 'Categories you have not set here do what the ' + up + ' lineup says' };
+    $('llSources').innerHTML = d.sources.map(src => {
+        const own = srcOf(S.draft, src.id) || {};
+        const hints = [];
+        let ctl = '';
+        if (src.error) hints.push('<span style="color: var(--warning);">' + esc(src.error) + '</span>');
+        if (src.granted) {
+            const base = own.newCategories == null ? (follow ? 'follow' : 'shown') : (own.newCategories ? 'shown' : 'hidden');
+            ctl += '<div class="ll-opt"><span class="ll-opt-label">Start from</span>' + seg('src-base', src.id, [follow,
+                { v: 'shown', label: 'All shown', t: 'Every category appears, new ones from the provider included, unless it is hidden below' },
+                { v: 'hidden', label: 'All hidden', cls: 'll-hidden', t: 'Only the categories turned on below appear; new ones from the provider stay hidden' }].filter(Boolean), base) + '</div>';
+            if (base === 'hidden') hints.push('Starts from nothing: only the categories you turn on below appear, and new ones from the provider stay hidden.');
+            else if (base === 'shown' && follow) hints.push('Starts from everything, whatever the ' + up + ' lineup hides: every category appears unless you hide it below.');
+            if (canAccess()) {
+                const acc = own.defaultAccess || (follow ? 'follow' : 'allow');
+                ctl += '<div class="ll-opt"><span class="ll-opt-label">Access</span>' + seg('src-access-base', src.id, [follow,
+                    { v: 'allow', label: 'All allowed', t: 'Households may use every category, unless it is blocked below' },
+                    { v: 'block', label: 'All blocked', cls: 'll-blocked', t: 'Households only get the categories allowed below' }].filter(Boolean), acc) + '</div>';
+                if (acc === 'block') hints.push(type === 'server' ? 'Blocked by default: nobody gets a category of this source unless you allow it, here or for one household.' : 'Blocked by default: this household only gets the categories you allow below.');
+                else if (acc === 'allow' && follow) hints.push('Allowed by default, whatever the server lineup blocks: this household may use every category you do not block below.');
+            }
+            if (src.importFilter && d.isMaster) hints.push('<span style="color: var(--warning);">An older category filter (' + plural(src.importFilter, 'category', 'categories') + ') still applies to this source and hides the rest from this page. It moves into this lineup when the server restarts.</span>');
+        }
+        if (src.access && type === 'server') ctl += '<div class="ll-opt"><span class="ll-opt-label">Available to</span>' + accessPopover(src) + '</div>';
+        if (src.access && type === 'account') ctl += '<label class="toggle" title="Whether this household can use this source at all"><input type="checkbox" data-act="src-grant" data-s="' + esc(src.id) + '"' + (src.granted ? ' checked' : '') + '><span class="toggle-slider"></span><span class="ll-muted">Household can use it</span></label>';
+        return '<div class="ll-source' + (src.granted ? '' : ' off') + '"><div><div class="ll-source-name">' + esc(src.name) + '</div>'
+            + '<div class="ll-muted">' + (src.granted ? plural((src.categories || []).length, 'category', 'categories') + ' · ' + plural(src.channels, 'channel') : 'Not available to this household') + '</div></div>'
+            + '<div class="ll-source-ctl">' + ctl + '</div>'
+            + (hints.length ? '<div class="ll-source-hint ll-muted">' + hints.map(h => '<span>' + h + '</span>').join('') + '</div>' : '')
+            + '</div>';
+    }).join('');
+}
+function accessPopover(src) {
+    const d = S.data, a = src.access;
+    const label = a.everyone ? 'Every household' : (a.accounts.length ? plural(a.accounts.length, 'household') : 'No household');
+    let html = '<details class="ll-pop"><summary class="btn btn-secondary btn-sm">' + label + ' ▾</summary><div class="ll-pop-body" data-pop="' + esc(src.id) + '">';
+    html += '<div class="ll-opt-label">Who can use this source</div>';
+    if (!d.requireAssignment) html += '<label><input type="checkbox" data-role="everyone"' + (a.everyone ? ' checked' : '') + '> Every household, new ones included</label>';
+    html += '<div class="ll-pop-list">' + d.accounts.map(acc => '<label><input type="checkbox" data-role="account" value="' + esc(acc.id) + '"' + (a.everyone || a.accounts.includes(acc.id) ? ' checked' : '') + (a.everyone ? ' disabled' : '') + '> ' + esc(acc.name) + '</label>').join('') + '</div>';
+    html += '<div class="ll-muted">The same setting as a source\'s allowed accounts in Settings. Once any source is limited to chosen households, households can no longer plug in their own provider.</div>';
+    html += '<button type="button" class="btn btn-primary btn-sm" data-act="src-access-save" data-s="' + esc(src.id) + '">Apply now</button></div></details>';
+    return html;
+}
+async function saveSourceAccess(sid, everyone, accounts) {
+    try {
+        await fetchAdmin('/source-access', { source: sid, everyone: everyone, accounts: accounts });
+        await load(S.data.scope, true);
+        toast('Source access updated');
+    } catch (e) { toast(e.message, true); renderSources(); }
+}
+function fetchAdmin(path, body) { return api(path, { method: 'PUT', body: body }); }
+$('llSources').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.tagName === 'INPUT') return;
+    const sid = b.dataset.s, act = b.dataset.act;
+    if (act === 'src-base') {
+        const s = ensureSrc(sid);
+        if (b.dataset.v === 'follow' || (b.dataset.v === 'shown' && scopeType() === 'server')) delete s.newCategories; else s.newCategories = b.dataset.v === 'shown';
+        tidySource(sid);
+        changed();
+    } else if (act === 'src-access-base') {
+        const s = ensureSrc(sid);
+        if (b.dataset.v === 'follow' || (b.dataset.v === 'allow' && scopeType() === 'server')) delete s.defaultAccess; else s.defaultAccess = b.dataset.v;
+        tidySource(sid);
+        changed();
+    } else if (act === 'src-access-save') {
+        const body = b.closest('.ll-pop-body');
+        const everyone = !!(body.querySelector('[data-role=everyone]') || {}).checked;
+        const accounts = [...body.querySelectorAll('[data-role=account]:checked')].map(i => i.value);
+        saveSourceAccess(sid, everyone, everyone ? [] : accounts);
+    }
+});
+$('llSources').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.role === 'everyone') {
+        t.closest('.ll-pop-body').querySelectorAll('[data-role=account]').forEach(i => { i.disabled = t.checked; if (t.checked) i.checked = true; });
+    } else if (t.dataset.act === 'src-grant') {
+        const src = S.data.sources.find(s => s.id === t.dataset.s), me = S.data.accountId;
+        let accounts = src.access.everyone ? S.data.accounts.map(a => a.id) : src.access.accounts.slice();
+        accounts = accounts.filter(id => id !== me);
+        if (t.checked) accounts.push(me);
+        saveSourceAccess(src.id, false, accounts);
+    }
+});
+// After a source's base changes, drop this level's entries that now say the
+// same as what they would inherit, so they stop counting as changes.
+function tidySource(sid) {
+    for (const c of S.cats) {
+        if (c.sid !== sid) continue;
+        const oc = catOf(S.draft, c.sid, c.name);
+        if (!oc) continue;
+        if (oc.enabled != null && oc.enabled === catEnabledInherited(c)) delete oc.enabled;
+        if (oc.access && oc.access === catAccessInherited(c)) delete oc.access;
+    }
+}
+
+// ---------- categories ----------
+function visibleCats() {
+    const q = S.catSearch.trim().toLowerCase();
+    return orderedCats().filter(c => {
+        if (S.catSource && c.sid !== S.catSource) return false;
+        if (q && !catName(c).toLowerCase().includes(q) && !catOriginal(c).toLowerCase().includes(q)) return false;
+        if (S.catFilter === 'changed') return catChanged(c) || channelNotes(c).here > 0;
+        return S.catFilter === 'all' || catState(c) === S.catFilter;
+    });
+}
+function stateControl(act, i, state, disabled) {
+    const btn = (v, label) => '<button type="button" class="ll-seg-btn' + (state === v ? ' on ll-' + v : '') + '" data-act="' + act + '" data-v="' + v + '" data-i="' + i + '"' + (disabled ? ' disabled' : '') + ' aria-pressed="' + (state === v) + '">' + label + '</button>';
+    return '<div class="ll-seg" role="group">' + btn('shown', 'Shown') + btn('hidden', 'Hidden') + (canAccess() ? btn('blocked', 'Blocked') : '') + '</div>';
+}
+function stateWord(s) { return s === 'blocked' ? 'Blocked' : (s === 'shown' ? 'Shown' : 'Hidden'); }
+function renderCategories() {
+    const all = S.cats, counts = { all: all.length, shown: 0, hidden: 0, blocked: 0, changed: 0 };
+    let channelsShown = 0;
+    for (const c of all) {
+        const st = catState(c), notes = channelNotes(c);
+        counts[st]++;
+        if (catChanged(c) || notes.here > 0) counts.changed++;
+        if (st === 'shown') channelsShown += c.channels - notes.hidden - notes.blocked;
+    }
+    $('llCatSummary').textContent = all.length ? 'Apps show ' + counts.shown.toLocaleString() + ' of ' + plural(all.length, 'category', 'categories') + ', about ' + plural(Math.max(0, channelsShown), 'channel') : '';
+    const chips = [['all', 'All'], ['shown', 'Shown'], ['hidden', 'Hidden']];
+    if (counts.blocked || canAccess()) chips.push(['blocked', 'Blocked']);
+    chips.push(['changed', 'Changed here']);
+    $('llCatChips').innerHTML = chips.map(([v, label]) => '<button type="button" class="ll-chip' + (S.catFilter === v ? ' on' : '') + '" data-filter="' + v + '">' + label + ' ' + counts[v].toLocaleString() + '</button>').join('');
+
+    const sources = S.data.sources.filter(s => s.granted);
+    const pick = $('llCatSource');
+    pick.hidden = sources.length < 2;
+    pick.innerHTML = '<option value="">All sources</option>' + sources.map(s => '<option value="' + esc(s.id) + '"' + (S.catSource === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('');
+
+    const list = visibleCats();
+    S.visibleCats = list;
+    const selected = list.filter(c => S.catSel.has(c.key));
+    const target = selected.length ? selected.length + ' selected' : (list.length === all.length ? 'all ' + list.length : 'the ' + list.length + ' listed');
+    let bulk = '<label title="Select everything listed. ' + RANGE_TIP + '."><input type="checkbox" id="llCatAll"' + (list.length && selected.length === list.length ? ' checked' : '') + '> Select</label>';
+    if (list.length) {
+        bulk += '<span>Set ' + target + ':</span>';
+        bulk += '<button type="button" class="btn btn-secondary" data-bulk="shown">Show</button><button type="button" class="btn btn-secondary" data-bulk="hidden">Hide</button>';
+        if (canAccess()) bulk += '<button type="button" class="btn btn-secondary" data-bulk="blocked">Block</button>';
+        bulk += '<button type="button" class="btn btn-secondary" data-bulk="reset" title="Put them back to ' + esc(parentLabel()) + '">Reset</button>';
+        bulk += '<button type="button" class="btn btn-secondary" data-bulk="rename">Find &amp; replace names</button>';
+        // Always there, so ticking the first box does not move the rows.
+        bulk += '<button type="button" class="btn btn-secondary" data-bulk="top"' + (selected.length ? '' : ' disabled title="Select the categories to move first"') + '>Move to top</button>';
+    }
+    bulk += '<span style="flex: 1 1 auto;"></span><button type="button" class="btn btn-secondary" data-bulk="az" title="Put every category in alphabetical order">Sort A to Z</button>';
+    if (S.draft.categoryOrder && S.draft.categoryOrder.length) bulk += '<button type="button" class="btn btn-secondary" data-bulk="order-reset" title="Use the order of ' + esc(parentLabel()) + '">Reset order</button>';
+    $('llCatBulk').innerHTML = bulk;
+
+    if (!all.length) { $('llCatList').innerHTML = '<div class="ll-empty">' + (S.data.sources.some(s => s.error) ? 'The categories could not be loaded. <button type="button" class="btn btn-secondary btn-sm" id="llRetry">Try again</button>' : 'No categories here.') + '</div>'; const r = $('llRetry'); if (r) r.onclick = () => load(S.data.scope, true); return; }
+    if (!list.length) { $('llCatList').innerHTML = '<div class="ll-empty">No category matches. <button type="button" class="btn btn-secondary btn-sm" id="llClearCat">Clear filters</button></div>'; $('llClearCat').onclick = () => { S.catSearch = ''; S.catFilter = 'all'; S.catSource = ''; $('llCatSearch').value = ''; renderCategories(); }; return; }
+    const multi = sources.length > 1;
+    const readOnlyBlock = !canAccess();
+    $('llCatList').innerHTML = list.slice(0, S.catShown).map((c, i) => {
+        const st = catState(c), name = catName(c), notes = channelNotes(c);
+        const meta = [plural(c.channels, 'channel')];
+        if (multi) meta.push(c.sourceName);
+        if (notes.hidden) meta.push(notes.hidden + ' hidden');
+        if (notes.blocked) meta.push(notes.blocked + ' blocked');
+        if (name !== catOriginal(c)) meta.push('provider name: ' + catOriginal(c));
+        const changedHere = catChanged(c);
+        const locked = st === 'blocked' && readOnlyBlock;
+        return '<div class="ll-row ' + st + (S.active === c.key ? ' active' : '') + '" data-i="' + i + '" draggable="true">'
+            + '<input type="checkbox" class="ll-check" data-act="cat-check" data-i="' + i + '"' + (S.catSel.has(c.key) ? ' checked' : '') + ' title="' + RANGE_TIP + '" aria-label="Select ' + esc(name) + '">'
+            + '<button type="button" class="ll-grip" data-act="cat-grip" data-i="' + i + '" title="Drag to reorder (or focus and press the up and down arrow keys)" aria-label="Reorder ' + esc(name) + '">⋮⋮</button>'
+            + '<div class="ll-main" data-act="cat-open" data-i="' + i + '"><div class="ll-name"><span class="ll-name-text">' + esc(name) + '</span>'
+            + (locked ? '' : '<button type="button" class="ll-edit" data-act="cat-rename" data-i="' + i + '" title="Rename" aria-label="Rename ' + esc(name) + '">✎</button>')
+            + (notes.here ? '<span class="ll-dot" title="' + plural(notes.here, 'channel') + ' changed at this level"></span>' : '')
+            + '</div><div class="ll-meta">' + esc(meta.join(' · ')) + '</div></div>'
+            + (locked ? '<span class="ll-badge bad" title="Blocked for this household by the administrator">Blocked</span>' : stateControl('cat-state', i, st, false))
+            + '<button type="button" class="ll-revert' + (changedHere ? '' : ' none') + '" data-act="cat-reset" data-i="' + i + '" title="Reset to ' + esc(parentLabel()) + ' (' + stateWord(catStateInherited(c)) + ', ' + esc(catNameInherited(c)) + ')" aria-label="Reset ' + esc(name) + '">↺</button>'
+            + '</div>';
+    }).join('') + (list.length > S.catShown ? '<div class="ll-more"><button type="button" class="btn btn-secondary btn-sm" id="llCatMore">Show ' + Math.min(CAT_PAGE, list.length - S.catShown) + ' more of ' + list.length + '</button></div>' : '');
+    const more = $('llCatMore'); if (more) more.onclick = () => { S.catShown += CAT_PAGE; renderCategories(); };
+}
+// Ticks or unticks one item; with Shift held, every listed item between it and
+// the one clicked before follows. Returns the new anchor.
+function rangeSelect(list, keyOf, selection, anchor, item, checked, shift) {
+    const set = x => { if (checked) selection.add(keyOf(x)); else selection.delete(keyOf(x)); };
+    const to = list.indexOf(item), from = shift && anchor != null ? list.findIndex(x => keyOf(x) === anchor) : -1;
+    if (from >= 0 && to >= 0) {
+        for (let i = Math.min(from, to); i <= Math.max(from, to); i++) set(list[i]);
+        const picked = window.getSelection && window.getSelection();
+        if (picked) picked.removeAllRanges();
+    } else set(item);
+    return keyOf(item);
+}
+const RANGE_TIP = 'Shift-click a second box to select everything in between';
+function catTargets() {
+    const list = S.visibleCats || [];
+    const selected = list.filter(c => S.catSel.has(c.key));
+    return selected.length ? selected : list;
+}
+$('llCatChips').addEventListener('click', e => { const b = e.target.closest('[data-filter]'); if (b) { S.catFilter = b.dataset.filter; S.catShown = CAT_PAGE; renderCategories(); } });
+$('llCatSearch').addEventListener('input', e => { S.catSearch = e.target.value; S.catShown = CAT_PAGE; renderCategories(); });
+$('llCatSource').addEventListener('change', e => { S.catSource = e.target.value; S.catShown = CAT_PAGE; renderCategories(); });
+$('llCatBulk').addEventListener('change', e => {
+    if (e.target.id !== 'llCatAll') return;
+    for (const c of (S.visibleCats || [])) { if (e.target.checked) S.catSel.add(c.key); else S.catSel.delete(c.key); }
+    renderCategories();
+});
+$('llCatBulk').addEventListener('click', e => {
+    const b = e.target.closest('[data-bulk]');
+    if (!b) return;
+    const act = b.dataset.bulk, targets = catTargets();
+    const editable = c => canAccess() || catState(c) !== 'blocked';
+    if (act === 'shown' || act === 'hidden' || act === 'blocked') targets.filter(editable).forEach(c => setCatState(c, act));
+    else if (act === 'reset') targets.forEach(resetCat);
+    else if (act === 'rename') { $('llCatReplace').hidden = false; $('llCatFind').focus(); return; }
+    else if (act === 'top') { const keys = new Set(targets.map(c => c.key)); const all = orderedCats(); setOrder(all.filter(c => keys.has(c.key)).concat(all.filter(c => !keys.has(c.key)))); }
+    else if (act === 'az') setOrder(orderedCats().slice().sort((a, b) => catName(a).localeCompare(catName(b), undefined, { sensitivity: 'base', numeric: true })));
+    else if (act === 'order-reset') delete S.draft.categoryOrder;
+    changed();
+});
+$('llCatReplaceClose').onclick = () => { $('llCatReplace').hidden = true; };
+$('llCatReplaceApply').onclick = () => {
+    const find = $('llCatFind').value, to = $('llCatWith').value;
+    if (!find) { toast('Type the text to find first', true); return; }
+    let n = 0;
+    for (const c of catTargets()) {
+        if (!canAccess() && catState(c) === 'blocked') continue;
+        const from = catName(c);
+        if (!from.includes(find)) continue;
+        const next = from.split(find).join(to).replace(/\s+/g, ' ').trim();
+        if (next && next !== from) { setCatName(c, next); n++; }
+    }
+    changed();
+    toast(n ? plural(n, 'category', 'categories') + ' renamed. Save to apply.' : 'No name contains that text');
+};
+function startRename(row, current, commit) {
+    const holder = row.querySelector('.ll-name');
+    const text = holder.querySelector('.ll-name-text');
+    if (!text) return;
+    const input = document.createElement('input');
+    input.type = 'text'; input.className = 'form-input'; input.value = current; input.maxLength = 160;
+    input.setAttribute('aria-label', 'New name');
+    let done = false;
+    const finish = save => { if (done) return; done = true; if (save) commit(input.value); changed(); };
+    input.onkeydown = e => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); e.stopPropagation(); };
+    input.onblur = () => finish(true);
+    input.onclick = e => e.stopPropagation();
+    holder.replaceChild(input, text);
+    const edit = holder.querySelector('.ll-edit'); if (edit) edit.remove();
+    input.focus(); input.select();
+}
+$('llCatList').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const c = S.visibleCats[Number(b.dataset.i)], act = b.dataset.act;
+    if (!c) return;
+    if (act === 'cat-check') { S.catAnchor = rangeSelect(S.visibleCats, x => x.key, S.catSel, S.catAnchor, c, b.checked, e.shiftKey); renderCategories(); }
+    else if (act === 'cat-state') { setCatState(c, b.dataset.v); changed(); }
+    else if (act === 'cat-reset') { resetCat(c); changed(); }
+    else if (act === 'cat-rename') { e.stopPropagation(); startRename(b.closest('.ll-row'), catName(c), v => setCatName(c, v)); }
+    else if (act === 'cat-open') openCategory(c);
+});
+function moveCats(moving, target, after) {
+    const keys = new Set(moving.map(c => c.key));
+    if (keys.has(target.key)) return;
+    const rest = orderedCats().filter(c => !keys.has(c.key));
+    const at = rest.findIndex(c => c.key === target.key) + (after ? 1 : 0);
+    rest.splice(at, 0, ...orderedCats().filter(c => keys.has(c.key)));
+    setOrder(rest);
+}
+$('llCatList').addEventListener('keydown', e => {
+    const grip = e.target.closest('[data-act=cat-grip]');
+    if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const i = Number(grip.dataset.i), c = S.visibleCats[i], other = S.visibleCats[i + (e.key === 'ArrowUp' ? -1 : 1)];
+    if (!c || !other) return;
+    moveCats([c], other, e.key === 'ArrowDown');
+    changed();
+    const at = S.visibleCats.findIndex(x => x.key === c.key);
+    const again = $('llCatList').querySelector('[data-act=cat-grip][data-i="' + at + '"]');
+    if (again) again.focus();
+});
+// Drag and drop, shared by both lists.
+function dragList(el, onDrop) {
+    let from = null;
+    const clear = () => el.querySelectorAll('.drop-before,.drop-after,.dragging').forEach(r => r.classList.remove('drop-before', 'drop-after', 'dragging'));
+    el.addEventListener('dragstart', e => {
+        const row = e.target.closest('.ll-row');
+        if (!row || row.getAttribute('draggable') !== 'true' || e.target.closest('input[type=text]')) { e.preventDefault(); return; }
+        from = Number(row.dataset.i); row.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', String(from)); } catch (err) { /* some browsers refuse; the index is kept here */ }
+    });
+    el.addEventListener('dragover', e => {
+        const row = e.target.closest('.ll-row');
+        if (from === null || !row) return;
+        e.preventDefault();
+        const rect = row.getBoundingClientRect(), after = e.clientY > rect.top + rect.height / 2;
+        el.querySelectorAll('.drop-before,.drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
+        row.classList.add(after ? 'drop-after' : 'drop-before');
+    });
+    el.addEventListener('drop', e => {
+        const row = e.target.closest('.ll-row');
+        if (from === null || !row) return;
+        e.preventDefault();
+        const rect = row.getBoundingClientRect();
+        const to = Number(row.dataset.i), after = e.clientY > rect.top + rect.height / 2, start = from;
+        from = null; clear();
+        if (to !== start) onDrop(start, to, after);
+    });
+    el.addEventListener('dragend', () => { from = null; clear(); });
+}
+dragList($('llCatList'), (from, to, after) => {
+    const dragged = S.visibleCats[from], target = S.visibleCats[to];
+    if (!dragged || !target) return;
+    // Dragging one of several selected categories moves them together.
+    const moving = S.catSel.has(dragged.key) ? S.visibleCats.filter(c => S.catSel.has(c.key)) : [dragged];
+    moveCats(moving, target, after);
+    changed();
+});
+
+// ---------- channels ----------
+function openCategory(c) {
+    S.active = c.key;
+    S.ch.where = 'category'; S.ch.q = ''; $('llChSearch').value = '';
+    renderCategories();
+    loadChannels();
+    if (window.matchMedia('(max-width: 1100px)').matches) $('llChPane').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function loadChannels() {
+    const ch = S.ch, token = ++ch.token;
+    const q = scopeQuery(S.data.scope);
+    const searching = ch.where === 'all';
+    if (searching) {
+        if (ch.q.trim().length < 2) { Object.assign(ch, { key: null, list: [], total: 0, truncated: false, loading: false, error: '', sel: new Set() }); renderChannels(); return; }
+        q.set('q', ch.q.trim());
+    } else {
+        const c = S.catIndex.get(S.active);
+        if (!c) { Object.assign(ch, { key: null, list: [], total: 0, loading: false, error: '' }); renderChannels(); return; }
+        q.set('source', c.sid); q.set('category', c.name);
+    }
+    const key = searching ? 'q:' + ch.q.trim() : S.active;
+    if (ch.key !== key) { ch.sel = new Set(); ch.anchor = null; ch.shown = CH_PAGE; ch.list = []; }
+    ch.key = key; ch.loading = true; ch.error = '';
+    renderChannels();
+    try {
+        const data = await api('/channels?' + q.toString());
+        if (token !== ch.token) return;
+        ch.list = data.channels || []; ch.total = data.total || 0; ch.truncated = !!data.truncated;
+    } catch (e) {
+        if (token !== ch.token) return;
+        ch.error = e.message; ch.list = [];
+    }
+    ch.loading = false;
+    renderChannels();
+}
+function chKey(ch) { return ch.source + SEP + ch.group + SEP + ch.id; }
+function activeCat() { return S.ch.where === 'category' ? S.catIndex.get(S.active) : null; }
+function catSortInherited(c) { const pc = catOf(S.data.parent, c.sid, c.name); return (pc && pc.sort) || 'provider'; }
+function catSort(c) { const oc = catOf(S.draft, c.sid, c.name); return (oc && oc.sort) || catSortInherited(c); }
+function catOrderList(c) {
+    const oc = catOf(S.draft, c.sid, c.name);
+    if (oc && oc.sort) return oc.order || [];
+    const pc = catOf(S.data.parent, c.sid, c.name);
+    return (pc && pc.order) || [];
+}
+// The channels of the open category in the order apps will show them.
+function orderedChannels() {
+    const c = activeCat(), list = S.ch.list.slice();
+    if (!c) return list;
+    const mode = catSort(c);
+    if (mode === 'name') list.sort((a, b) => chName(a).toLowerCase() < chName(b).toLowerCase() ? -1 : (chName(a).toLowerCase() > chName(b).toLowerCase() ? 1 : 0));
+    else if (mode === 'custom') {
+        const rank = new Map(catOrderList(c).map((id, i) => [id, i]));
+        const pos = ch => rank.has(ch.id) ? rank.get(ch.id) : rank.size;
+        const at = new Map(list.map((ch, i) => [ch, i]));
+        list.sort((a, b) => pos(a) - pos(b) || at.get(a) - at.get(b));
+    }
+    return list;
+}
+function visibleChannels() {
+    const q = S.ch.where === 'category' ? S.ch.q.trim().toLowerCase() : '';
+    const list = orderedChannels();
+    return q ? list.filter(ch => chName(ch).toLowerCase().includes(q) || ch.name.toLowerCase().includes(q)) : list;
+}
+function renderChannels() {
+    const ch = S.ch, c = activeCat(), searching = ch.where === 'all';
+    $('llChWhere').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.where === ch.where); b.disabled = b.dataset.where === 'category' && !S.active; });
+    $('llChSearch').placeholder = searching ? 'Search every channel by name…' : 'Search channels in this category…';
+    $('llChTitle').textContent = searching ? 'Channel search' : (c ? 'Channels in ' + catName(c) : 'Channels');
+    const sort = $('llChSort');
+    sort.hidden = !c;
+    if (c) sort.value = catSort(c);
+    const list = visibleChannels();
+    S.visibleChannels = list;
+    const catBlocked = c && catState(c) === 'blocked';
+    $('llChSummary').textContent = ch.loading || (!c && !searching) ? '' : (ch.truncated ? 'First ' + ch.list.length.toLocaleString() + ' of ' + ch.total.toLocaleString() : plural(list.length, 'channel'));
+
+    const selected = list.filter(x => ch.sel.has(chKey(x)));
+    let bulk = '';
+    if (list.length && !catBlocked) {
+        const target = selected.length ? selected.length + ' selected' : (list.length === ch.list.length ? 'all ' + list.length : 'the ' + list.length + ' listed');
+        bulk = '<label title="Select everything listed. ' + RANGE_TIP + '."><input type="checkbox" id="llChAll"' + (selected.length === list.length ? ' checked' : '') + '> Select</label><span>Set ' + target + ':</span>'
+            + '<button type="button" class="btn btn-secondary" data-bulk="shown">Show</button><button type="button" class="btn btn-secondary" data-bulk="hidden">Hide</button>'
+            + (canAccess() ? '<button type="button" class="btn btn-secondary" data-bulk="blocked">Block</button>' : '')
+            + '<button type="button" class="btn btn-secondary" data-bulk="reset" title="Put them back to ' + esc(parentLabel()) + '">Reset</button>';
+    }
+    $('llChBulk').innerHTML = bulk;
+
+    const box = $('llChList');
+    if (ch.loading) { box.innerHTML = '<div class="ll-empty"><span class="spinner-small"></span>Loading channels…</div>'; return; }
+    if (ch.error) { box.innerHTML = '<div class="ll-empty">' + esc(ch.error) + ' <button type="button" class="btn btn-secondary btn-sm" id="llChRetry">Try again</button></div>'; $('llChRetry').onclick = loadChannels; return; }
+    if (searching && ch.q.trim().length < 2) { box.innerHTML = '<div class="ll-empty">Type at least two letters to find a channel in any category.</div>'; return; }
+    if (!searching && !c) { box.innerHTML = '<div class="ll-empty">Pick a category on the left to hide, rename or reorder its channels, or search all channels above.</div>'; return; }
+    if (!list.length) { box.innerHTML = '<div class="ll-empty">No channel ' + (ch.q.trim() ? 'matches.' : 'here.') + '</div>'; return; }
+    const canDrag = !!c && !catBlocked && !ch.q.trim() && !ch.truncated;
+    let html = catBlocked ? '<div class="ll-empty">This category is blocked' + (canAccess() ? '' : ' for this household') + ', so none of its channels are available.</div>' : '';
+    html += list.slice(0, ch.shown).map((x, i) => {
+        const st = chState(x), name = chName(x), owner = chCat(x);
+        const meta = [];
+        if (searching) meta.push(owner ? catName(owner) : (x.group || NO_CATEGORY));
+        if (name !== x.name) meta.push('provider name: ' + x.name);
+        const locked = catBlocked || (st === 'blocked' && !canAccess());
+        return '<div class="ll-row ' + st + '" data-i="' + i + '" draggable="' + (canDrag ? 'true' : 'false') + '">'
+            + '<input type="checkbox" class="ll-check" data-act="ch-check" data-i="' + i + '"' + (ch.sel.has(chKey(x)) ? ' checked' : '') + (catBlocked ? ' disabled' : '') + ' title="' + RANGE_TIP + '" aria-label="Select ' + esc(name) + '">'
+            + '<button type="button" class="ll-grip" data-act="ch-grip" data-i="' + i + '"' + (canDrag ? '' : ' disabled') + ' title="Drag to reorder (or focus and press the up and down arrow keys)" aria-label="Reorder ' + esc(name) + '">⋮⋮</button>'
+            + (x.logo ? '<img class="ll-logo" loading="lazy" referrerpolicy="no-referrer" alt="" src="' + esc(x.logo) + '" onerror="this.style.visibility=\'hidden\'">' : '<span class="ll-logo"></span>')
+            + '<div class="ll-main static"><div class="ll-name"><span class="ll-name-text">' + esc(name) + '</span>'
+            + (locked ? '' : '<button type="button" class="ll-edit" data-act="ch-rename" data-i="' + i + '" title="Rename" aria-label="Rename ' + esc(name) + '">✎</button>')
+            + '</div>' + (meta.length ? '<div class="ll-meta">' + esc(meta.join(' · ')) + '</div>' : '') + '</div>'
+            + (locked ? '<span class="ll-badge bad">Blocked</span>' : stateControl('ch-state', i, st, false))
+            + '<button type="button" class="ll-revert' + (chChanged(x) && !catBlocked ? '' : ' none') + '" data-act="ch-reset" data-i="' + i + '" title="Reset to ' + esc(parentLabel()) + ' (' + stateWord(chStateInherited(x)) + ', ' + esc(chNameInherited(x)) + ')" aria-label="Reset ' + esc(name) + '">↺</button>'
+            + '</div>';
+    }).join('');
+    if (list.length > ch.shown) html += '<div class="ll-more"><button type="button" class="btn btn-secondary btn-sm" id="llChMore">Show ' + Math.min(CH_PAGE, list.length - ch.shown) + ' more of ' + list.length + '</button></div>';
+    if (ch.truncated) html += '<div class="ll-empty">Only the first ' + ch.list.length.toLocaleString() + ' channels are listed. ' + (searching ? 'Refine the search to see the rest.' : 'Use "All channels" search to reach the others.') + '</div>';
+    box.innerHTML = html;
+    const more = $('llChMore'); if (more) more.onclick = () => { ch.shown += CH_PAGE; renderChannels(); };
+}
+let chSearchTimer = null;
+$('llChSearch').addEventListener('input', e => {
+    S.ch.q = e.target.value; S.ch.shown = CH_PAGE;
+    if (S.ch.where === 'all') { clearTimeout(chSearchTimer); chSearchTimer = setTimeout(loadChannels, 300); }
+    else renderChannels();
+});
+$('llChWhere').addEventListener('click', e => {
+    const b = e.target.closest('[data-where]');
+    if (!b || b.disabled || S.ch.where === b.dataset.where) return;
+    S.ch.where = b.dataset.where;
+    loadChannels();
+});
+$('llChSort').addEventListener('change', e => {
+    const c = activeCat();
+    if (!c) return;
+    const oc = ensureCat(c.sid, c.name), mode = e.target.value;
+    if (mode === catSortInherited(c)) { delete oc.sort; delete oc.order; }
+    else { oc.sort = mode; if (mode === 'custom') oc.order = orderedChannels().map(x => x.id); else delete oc.order; }
+    changed();
+});
+function chTargets() {
+    const list = S.visibleChannels || [];
+    const selected = list.filter(x => S.ch.sel.has(chKey(x)));
+    return selected.length ? selected : list;
+}
+$('llChBulk').addEventListener('change', e => {
+    if (e.target.id !== 'llChAll') return;
+    for (const x of (S.visibleChannels || [])) { if (e.target.checked) S.ch.sel.add(chKey(x)); else S.ch.sel.delete(chKey(x)); }
+    renderChannels();
+});
+$('llChBulk').addEventListener('click', e => {
+    const b = e.target.closest('[data-bulk]');
+    if (!b) return;
+    const act = b.dataset.bulk;
+    for (const x of chTargets()) {
+        if (!canAccess() && chState(x) === 'blocked') continue;
+        if (act === 'reset') resetCh(x); else setChState(x, act);
+    }
+    changed();
+});
+$('llChList').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const x = S.visibleChannels[Number(b.dataset.i)], act = b.dataset.act;
+    if (!x) return;
+    if (act === 'ch-check') { S.ch.anchor = rangeSelect(S.visibleChannels, chKey, S.ch.sel, S.ch.anchor, x, b.checked, e.shiftKey); renderChannels(); }
+    else if (act === 'ch-state') { setChState(x, b.dataset.v); changed(); }
+    else if (act === 'ch-reset') { resetCh(x); changed(); }
+    else if (act === 'ch-rename') startRename(b.closest('.ll-row'), chName(x), v => setChName(x, v));
+});
+function moveChannel(from, to, after) {
+    const c = activeCat(), list = S.visibleChannels;
+    if (!c || !list[from] || !list[to]) return;
+    const ids = orderedChannels().map(x => x.id).filter(id => id !== list[from].id);
+    ids.splice(ids.indexOf(list[to].id) + (after ? 1 : 0), 0, list[from].id);
+    const oc = ensureCat(c.sid, c.name);
+    oc.sort = 'custom'; oc.order = ids;
+}
+dragList($('llChList'), (from, to, after) => { moveChannel(from, to, after); changed(); });
+$('llChList').addEventListener('keydown', e => {
+    const grip = e.target.closest('[data-act=ch-grip]');
+    if (!grip || grip.disabled || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const i = Number(grip.dataset.i), j = i + (e.key === 'ArrowUp' ? -1 : 1), moved = S.visibleChannels[i];
+    if (!moved || !S.visibleChannels[j]) return;
+    moveChannel(i, j, e.key === 'ArrowDown');
+    changed();
+    const at = S.visibleChannels.findIndex(x => x.id === moved.id);
+    const again = $('llChList').querySelector('[data-act=ch-grip][data-i="' + at + '"]');
+    if (again) again.focus();
+});
+
+// ---------- saving ----------
+function changed() {
+    prune(S.draft);
+    renderScope(); renderSources(); renderCategories(); renderChannels(); updateSaveBar();
+}
+function updateSaveBar() {
+    const dirty = isDirty();
+    $('llSaveBar').hidden = !dirty;
+    if (!dirty) return;
+    const d = S.data, type = d.scope.type;
+    $('llSaveCopy').textContent = 'Nothing is applied until you save. This changes ' + (type === 'server' ? 'the server lineup, for every household that follows it' : (type === 'account' ? (d.isMaster ? 'the household ' + d.scopeName : 'your whole household') : 'the profile ' + d.scopeName)) + '.';
+}
+$('llDiscard').onclick = () => { S.draft = clone(S.data.own); changed(); };
+$('llSave').onclick = async () => {
+    const btn = $('llSave');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+        await api('', { method: 'PUT', body: { scope: S.data.scope, lineup: prune(clone(S.draft)) } });
+        S.draft = null;
+        await load(S.data.scope);
+        if (S.active) loadChannels();
+        toast('Saved. Apps show it the next time they load Live TV.');
+    } catch (e) { toast(e.message, true); }
+    btn.disabled = false;
+};
+$('llResetLevel').onclick = resetLevel;
+window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+function renderAll() {
+    if (S.error && !S.data) {
+        $('llCatList').innerHTML = '<div class="ll-empty">' + esc(S.error) + ' <button type="button" class="btn btn-secondary btn-sm" id="llRetryAll">Try again</button></div>';
+        $('llRetryAll').onclick = () => load(initialScope());
+        return;
+    }
+    if (S.error) toast(S.error, true);
+    renderScope(); renderSources(); renderCategories(); renderChannels(); updateSaveBar();
+}
+function initialScope() {
+    const p = new URLSearchParams(window.location.search);
+    return p.get('scope') ? { type: p.get('scope'), id: p.get('id') || '' } : null;
+}
+load(initialScope());
+})();
+</script>
+{{end}}

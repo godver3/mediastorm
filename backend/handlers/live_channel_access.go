@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -10,22 +11,41 @@ import (
 	"novastream/internal/auth"
 )
 
-func liveAccountPolicyEnabled(manager *config.Manager) (bool, error) {
-	if manager == nil {
-		return false, nil
+// liveLineupBlocker is implemented by the Live TV handler: it reports whether
+// any lineup blocks categories or channels for some household.
+type liveLineupBlocker interface {
+	lineupBlocksChannels(ctx context.Context) (bool, error)
+}
+
+func (h *LiveHandler) lineupBlocksChannels(ctx context.Context) (bool, error) {
+	return h.liveAccessRestricted(ctx, false)
+}
+
+// liveAccountPolicyEnabled reports whether a channel has to be in the
+// profile's own catalog before it may be used: sources are assigned to
+// households, or a lineup blocks channels.
+func liveAccountPolicyEnabled(ctx context.Context, manager *config.Manager, provider any) (bool, error) {
+	if manager != nil {
+		settings, err := manager.Load()
+		if err != nil {
+			return false, err
+		}
+		if config.LiveAccountsManaged(settings.Live) {
+			return true, nil
+		}
 	}
-	settings, err := manager.Load()
-	if err != nil {
-		return false, err
+	if blocker, ok := provider.(liveLineupBlocker); ok && blocker != nil {
+		return blocker.lineupBlocksChannels(ctx)
 	}
-	return config.LiveAccountsManaged(settings.Live), nil
+	return false, nil
 }
 
 func visibleLiveChannels(r *http.Request, provider LiveChannelProvider, profileID string) ([]LiveChannel, error) {
 	if provider == nil || strings.TrimSpace(profileID) == "" {
 		return nil, errors.New("profile channel access unavailable")
 	}
-	request := r.Clone(r.Context())
+	// A permission check: channels the household only hid stay usable.
+	request := r.Clone(withLiveLineupAccessOnly(r.Context()))
 	request.Method = http.MethodGet
 	request.Body = nil
 	request.GetBody = nil
@@ -40,7 +60,7 @@ func liveChannelMatches(channel LiveChannel, id string) bool {
 }
 
 func filterEPGChannelIDs(r *http.Request, manager *config.Manager, provider LiveChannelProvider, ids []string) ([]string, error) {
-	enabled, err := liveAccountPolicyEnabled(manager)
+	enabled, err := liveAccountPolicyEnabled(r.Context(), manager, provider)
 	if err != nil {
 		return nil, err
 	}

@@ -58,6 +58,7 @@ import (
 	"novastream/services/landiscovery"
 	"novastream/services/letterboxd"
 	"novastream/services/libraryaccess"
+	"novastream/services/livelineup"
 	"novastream/services/localmedia"
 	"novastream/services/mdblist"
 	"novastream/services/metadata"
@@ -1089,6 +1090,14 @@ func main() {
 
 	liveHandler := handlers.NewLiveHandler(nil, settings.Transmux.Enabled, settings.Transmux.FFmpegPath, settings.Live.PlaylistCacheTTLHours, settings.Live.ProbeSizeMB, settings.Live.AnalyzeDurationSec, settings.Live.LowLatency, cfgManager, userSettingsService)
 	liveHandler.SetUsersService(userService)
+	// Live TV lineups: shown categories and channels, their names and order,
+	// per server, household and profile.
+	var liveLineupStore livelineup.Store
+	if store != nil {
+		liveLineupStore = store.LiveLineups()
+	}
+	liveLineupService := livelineup.NewService(liveLineupStore)
+	liveHandler.SetLineups(liveLineupService)
 	localMediaHandler := handlers.NewLocalMediaHandler(localMediaService, userService, settings.Transmux.Enabled)
 	localMediaHandler.SetMetadataLanguageProviders(metadataService, cfgManager, userSettingsService)
 	localMediaHandler.SetRemoteMediaService(remoteMediaService)
@@ -1450,6 +1459,15 @@ func main() {
 	r.HandleFunc("/admin/onboarding", adminUIHandler.RequireAuth(adminUIHandler.OnboardingPage)).Methods(http.MethodGet)
 	adminUIHandler.RegisterSportsUI(r, sportsHandler)
 	adminUIHandler.RegisterQualityPresets(r, qualityPresetsHandler)
+	liveLineupHandler := &handlers.LiveLineupHandler{
+		Live: liveHandler, Lineups: liveLineupService, Config: cfgManager, Users: userService, Accounts: accountsService,
+	}
+	adminUIHandler.RegisterLiveLineup(r, liveLineupHandler)
+	// The per-source "Enabled Categories" filter is retired: what it let
+	// through is kept as lineup rules. A failure leaves the filter in place.
+	if err := liveLineupHandler.MigrateImportFilters(context.Background(), userSettingsService); err != nil {
+		log.Printf("[live-lineup] category filters not moved into lineups (they still apply): %v", err)
+	}
 	r.HandleFunc("/admin/settings", adminUIHandler.RequireAuth(adminUIHandler.SettingsPage)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/status", adminUIHandler.RequireAuth(adminUIHandler.StatusPage)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/history", adminUIHandler.RequireAuth(adminUIHandler.HistoryPage)).Methods(http.MethodGet)

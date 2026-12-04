@@ -29,10 +29,12 @@ import (
 	"time"
 
 	"novastream/config"
+	"novastream/internal/auth"
 	"novastream/internal/netproxy"
 	"novastream/internal/requestsecurity"
 	"novastream/internal/transcodepolicy"
 	"novastream/models"
+	"novastream/services/livelineup"
 	"novastream/services/recordings"
 )
 
@@ -379,6 +381,9 @@ type LiveHandler struct {
 	userSettingsSvc    LiveUserSettingsProvider
 	usersSvc           UsersProvider
 	epgService         LiveEPGNowPlayingProvider
+	// lineups holds the per-server, per-household and per-profile lineup
+	// (shown categories and channels, names, order); nil serves provider lists.
+	lineups *livelineup.Service
 
 	stremioMu    sync.Mutex
 	stremioCache map[string]stremioChannelsCacheEntry
@@ -446,6 +451,12 @@ func (h *LiveHandler) FetchPlaylist(w http.ResponseWriter, r *http.Request) {
 	settings, err := h.cfgManager.Load()
 	if err != nil {
 		http.Error(w, "live access unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	// A raw provider playlist lists every channel, so it is not handed out
+	// while a lineup blocks any of them.
+	if blocks, err := h.liveAccessRestricted(r.Context(), false); err != nil || (blocks && !auth.IsMaster(r)) {
+		http.NotFound(w, r)
 		return
 	}
 	if config.LiveAccountsManaged(settings.Live) {
@@ -2604,6 +2615,10 @@ func (h *LiveHandler) FetchFilteredChannelsForRequest(r *http.Request) ([]LiveCh
 		return nil, fmt.Errorf("load settings: %w", err)
 	}
 	src := h.resolveProfileLiveSource(r, settings)
+	lineup, err := h.lineupView(r, r.URL.Query().Get("profileId"))
+	if err != nil {
+		return nil, err
+	}
 	filter := config.LiveTVFilterSettings{EnabledCategories: src.EnabledCategories, MaxChannels: src.MaxChannels}
 	sources := resolvedLiveSources(src)
 	selected := selectM3USources(sources, r.URL.Query().Get("sourceId"))
@@ -2654,7 +2669,13 @@ func (h *LiveHandler) FetchFilteredChannelsForRequest(r *http.Request) ([]LiveCh
 				if err != nil && len(channels) == 0 {
 					continue
 				}
-				visible := tagChannelsWithSource(filterChannels(channels, sourceFilter), source, len(sources) > 1)
+				// Category names stay the provider's here: callers scope channels
+				// by categories picked from the provider's list.
+				filtered := applyLiveLineup(filterChannelsByEnabledCategories(channels, sourceFilter.EnabledCategories), lineup.Source(source.ID), true)
+				if sourceFilter.MaxChannels > 0 && len(filtered) > sourceFilter.MaxChannels {
+					filtered = filtered[:sourceFilter.MaxChannels]
+				}
+				visible := tagChannelsWithSource(filtered, source, len(sources) > 1)
 				if discovery != nil {
 					visible = filterSportsChannelsByScope(visible, nil, discovery.categories)
 				}
@@ -2684,7 +2705,9 @@ func (h *LiveHandler) FetchFilteredChannelsForRequest(r *http.Request) ([]LiveCh
 func (h *LiveHandler) RecordingChannels(ctx context.Context, profileID string) ([]recordings.Channel, error) {
 	query := url.Values{}
 	query.Set("profileId", profileID)
-	request := httptest.NewRequest(http.MethodGet, "/api/live/channels?"+query.Encode(), nil).WithContext(ctx)
+	// Recording rules keep working on channels a household hid from its
+	// lineup, and match channels by the provider's names.
+	request := httptest.NewRequest(http.MethodGet, "/api/live/channels?"+query.Encode(), nil).WithContext(withLiveLineupAccessOnly(ctx))
 	response := httptest.NewRecorder()
 	h.GetChannels(response, request)
 	if response.Code < http.StatusOK || response.Code >= http.StatusMultipleChoices {
@@ -2773,6 +2796,16 @@ func (h *LiveHandler) getChannels(w http.ResponseWriter, r *http.Request, admin 
 		EnabledCategories: src.EnabledCategories,
 		MaxChannels:       src.MaxChannels,
 	}
+	// The admin's global view (no profile) lists the providers' channels as
+	// they are; every profile request goes through its lineup.
+	var lineup *livelineup.View
+	if !(admin && profileID == "") {
+		if lineup, err = h.lineupView(r, profileID); err != nil {
+			log.Printf("[live] GetChannels error loading lineup: %v", err)
+			http.Error(w, `{"error":"live lineup unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+	}
 
 	sources := resolvedLiveSources(src)
 	if len(sources) == 0 {
@@ -2832,7 +2865,11 @@ func (h *LiveHandler) getChannels(w http.ResponseWriter, r *http.Request, admin 
 		case "stremio":
 			result.channels, result.err = h.fetchStremioChannels(ctx, liveSource.ManifestURL, liveSource.ProxyURL)
 		case "stalker":
-			if paginated && request.Filter == "" && !request.FavoritesOnly && len(selectedSources) == 1 {
+			// Category paging asks the portal for one page of one category, so
+			// it cannot rename, reorder or drop single channels: a lineup that
+			// does more than remove whole categories needs the full list.
+			if paginated && request.Filter == "" && !request.FavoritesOnly && len(selectedSources) == 1 &&
+				!lineup.Ordered() && lineup.Source(liveSource.ID).CategoriesOnly() {
 				result.channels, result.stalkerTotal, result.stalkerCategories, result.err = fetchStalkerCategoryChannels(
 					ctx, stalkerConfigFromResolvedSource(liveSource), request.Categories, offset+limit,
 				)
@@ -2885,8 +2922,18 @@ func (h *LiveHandler) getChannels(w http.ResponseWriter, r *http.Request, admin 
 		}
 		totalBeforeFilter += len(sourceChannels)
 		enabledAvailabilityChannels := filterChannelsByEnabledCategories(availabilityChannels, sourceFilter.EnabledCategories)
-		categorySourceChannels = append(categorySourceChannels, enabledAvailabilityChannels...)
 		enabledChannels := filterChannelsByEnabledCategories(sourceChannels, sourceFilter.EnabledCategories)
+		if sourceLineup := lineup.Source(liveSource.ID); sourceLineup != nil {
+			enabledChannels = applyLiveLineup(enabledChannels, sourceLineup, false)
+			if result.stalkerTotal >= 0 {
+				// Category paging (see the Stalker note above): the lineup
+				// only removes categories, also from the portal's own list.
+				enabledAvailabilityChannels = applyLiveLineup(enabledAvailabilityChannels, sourceLineup, false)
+			} else {
+				enabledAvailabilityChannels = enabledChannels
+			}
+		}
+		categorySourceChannels = append(categorySourceChannels, enabledAvailabilityChannels...)
 		selectedChannels := filterChannelsByRequestedCategories(
 			enabledChannels, request.Categories, request.FavoriteIDs, liveSource.ID, includeSourceInID,
 		)
@@ -2906,6 +2953,7 @@ func (h *LiveHandler) getChannels(w http.ResponseWriter, r *http.Request, admin 
 		log.Printf("[live] GetChannels returned available sources after %d of %d sources failed", failedSources, len(selectedSources))
 	}
 
+	sortLiveChannelsByLineup(allChannels, lineup)
 	filteredChannels := allChannels
 
 	// Extract available categories from filtered channels (only categories with actual channels)
@@ -2914,6 +2962,7 @@ func (h *LiveHandler) getChannels(w http.ResponseWriter, r *http.Request, admin 
 	for i, cat := range categoryInfos {
 		availableCategories[i] = cat.Name
 	}
+	sortLiveCategoryNamesByLineup(availableCategories, lineup)
 
 	requestedCategories := make(map[string]struct{})
 	for _, category := range request.Categories {

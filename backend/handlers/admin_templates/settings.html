@@ -9491,10 +9491,8 @@ function safeProfileColor(c, fallback) {
             return streamLabel + ' · ' + format + ' · ' + cacheTtl + ' · Low latency ' + (item.lowLatency ? 'on' : 'off');
         }
         if (groupKey === 'channelFiltering') {
-            const categories = Array.isArray(item.filtering?.enabledCategories) ? item.filtering.enabledCategories : [];
-            const categoryLabel = categories.length === 0 ? 'All categories' : categories.length + ' categor' + (categories.length === 1 ? 'y' : 'ies');
             const maxChannels = Number(item.filtering?.maxChannels || 0);
-            return categoryLabel + ' · ' + (maxChannels === 0 ? 'No channel limit' : maxChannels + ' channel limit');
+            return maxChannels === 0 ? 'No channel limit' : maxChannels + ' channel limit';
         }
         if (groupKey === 'epg') {
             if (!item.epg?.enabled) return 'Disabled';

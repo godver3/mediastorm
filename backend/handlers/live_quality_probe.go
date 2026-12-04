@@ -49,7 +49,7 @@ func (h *VideoHandler) requireKnownLiveQualityChannel(w http.ResponseWriter, r *
 		http.Error(w, "Live channel catalog unavailable", http.StatusServiceUnavailable)
 		return false
 	}
-	request := r.Clone(r.Context())
+	request := r.Clone(withLiveLineupAccessOnly(r.Context()))
 	request.URL = cloneURL(r.URL)
 	query := request.URL.Query()
 	if profileID := strings.TrimSpace(req.ProfileID); profileID != "" {

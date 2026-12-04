@@ -449,7 +449,7 @@ func (h *LiveHandler) GetCatchup(w http.ResponseWriter, r *http.Request) {
 	if !requireLiveStreamProfile(w, r, h.usersSvc) {
 		return
 	}
-	channels, err := h.FetchFilteredChannelsForRequest(r)
+	channels, err := h.FetchFilteredChannelsForRequest(r.WithContext(withLiveLineupAccessOnly(r.Context())))
 	if err != nil {
 		fail(http.StatusBadGateway, err)
 		return

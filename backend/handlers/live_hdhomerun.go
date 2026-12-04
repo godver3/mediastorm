@@ -41,7 +41,13 @@ func authorizeLiveStreamURL(r *http.Request, raw string, manager ConfigProvider,
 		profileID := strings.TrimSpace(r.URL.Query().Get("profileId"))
 		// The master account without a profile keeps its global access, as in
 		// the guide (filterEPGChannelIDs).
-		if config.LiveAccountsManaged(settings.Live) && (profileID != "" || !auth.IsMaster(r)) {
+		restricted := config.LiveAccountsManaged(settings.Live)
+		if blocker, ok := catalog.(liveLineupBlocker); ok && !restricted {
+			if restricted, err = blocker.lineupBlocksChannels(r.Context()); err != nil {
+				return false, errors.New("live access unavailable")
+			}
+		}
+		if restricted && (profileID != "" || !auth.IsMaster(r)) {
 			channels, err := visibleLiveChannels(r, catalog, profileID)
 			if err != nil {
 				return false, errors.New("live channel not available")
@@ -88,7 +94,7 @@ func authorizeLiveStreamURL(r *http.Request, raw string, manager ConfigProvider,
 	if len(eligible) == 0 {
 		return false, denied
 	}
-	request := r.Clone(r.Context())
+	request := r.Clone(withLiveLineupAccessOnly(r.Context()))
 	request.URL = cloneURL(r.URL)
 	if sourceID != "" {
 		query.Set("sourceId", sourceID)
