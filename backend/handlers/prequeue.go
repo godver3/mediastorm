@@ -1709,7 +1709,7 @@ func (h *PrequeueHandler) AdoptMigration(w http.ResponseWriter, r *http.Request)
 	}
 	if req.Result.Title != "" {
 		resultCopy := req.Result
-		h.releaseContinuity.record(current.TitleID, current.UserID, current.MediaType, &resultCopy)
+		h.releaseContinuity.recordAndLog("switched-to pick", current.TitleID, current.UserID, current.MediaType, &resultCopy)
 	}
 	h.refreshAdoptedMigrationMetadata(prequeueID, req.StreamPath, normalizeClientID(r.Header.Get("X-Client-ID")))
 	h.latencyTracker.NotePrequeueReady(prequeueID)
@@ -2367,7 +2367,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 
 	if selectedResult != nil {
 		if entry, ok := h.store.Get(prequeueID); ok && entry != nil {
-			h.releaseContinuity.record(titleID, userID, entry.MediaType, selectedResult)
+			h.releaseContinuity.recordAndLog("prequeue pick", titleID, userID, entry.MediaType, selectedResult)
 		}
 	}
 

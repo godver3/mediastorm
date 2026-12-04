@@ -109,18 +109,38 @@ func releaseContinuityKey(titleID, userID string) string {
 }
 
 // record stores the release selected for a series episode. Non-series titles
-// and releases without a recognisable group are ignored.
-func (m *releaseContinuityMemory) record(titleID, userID, mediaType string, result *models.NZBResult) {
+// and releases without a recognisable group are ignored. It reports whether
+// the release was stored and what was read from its title.
+func (m *releaseContinuityMemory) record(titleID, userID, mediaType string, result *models.NZBResult) (releaseFingerprint, bool) {
 	if m == nil || result == nil || !isSeriesMediaType(mediaType) || titleID == "" || userID == "" {
-		return
+		return releaseFingerprint{}, false
 	}
 	fp := fingerprintRelease(result.Title)
 	if !fp.valid() {
-		return
+		return fp, false
 	}
 	m.mu.Lock()
 	m.records[releaseContinuityKey(titleID, userID)] = releaseContinuityRecord{fingerprint: fp, recordedAt: time.Now()}
 	m.mu.Unlock()
+	return fp, true
+}
+
+// recordAndLog records the release and logs the outcome for series titles,
+// so logs show which release the next episode will try to continue. how
+// says where the release came from ("hand pick", "prequeue pick").
+func (m *releaseContinuityMemory) recordAndLog(how, titleID, userID, mediaType string, result *models.NZBResult) {
+	if result == nil || !isSeriesMediaType(mediaType) {
+		return
+	}
+	fp, ok := m.record(titleID, userID, mediaType, result)
+	switch {
+	case ok:
+		log.Printf("[prequeue] Prefer same release: remembered %s group=%q source=%d resolution=%d from %q for title=%s user=%s",
+			how, fp.Group, fp.Source, fp.Resolution, fp.Title, titleID, userID)
+	case strings.TrimSpace(result.Title) != "" && titleID != "" && userID != "":
+		log.Printf("[prequeue] Prefer same release: %s %q has no release group; not remembered (title=%s user=%s)",
+			how, strings.TrimSpace(result.Title), titleID, userID)
+	}
 }
 
 // lookup returns the release the profile last got for the series. When
@@ -171,7 +191,7 @@ func (h *PrequeueHandler) RecordManualReleasePick(titleID, userID string, result
 	if h == nil || manualPickIsMovie(titleID, result) {
 		return
 	}
-	h.releaseContinuity.record(strings.TrimSpace(titleID), strings.TrimSpace(userID), "series", &result)
+	h.releaseContinuity.recordAndLog("hand pick", strings.TrimSpace(titleID), strings.TrimSpace(userID), "series", &result)
 }
 
 func manualPickIsMovie(titleID string, result models.NZBResult) bool {
