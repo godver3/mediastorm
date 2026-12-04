@@ -25,6 +25,7 @@
             <aside style="margin-bottom: 1rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-secondary); font-size: 0.82rem; line-height: 1.45;">
                 <strong style="display: block; margin-bottom: 0.25rem; color: var(--text-primary);">How library scanning works</strong>
                 Movie and show libraries match filenames to metadata automatically. Other libraries are still indexed and inspected with <code>ffprobe</code>, but skipped for metadata matching. Low-confidence items remain visible for manual cleanup, and manual fixes are preserved until a later scan re-evaluates the file. File details use <code>ffprobe</code> from the configured transmux settings.
+                <div style="margin-top: 0.5rem;"><strong style="color: var(--text-primary);">Libraries are not rescanned automatically.</strong> Turn on a schedule per library under <em>Automatic Scanning</em> below.</div>
             </aside>
             <form id="libraryForm" style="display: grid; gap: 0.875rem;">
                 <div class="form-group">
@@ -39,7 +40,7 @@
                     <div class="form-group">
                         <label class="form-label" for="remoteAccount">Connected account</label>
                         <select id="remoteAccount" class="form-select"></select>
-                        <div class="form-hint">Accounts are managed on the <a href="{{.BasePath}}/integrations">Integrations page</a>.</div>
+                        <div class="form-hint">Accounts are managed on the <a class="library-page-link" href="{{.BasePath}}/integrations">Integrations page</a>.</div>
                     </div>
                     <div id="plexServerFields" style="display: none; gap: 0.875rem;">
                         <div class="form-group">
@@ -121,9 +122,19 @@
         <h2>Libraries</h2>
     </div>
     <div class="card-body">
-        <div id="librariesList" style="display: grid; gap: 0.875rem;">
+        <div id="librariesList" style="display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));">
             <div class="loading"><div class="spinner"></div></div>
         </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 1.25rem;">
+    <div class="card-header" style="display: block;">
+        <h2>Automatic Scanning</h2>
+        <div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">Libraries only pick up new files when scanned. Each enabled schedule is a Library Scan / Sync task on the <a class="library-page-link" href="{{.BasePath}}/tasks">Automations</a> page.</div>
+    </div>
+    <div class="card-body">
+        <div id="autoScanList" style="display: grid; gap: 0.5rem;"></div>
     </div>
 </div>
 
@@ -478,6 +489,13 @@
 .library-item-card .card-body {
     padding: 0.8rem 0.9rem;
 }
+
+.library-page-link, .library-page-link:visited {
+  color: var(--accent-hover);
+  text-decoration: none;
+  font-weight: 500;
+}
+.library-page-link:hover { text-decoration: underline; }
 
 .library-select-card {
     cursor: pointer;
@@ -1072,6 +1090,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadRemoteAccounts();
   loadLibraryAccessSubjects();
   loadLibraries();
+  loadLibraryScanTasks();
   librariesPollHandle = window.setInterval(loadLibraries, 4000);
 });
 
@@ -1124,6 +1143,98 @@ async function createLibrary(event) {
   }
 }
 
+let libraryScanTasks = [];
+const ALL_LIBRARIES_TASK_ID = '__all__';
+const SCAN_FREQUENCY_LABELS = { '1min': 'every minute', '5min': 'every 5 minutes', '15min': 'every 15 minutes', '30min': 'every 30 minutes', hourly: 'every hour', '6hours': 'every 6 hours', '12hours': 'every 12 hours', daily: 'daily', once: 'once' };
+
+async function loadLibraryScanTasks() {
+  try {
+    const res = await fetch(basePath + '/api/scheduled-tasks');
+    if (!res.ok) return;
+    const data = await res.json();
+    libraryScanTasks = (data.tasks || []).filter(t => t.type === 'local_media_scan');
+    renderAutoScanSection();
+  } catch (_) { /* schedule hint is best effort */ }
+}
+
+let autoScanSignature = '';
+
+function renderAutoScanSection(force) {
+  const container = document.getElementById('autoScanList');
+  if (!container) return;
+  const sig = JSON.stringify([libraries.map(l => [l.id, l.name]), libraryScanTasks.map(t => [t.id, t.enabled, t.frequency, t.config && t.config.libraryId])]);
+  if (!force && sig === autoScanSignature) return;
+  autoScanSignature = sig;
+  if (!libraries.length) {
+    container.innerHTML = '<div style="color: var(--text-muted);">No libraries configured yet.</div>';
+    return;
+  }
+  const allTask = libraryScanTasks.find(t => t.config && t.config.libraryId === ALL_LIBRARIES_TASK_ID && t.enabled && t.frequency !== 'once');
+  const freqOptions = (selected) => Object.keys(SCAN_FREQUENCY_LABELS).filter(f => f !== 'once' && f !== '1min')
+    .map(f => `<option value="${f}" ${f === selected ? 'selected' : ''}>${SCAN_FREQUENCY_LABELS[f]}</option>`).join('');
+  container.innerHTML = libraries.map(library => {
+    const task = libraryScanTasks.find(t => t.config && t.config.libraryId === library.id && t.frequency !== 'once');
+    const on = !!(task && task.enabled);
+    let status;
+    if (on) status = `<span class="status-badge online">On · ${escapeHtml(SCAN_FREQUENCY_LABELS[task.frequency] || task.frequency)}</span>`;
+    else if (allTask) status = `<span class="status-badge online">On · ${escapeHtml(SCAN_FREQUENCY_LABELS[allTask.frequency] || allTask.frequency)} (all libraries)</span>`;
+    else status = `<span class="status-badge warning">Off</span>`;
+    const freq = task ? task.frequency : 'daily';
+    if (!on && allTask) {
+      return `
+      <div style="display: flex; align-items: center; gap: 0.5rem 0.75rem; flex-wrap: wrap; padding: 0.5rem 0.75rem; border: 1px solid var(--border-color, rgba(255,255,255,0.08)); border-radius: 8px;">
+        <div style="font-weight: 600; flex: 1 1 160px; min-width: 0;">${escapeHtml(library.name)}</div>
+        ${status}
+        <a class="library-page-link" style="font-size: 0.85rem;" href="${basePath}/tasks">Manage in Automations</a>
+      </div>`;
+    }
+    return `
+      <div style="display: flex; align-items: center; gap: 0.5rem 0.75rem; flex-wrap: wrap; padding: 0.5rem 0.75rem; border: 1px solid var(--border-color, rgba(255,255,255,0.08)); border-radius: 8px;">
+        <div style="font-weight: 600; flex: 1 1 160px; min-width: 0;">${escapeHtml(library.name)}</div>
+        ${status}
+        <select id="autoScanFreq-${library.id}" class="form-select" style="width: auto; padding: 0.25rem 0.5rem; font-size: 0.85rem;" onchange="${task ? `updateLibraryScanTask('${task.id}', { frequency: this.value })` : ''}">${freqOptions(freq)}</select>
+        ${task
+          ? `<button class="btn ${on ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="updateLibraryScanTask('${task.id}', { enabled: ${!on} })">${on ? 'Disable' : 'Enable'}</button>`
+          : `<button class="btn btn-primary btn-sm" onclick="scheduleLibraryScan('${library.id}')">Enable</button>`}
+      </div>`;
+  }).join('');
+}
+
+async function updateLibraryScanTask(taskId, changes) {
+  try {
+    const res = await fetch(basePath + '/api/scheduled-tasks/' + encodeURIComponent(taskId), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(changes),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to update schedule');
+    showToast('Auto-scan updated');
+  } catch (err) {
+    showToast(err.message || 'Failed to update schedule', 'error');
+  }
+  await loadLibraryScanTasks();
+}
+
+async function scheduleLibraryScan(id) {
+  const library = libraries.find(l => l.id === id);
+  const select = document.getElementById('autoScanFreq-' + id);
+  const frequency = select ? select.value : 'daily';
+  try {
+    const res = await fetch(basePath + '/api/scheduled-tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'local_media_scan', name: 'Scan ' + ((library && library.name) || 'library'), frequency, config: { libraryId: id }, enabled: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to schedule scan');
+    showToast('Auto-scan enabled: ' + (SCAN_FREQUENCY_LABELS[frequency] || frequency));
+  } catch (err) {
+    showToast(err.message || 'Failed to schedule scan', 'error');
+  }
+  await loadLibraryScanTasks();
+}
+
 async function loadLibraries() {
   // Coalesce overlapping polls so create/scan activity cannot pile up stale responses.
   if (librariesLoadInFlight) {
@@ -1144,6 +1255,7 @@ async function loadLibraries() {
       : null;
     libraries = Array.isArray(data) ? data : [];
     renderLibraries(container);
+    renderAutoScanSection();
     notifyCompletedLibraryScans(previousLibraries, libraries);
     if (!selectedLibraryId && libraries.length > 0) {
       selectedLibraryId = libraries[0].id;
@@ -1209,35 +1321,40 @@ function renderLibraries(container) {
   }
   container.innerHTML = libraries.map(library => {
     const activeClass = library.id === selectedLibraryId ? 'is-active' : '';
+    const isRemote = library.sourceType && library.sourceType !== 'local';
+    const scanning = library.lastScanStatus === 'scanning';
     return `
       <div class="card library-select-card ${activeClass}" onclick="selectLibrary('${library.id}')">
-        <div class="card-body" style="display: grid; gap: 0.75rem;">
-          <div style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
-            <div>
-              <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;"><div style="font-weight: 600;">${escapeHtml(library.name)}</div><span class="status-badge online">${escapeHtml(library.sourceName || 'Local')}</span></div>
-              <div style="color: var(--text-muted); font-size: 0.85rem;">${escapeHtml(library.sourceServerName || (library.rootPaths || [library.rootPath]).join(' · ') || '')}</div>
+        <div class="card-body" style="display: grid; gap: 0.5rem; padding: 0.875rem 1rem;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap;">
+            <div style="min-width: 0; flex: 1 1 200px;">
+              <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                <div style="font-weight: 600;">${escapeHtml(library.name)}</div>
+                <span class="status-badge online">${escapeHtml(library.sourceName || 'Local')}</span>
+                <span class="status-badge ${statusClass(library.lastScanStatus)}">${formatStatus(library.lastScanStatus)}</span>
+              </div>
+              <div style="color: var(--text-muted); font-size: 0.8rem; overflow-wrap: anywhere;">${escapeHtml(library.sourceServerName || (library.rootPaths || [library.rootPath]).join(' · ') || '')}</div>
             </div>
-            <div class="status-badge ${statusClass(library.lastScanStatus)}">${formatStatus(library.lastScanStatus)}</div>
+            <div style="display: flex; gap: 0.375rem; flex-wrap: wrap;" onclick="event.stopPropagation()">
+              <button class="btn btn-primary btn-sm" onclick="scanLibrary('${library.id}')" ${scanning ? 'disabled' : ''}>${scanning ? 'Working...' : (isRemote ? 'Sync' : 'Scan')}</button>
+              ${!isRemote ? `<button class="btn btn-secondary btn-sm" onclick="editLibrary('${library.id}')">Edit</button>` : ''}
+              <button class="btn btn-secondary btn-sm" onclick="manageLibraryAccess('${library.id}')">Access</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteLibrary('${library.id}')">Delete</button>
+            </div>
           </div>
-          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; color: var(--text-secondary); font-size: 0.85rem;">
+          <div style="display: flex; gap: 0.25rem 0.75rem; flex-wrap: wrap; color: var(--text-secondary); font-size: 0.8rem;">
             <span>${escapeHtml(library.type)}</span>
             <span>${library.lastScanDiscovered || 0} items</span>
-            ${library.minFileSizeBytes ? `<span>Min size ${formatBytes(library.minFileSizeBytes)}</span>` : ''}
-            ${(Array.isArray(library.filterOutTerms) && library.filterOutTerms.length) ? `<span>Exclude ${escapeHtml(library.filterOutTerms.join(', '))}</span>` : ''}
-            ${library.lastScanStatus === 'scanning' && library.lastScanTotal ? `<span>${Math.min(100, Math.round(((library.lastScanDiscovered || 0) / library.lastScanTotal) * 100))}% complete</span>` : ''}
             <span>${library.lastScanMatched || 0} matched</span>
             <span>${library.lastScanLowConfidence || 0} low confidence</span>
+            ${scanning && library.lastScanTotal ? `<span>${Math.min(100, Math.round(((library.lastScanDiscovered || 0) / library.lastScanTotal) * 100))}% complete</span>` : ''}
+            ${library.minFileSizeBytes ? `<span>Min size ${formatBytes(library.minFileSizeBytes)}</span>` : ''}
+            ${(Array.isArray(library.filterOutTerms) && library.filterOutTerms.length) ? `<span>Exclude ${escapeHtml(library.filterOutTerms.join(', '))}</span>` : ''}
             <span>Access: ${escapeHtml(libraryAccessSummary(library))}</span>
             <span>${formatLastScanLabel(library)}</span>
           </div>
           ${renderScanProgress(library)}
-          ${library.lastScanError ? `<div style="color: var(--danger); font-size: 0.85rem;">${escapeHtml(library.lastScanError)}</div>` : ''}
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" onclick="event.stopPropagation()">
-            <button class="btn btn-primary btn-sm" onclick="scanLibrary('${library.id}')" ${library.lastScanStatus === 'scanning' ? 'disabled' : ''}>${library.lastScanStatus === 'scanning' ? 'Working...' : (library.sourceType && library.sourceType !== 'local' ? 'Sync' : 'Scan')}</button>
-            ${!library.sourceType || library.sourceType === 'local' ? `<button class="btn btn-secondary btn-sm" onclick="editLibrary('${library.id}')">Edit</button>` : ''}
-            <button class="btn btn-secondary btn-sm" onclick="manageLibraryAccess('${library.id}')">Access</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteLibrary('${library.id}')">Delete</button>
-          </div>
+          ${library.lastScanError ? `<div style="color: var(--danger); font-size: 0.8rem; overflow-wrap: anywhere;">${escapeHtml(library.lastScanError)}</div>` : ''}
         </div>
       </div>
     `;
