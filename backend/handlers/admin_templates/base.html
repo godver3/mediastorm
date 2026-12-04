@@ -374,7 +374,7 @@
             padding: 0.75rem;
             border: 1px solid var(--border);
             border-radius: var(--radius-lg);
-            background: rgba(22, 22, 30, 0.72);
+            background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
         }
 
         .page-header h1 {
@@ -445,7 +445,7 @@
         .form-disclosure {
             border: 1px solid var(--border);
             border-radius: var(--radius);
-            background: rgba(28, 28, 38, 0.5);
+            background: color-mix(in srgb, var(--bg-tertiary) 50%, transparent);
         }
 
         .form-disclosure-content {
@@ -1823,7 +1823,7 @@
             width: var(--storm-width);
             height: var(--storm-length);
             border-radius: 999px;
-            background: linear-gradient(180deg, rgba(226, 232, 240, 0), rgba(226, 232, 240, var(--storm-opacity)));
+            background: linear-gradient(180deg, rgb(var(--tint-rgb) / 0), rgb(var(--tint-rgb) / var(--storm-opacity)));
             box-shadow: 0 0 10px rgba(148, 163, 184, 0.18);
             transform: translate3d(0, 0, 0) rotate(12deg);
             animation: stormEggRain var(--storm-duration) linear var(--storm-delay) infinite;
@@ -2393,6 +2393,21 @@
             margin: 0;
         }
 
+        .storm-toggle {
+            font-size: 12px;
+            padding: 0.2rem 0.5rem;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .storm-toggle[aria-pressed="true"] {
+            color: var(--accent);
+            border-color: var(--accent);
+        }
+
         .theme-picker select {
             font-size: 12px;
             padding: 0.2rem 0.4rem;
@@ -2495,7 +2510,7 @@
             gap: 1rem;
             padding: 0.5rem 1.5rem;
             border-bottom: 1px solid var(--border);
-            background: rgba(17, 17, 24, 0.96);
+            background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
             backdrop-filter: blur(10px);
         }
 
@@ -2866,7 +2881,8 @@
                 </div>
                 <div class="admin-sidebar-meta">
                     <span class="admin-sidebar-version">v{{.Version}}</span>
-                    <label class="theme-picker"><span class="visually-hidden">Theme</span><select data-theme-picker aria-label="Theme"></select></label>
+                    <button type="button" class="storm-toggle" data-storm-toggle aria-pressed="false" title="Toggle rain effect">Rain</button>
+                <label class="theme-picker"><span class="visually-hidden">Theme</span><select data-theme-picker aria-label="Theme"></select></label>
                 </div>
             </footer>
         </aside>
@@ -3174,11 +3190,17 @@
                 }
             }
 
+            function syncStormToggles() {
+                const on = !!document.querySelector('.storm-egg-layer');
+                document.querySelectorAll('[data-storm-toggle]').forEach(b => b.setAttribute('aria-pressed', on ? 'true' : 'false'));
+            }
+
             function removeStormEgg(options = {}) {
                 const shouldPersist = options.persist !== false;
                 const shouldAnnounce = options.announce !== false;
                 if (shouldPersist) clearPersistedStormEgg();
                 document.querySelectorAll('.storm-egg-layer').forEach(layer => layer.remove());
+                syncStormToggles();
                 if (shouldAnnounce && typeof showToast === 'function') showToast('Storm rain disabled', 'info');
             }
 
@@ -3224,6 +3246,7 @@
                 }
 
                 document.body.appendChild(layer);
+                syncStormToggles();
                 if (shouldAnnounce && typeof showToast === 'function') showToast('Storm rain enabled', 'info');
             }
 
@@ -3249,6 +3272,9 @@
                 if (isStormEggPersisted()) {
                     activateStormEgg({ persist: false, announce: false });
                 }
+
+                document.querySelectorAll('[data-storm-toggle]').forEach(b => b.addEventListener('click', toggleStormEgg));
+                syncStormToggles();
 
                 const brand = document.querySelector('.admin-sidebar-brand');
                 if (!brand) return;

@@ -21,6 +21,21 @@
             --radius-lg: 12px;
         }
 
+        .storm-toggle {
+            font-size: 12px;
+            padding: 0.2rem 0.5rem;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .storm-toggle[aria-pressed="true"] {
+            color: var(--accent);
+            border-color: var(--accent);
+        }
+
         .nav-theme-picker select {
             font-size: 13px;
             padding: 0.3rem 0.5rem;
@@ -678,7 +693,7 @@
             width: var(--storm-width);
             height: var(--storm-length);
             border-radius: 999px;
-            background: linear-gradient(180deg, rgba(226, 232, 240, 0), rgba(226, 232, 240, var(--storm-opacity)));
+            background: linear-gradient(180deg, rgb(var(--tint-rgb) / 0), rgb(var(--tint-rgb) / var(--storm-opacity)));
             box-shadow: 0 0 10px rgba(148, 163, 184, 0.18);
             transform: translate3d(0, 0, 0) rotate(12deg);
             animation: stormEggRain var(--storm-duration) linear var(--storm-delay) infinite;
@@ -881,6 +896,7 @@
                     </svg>
                     Logout
                 </a>
+                <button type="button" class="storm-toggle" data-storm-toggle aria-pressed="false" title="Toggle rain effect">Rain</button>
                 <label class="nav-theme-picker"><span class="visually-hidden">Theme</span><select data-theme-picker aria-label="Theme"></select></label>
             </div>
         </div>
@@ -961,11 +977,17 @@
                 }
             }
 
+            function syncStormToggles() {
+                const on = !!document.querySelector('.storm-egg-layer');
+                document.querySelectorAll('[data-storm-toggle]').forEach(b => b.setAttribute('aria-pressed', on ? 'true' : 'false'));
+            }
+
             function removeStormEgg(options = {}) {
                 const shouldPersist = options.persist !== false;
                 const shouldAnnounce = options.announce !== false;
                 if (shouldPersist) clearPersistedStormEgg();
                 document.querySelectorAll('.storm-egg-layer').forEach(layer => layer.remove());
+                syncStormToggles();
                 if (shouldAnnounce && typeof showToast === 'function') showToast('Storm rain disabled', 'info');
             }
 
@@ -1011,6 +1033,7 @@
                 }
 
                 document.body.appendChild(layer);
+                syncStormToggles();
                 if (shouldAnnounce && typeof showToast === 'function') showToast('Storm rain enabled', 'info');
             }
 
@@ -1036,6 +1059,9 @@
                 if (isStormEggPersisted()) {
                     activateStormEgg({ persist: false, announce: false });
                 }
+
+                document.querySelectorAll('[data-storm-toggle]').forEach(b => b.addEventListener('click', toggleStormEgg));
+                syncStormToggles();
 
                 const brand = document.querySelector('.navbar-brand');
                 if (!brand) return;
