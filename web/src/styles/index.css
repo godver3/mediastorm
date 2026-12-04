@@ -113,3 +113,12 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: color-mix(in srgb, var(--accent) 70%, var(--text));
 }
+
+/* Native <select> popups (notably Chrome on Windows) render options on a
+   light background while inheriting our light text colour. Give them the
+   dark palette explicitly so every select is readable. */
+select option,
+select optgroup {
+  background-color: var(--bg-elevated);
+  color: var(--text);
+}
