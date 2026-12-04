@@ -581,19 +581,18 @@ func TestAdminSettingsSupportsAllViewAndClosesScopeBeforeCustomizationReview(t *
 		t.Fatalf("read base template: %v", err)
 	}
 	baseSource := string(baseBytes)
-	for _, marker := range []string{
-		`settings?view=all`,
-		`data-settings-destination="all"`,
-		`<span>All settings</span>`,
-		`typeof window.setSettingsGroup !== 'function'`,
-		`window.setSettingsGroup(link.dataset.settingsDestination === 'home' ? '' : link.dataset.settingsDestination);`,
-	} {
-		if !strings.Contains(baseSource, marker) {
-			t.Fatalf("shared shell missing all-settings navigation marker %q", marker)
-		}
+	// Settings categories live in the settings page's own tab rail; the shared
+	// sidebar links only to pages, never to filtered settings views.
+	if strings.Contains(baseSource, `data-settings-destination`) || strings.Contains(baseSource, `/settings?`) {
+		t.Fatal("shared sidebar must not link to filtered settings views")
 	}
-	if strings.Contains(baseSource, `data-settings-destination="home"><svg`) && strings.Contains(baseSource, `settings?view=dashboard" class="sidebar-nav-link active`) {
-		t.Fatal("settings dashboard remains server-rendered active before the requested destination is resolved")
+	for _, marker := range []string{
+		`<nav id="settingsCategoryNav" class="settings-category-nav settings-category-tabs"`,
+		`onclick="setSettingsGroup(\'all\')">All</button>`,
+	} {
+		if !strings.Contains(settingsSource, marker) {
+			t.Fatalf("settings page missing in-page category navigation marker %q", marker)
+		}
 	}
 }
 
@@ -843,8 +842,8 @@ func TestSharedShellUsesOneConsistentNavigationIconSystem(t *testing.T) {
 	if strings.Contains(source, `<span class="sidebar-nav-icon">`) {
 		t.Fatal("shared shell still uses mixed text-glyph navigation icons")
 	}
-	if got := strings.Count(source, `<svg class="sidebar-nav-icon"`); got != 42 {
-		t.Fatalf("shared shell navigation SVG count = %d, want 42", got)
+	if got := strings.Count(source, `<svg class="sidebar-nav-icon"`); got != 34 {
+		t.Fatalf("shared shell navigation SVG count = %d, want 34", got)
 	}
 	for _, marker := range []string{
 		`.sidebar-nav-icon {`,
@@ -904,31 +903,25 @@ func TestSharedShellOmitsWatchTogetherNavigationEntry(t *testing.T) {
 	}
 }
 
-func TestSharedShellHighlightsMaintenanceLeafWithoutSelectingParent(t *testing.T) {
+func TestSharedShellGroupsAndLeavesShareOnePageMatcher(t *testing.T) {
 	templateBytes, err := adminTemplates.ReadFile("admin_templates/base.html")
 	if err != nil {
 		t.Fatalf("read base template: %v", err)
 	}
 	source := string(templateBytes)
-	summaryMarker := `<span>Maintenance</span></span><span class="sidebar-admin-badge">Admin</span>`
-	summaryIndex := strings.Index(source, summaryMarker)
-	if summaryIndex < 0 {
-		t.Fatal("shared shell is missing the Maintenance group summary")
+	navStart := strings.Index(source, `id="navMenu"`)
+	navEnd := strings.Index(source[navStart:], `</nav>`)
+	if navStart < 0 || navEnd < 0 {
+		t.Fatal("shared shell is missing the sidebar nav")
 	}
-	detailsIndex := strings.LastIndex(source[:summaryIndex], `<details`)
-	if detailsIndex < 0 {
-		t.Fatal("shared shell is missing the Maintenance details wrapper")
+	if strings.Contains(source[navStart:navStart+navEnd], `hasSuffix .CurrentPath`) {
+		t.Fatal("sidebar should use onPage for active state, not hand-written hasSuffix chains")
 	}
-	openingTagEnd := strings.Index(source[detailsIndex:summaryIndex], `>`)
-	if openingTagEnd < 0 {
-		t.Fatal("shared shell has an invalid Maintenance details opening tag")
-	}
-	openingTag := source[detailsIndex : detailsIndex+openingTagEnd+1]
-	if !strings.Contains(openingTag, `class="sidebar-group"`) || strings.Contains(openingTag, `current`) {
-		t.Fatalf("Maintenance parent should open without selected styling, got %q", openingTag)
+	if !strings.Contains(source, `<details class="sidebar-group {{if onPage .CurrentPath "/tools" "/backup" "/hidden-items" "/share-links"}}current{{end}}"`) {
+		t.Fatal("Maintenance group should be current/open on each of its pages like every other group")
 	}
 	for _, destination := range []string{"prequeue", "resolved-nzbs", "bad-streams", "share-links"} {
-		if !strings.Contains(source, `hasSuffix .CurrentPath "/`+destination+`"}}active`) {
+		if !strings.Contains(source, `{{if (onPage .CurrentPath "/`+destination+`")}}active{{end}}`) {
 			t.Errorf("shared shell is missing leaf active state for %s", destination)
 		}
 	}

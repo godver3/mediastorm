@@ -2759,84 +2759,72 @@
             </a>
 
             <nav class="admin-sidebar-nav" id="navMenu">
-                <a href="{{.BasePath}}" class="sidebar-nav-link sidebar-primary-link {{if or (hasSuffix .CurrentPath "/status") (eq .CurrentPath .BasePath)}}active{{end}}" {{if or (hasSuffix .CurrentPath "/status") (eq .CurrentPath .BasePath)}}aria-current="page"{{end}} data-walkthrough-target="dashboard">
-                    <svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-7h6v7"/></svg><span>Dashboard</span>
-                </a>
+                <a href="{{.BasePath}}" class="sidebar-nav-link sidebar-primary-link {{if or (onPage .CurrentPath "/status") (eq .CurrentPath .BasePath)}}active{{end}}" {{if or (onPage .CurrentPath "/status") (eq .CurrentPath .BasePath)}}aria-current="page"{{end}} data-walkthrough-target="dashboard"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-7h6v7"/></svg><span>Dashboard</span></a>
+                <a href="{{.ServerBasePath}}/watch" class="sidebar-nav-link sidebar-primary-link"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg><span>Web App</span></a>
 
-                <a href="{{.ServerBasePath}}/watch" class="sidebar-nav-link sidebar-primary-link">
-                    <svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg><span>Web App</span>
-                </a>
-
-                <details class="sidebar-group {{if or (hasSuffix .CurrentPath "/history") (hasSuffix .CurrentPath "/calendar") (hasSuffix .CurrentPath "/schedule") (hasSuffix .CurrentPath "/recordings") (hasSuffix .CurrentPath "/library") (hasSuffix .CurrentPath "/jellyfin-devices")}}current{{end}}" {{if or (hasSuffix .CurrentPath "/history") (hasSuffix .CurrentPath "/calendar") (hasSuffix .CurrentPath "/schedule") (hasSuffix .CurrentPath "/recordings") (hasSuffix .CurrentPath "/library") (hasSuffix .CurrentPath "/jellyfin-devices")}}open{{end}}>
-                    <summary data-walkthrough-target="media" data-walkthrough-mobile-target="media"><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4Z"/></svg><span>Library &amp; activity</span></span><span class="sidebar-group-chevron">›</span></summary>
+                <details class="sidebar-group {{if onPage .CurrentPath "/library" "/history" "/schedule" "/calendar" "/recordings"}}current{{end}}" {{if onPage .CurrentPath "/library" "/history" "/schedule" "/calendar" "/recordings"}}open{{end}}>
+                    <summary data-walkthrough-target="media" data-walkthrough-mobile-target="media"><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4Z"/></svg><span>Library</span></span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
-                        {{if .IsAdmin}}<a href="{{.BasePath}}/library" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/library"}}active{{end}}" {{if hasSuffix .CurrentPath "/library"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4Z"/></svg><span>Library</span></a>{{end}}
-                        <a href="{{.BasePath}}/history" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/history"}}active{{end}}" {{if hasSuffix .CurrentPath "/history"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Watch history</span></a>
-                        <a href="{{.BasePath}}/schedule" class="sidebar-nav-link {{if or (hasSuffix .CurrentPath "/calendar") (hasSuffix .CurrentPath "/schedule")}}active{{end}}" {{if or (hasSuffix .CurrentPath "/calendar") (hasSuffix .CurrentPath "/schedule")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Schedule</span></a>
-                        <a href="{{.BasePath}}/recordings" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/recordings"}}active{{end}}" {{if hasSuffix .CurrentPath "/recordings"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Recordings</span></a>
-                        <a href="{{.BasePath}}/jellyfin-devices" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/jellyfin-devices"}}active{{end}}" {{if hasSuffix .CurrentPath "/jellyfin-devices"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Jellyfin devices</span></a>
+                        {{if .IsAdmin}}<a href="{{.BasePath}}/library" class="sidebar-nav-link {{if (onPage .CurrentPath "/library")}}active{{end}}" {{if (onPage .CurrentPath "/library")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4Z"/></svg><span>Library</span></a>{{end}}
+                        <a href="{{.BasePath}}/history" class="sidebar-nav-link {{if (onPage .CurrentPath "/history")}}active{{end}}" {{if (onPage .CurrentPath "/history")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Watch history</span></a>
+                        <a href="{{.BasePath}}/schedule" class="sidebar-nav-link {{if (onPage .CurrentPath "/schedule" "/calendar")}}active{{end}}" {{if (onPage .CurrentPath "/schedule" "/calendar")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Schedule</span></a>
+                        <a href="{{.BasePath}}/recordings" class="sidebar-nav-link {{if (onPage .CurrentPath "/recordings")}}active{{end}}" {{if (onPage .CurrentPath "/recordings")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Recordings</span></a>
                     </div>
                 </details>
 
-                <details class="sidebar-group {{if (or (hasSuffix .CurrentPath "/accounts") (hasSuffix .CurrentPath "/invitations") (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}current{{end}}" {{if (or (hasSuffix .CurrentPath "/accounts") (hasSuffix .CurrentPath "/invitations") (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}open{{end}}>
-                    <summary><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>People &amp; access</span></span><span class="sidebar-group-chevron">›</span></summary>
+                <details class="sidebar-group {{if onPage .CurrentPath "/live-lineup" "/sports"}}current{{end}}" {{if onPage .CurrentPath "/live-lineup" "/sports"}}open{{end}}>
+                    <summary><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4M7 11h6M7 15h10"/></svg><span>Live TV &amp; sports</span></span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
-                        <a href="{{.BasePath}}/accounts" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/accounts"}}active{{end}}" {{if hasSuffix .CurrentPath "/accounts"}}aria-current="page"{{end}} data-walkthrough-target="accounts"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>Households &amp; people</span></a>
-                        {{if .IsAdmin}}<a href="{{.BasePath}}/invitations" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/invitations"}}active{{end}}" {{if hasSuffix .CurrentPath "/invitations"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg><span>Invitations</span></a>
-                        <a href="{{.BasePath}}/remote-access" class="sidebar-nav-link {{if (or (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}active{{end}}" {{if (or (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Remote access</span></a>{{end}}
+                        <a href="{{.BasePath}}/live-lineup" class="sidebar-nav-link {{if (onPage .CurrentPath "/live-lineup")}}active{{end}}" {{if (onPage .CurrentPath "/live-lineup")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4M7 11h6M7 15h10"/></svg><span>Live TV lineup</span></a>
+                        <a href="{{.BasePath}}/sports" class="sidebar-nav-link {{if (onPage .CurrentPath "/sports")}}active{{end}}" {{if (onPage .CurrentPath "/sports")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6a4 4 0 0 1-8 0ZM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 13v5M8 21h8M9 18h6"/></svg><span>Sports Hub</span></a>
                     </div>
                 </details>
 
-                <details class="sidebar-group {{if or (hasSuffix .CurrentPath "/settings") (hasSuffix .CurrentPath "/sports") (hasSuffix .CurrentPath "/tasks") (hasSuffix .CurrentPath "/integrations") (hasSuffix .CurrentPath "/quality-presets") (hasSuffix .CurrentPath "/live-lineup")}}current{{end}}" {{if or (hasSuffix .CurrentPath "/settings") (hasSuffix .CurrentPath "/sports") (hasSuffix .CurrentPath "/tasks") (hasSuffix .CurrentPath "/integrations") (hasSuffix .CurrentPath "/quality-presets") (hasSuffix .CurrentPath "/live-lineup")}}open{{end}}>
-                    <summary data-walkthrough-target="settings"><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.1A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4.2 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H2.4V9.6h.1A1.7 1.7 0 0 0 4.2 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06L6.66 3.8l.06.06A1.7 1.7 0 0 0 8.6 4.2a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V2.4h4v.1a1.7 1.7 0 0 0 1 1.7 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.4 8.6a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4h.1v4h-.1a1.7 1.7 0 0 0-1.7 1Z"/></svg><span>Settings</span></span><span class="sidebar-group-chevron">›</span></summary>
+                <details class="sidebar-group {{if onPage .CurrentPath "/accounts" "/invitations" "/remote-access" "/paired-devices" "/jellyfin-devices"}}current{{end}}" {{if onPage .CurrentPath "/accounts" "/invitations" "/remote-access" "/paired-devices" "/jellyfin-devices"}}open{{end}}>
+                    <summary><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>People &amp; devices</span></span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
-                        <a href="{{.BasePath}}/settings?view=dashboard" class="sidebar-nav-link" data-settings-destination="home"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Settings dashboard</span></a>
-                        <a href="{{.BasePath}}/settings?view=all" class="sidebar-nav-link" data-settings-destination="all"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r="1"/><circle cx="7" cy="12" r="1"/><circle cx="7" cy="18" r="1"/></svg><span>All settings</span></a>
-                        <a href="{{.BasePath}}/sports" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/sports"}}active{{end}}" {{if hasSuffix .CurrentPath "/sports"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6a4 4 0 0 1-8 0ZM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 13v5M8 21h8M9 18h6"/></svg><span>Sports Hub</span></a>
-                        <a href="{{.BasePath}}/settings?category=sources" class="sidebar-nav-link" data-settings-destination="sources"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></svg><span>Sources</span></a>
-                        <a href="{{.BasePath}}/live-lineup" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/live-lineup"}}active{{end}}" {{if hasSuffix .CurrentPath "/live-lineup"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4M7 11h6M7 15h10"/></svg><span>Live TV lineup</span></a>
-                        <a href="{{.BasePath}}/settings?category=search" class="sidebar-nav-link" data-settings-destination="search"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M17 4v4M15 6h4"/></svg><span>Search &amp; quality</span></a>
-                        <a href="{{.BasePath}}/quality-presets" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/quality-presets"}}active{{end}}" {{if hasSuffix .CurrentPath "/quality-presets"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h12"/><path d="m17 4 1.2 2.6L21 7l-2.1 1.9.6 2.8L17 10.2l-2.5 1.5.6-2.8L13 7l2.8-.4Z"/></svg><span>Quality presets</span><span class="sidebar-admin-badge" title="Advanced feature">Advanced</span></a>
-                        <a href="{{.BasePath}}/settings?category=playback" class="sidebar-nav-link" data-settings-destination="playback"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4ZM5 19h14"/></svg><span>Playback &amp; subtitles</span></a>
-                        <a href="{{.BasePath}}/settings?category=interface" class="sidebar-nav-link" data-settings-destination="interface"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/><circle cx="16" cy="13" r="2"/></svg><span>Home</span></a>
-                        <a href="{{.BasePath}}/settings?category=appearance" class="sidebar-nav-link" data-settings-destination="appearance"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></svg><span>Appearance &amp; Branding</span></a>
-                        <a href="{{.BasePath}}/settings?category=metadata" class="sidebar-nav-link" data-settings-destination="metadata"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7l9 9-7 7-9-9Z"/><circle cx="8" cy="8" r="1"/><path d="M14 7h5v5"/></svg><span>Metadata</span></a>
-                        <a href="{{.BasePath}}/settings?category=server" class="sidebar-nav-link" data-settings-destination="server"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h7M11 17.5h7"/></svg><span>Server &amp; network</span></a>
-                        <a href="{{.BasePath}}/integrations" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/integrations"}}active{{end}}" {{if hasSuffix .CurrentPath "/integrations"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0Z"/><path d="M12 16v5"/></svg><span>Integrations</span></a>
-                        <a href="{{.BasePath}}/tasks" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/tasks"}}active{{end}}" {{if hasSuffix .CurrentPath "/tasks"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-5V2"/><path d="M20 7a9 9 0 1 0 1 8"/></svg><span>Automations</span></a>
+                        <a href="{{.BasePath}}/accounts" class="sidebar-nav-link {{if (onPage .CurrentPath "/accounts")}}active{{end}}" {{if (onPage .CurrentPath "/accounts")}}aria-current="page"{{end}} data-walkthrough-target="accounts"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>Households &amp; people</span></a>
+                        {{if .IsAdmin}}<a href="{{.BasePath}}/invitations" class="sidebar-nav-link {{if (onPage .CurrentPath "/invitations")}}active{{end}}" {{if (onPage .CurrentPath "/invitations")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg><span>Invitations</span></a>{{end}}
+                        {{if .IsAdmin}}<a href="{{.BasePath}}/remote-access" class="sidebar-nav-link {{if (onPage .CurrentPath "/remote-access" "/paired-devices")}}active{{end}}" {{if (onPage .CurrentPath "/remote-access" "/paired-devices")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Remote access</span></a>{{end}}
+                        <a href="{{.BasePath}}/jellyfin-devices" class="sidebar-nav-link {{if (onPage .CurrentPath "/jellyfin-devices")}}active{{end}}" {{if (onPage .CurrentPath "/jellyfin-devices")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Jellyfin devices</span></a>
+                    </div>
+                </details>
+
+                <details class="sidebar-group {{if onPage .CurrentPath "/settings" "/integrations" "/tasks" "/quality-presets"}}current{{end}}" {{if onPage .CurrentPath "/settings" "/integrations" "/tasks" "/quality-presets"}}open{{end}}>
+                    <summary data-walkthrough-target="settings"><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.1A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4.2 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H2.4V9.6h.1A1.7 1.7 0 0 0 4.2 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06L6.66 3.8l.06.06A1.7 1.7 0 0 0 8.6 4.2a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V2.4h4v.1a1.7 1.7 0 0 0 1 1.7 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.4 8.6a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4h.1v4h-.1a1.7 1.7 0 0 0-1.7 1Z"/></svg><span>Configuration</span></span><span class="sidebar-group-chevron">›</span></summary>
+                    <div class="sidebar-group-items">
+                        <a href="{{.BasePath}}/settings" class="sidebar-nav-link {{if (onPage .CurrentPath "/settings")}}active{{end}}" {{if (onPage .CurrentPath "/settings")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r="1"/><circle cx="7" cy="12" r="1"/><circle cx="7" cy="18" r="1"/></svg><span>Settings</span></a>
+                        <a href="{{.BasePath}}/integrations" class="sidebar-nav-link {{if (onPage .CurrentPath "/integrations")}}active{{end}}" {{if (onPage .CurrentPath "/integrations")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0Z"/><path d="M12 16v5"/></svg><span>Integrations</span></a>
+                        <a href="{{.BasePath}}/tasks" class="sidebar-nav-link {{if (onPage .CurrentPath "/tasks")}}active{{end}}" {{if (onPage .CurrentPath "/tasks")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-5V2"/><path d="M20 7a9 9 0 1 0 1 8"/></svg><span>Automations</span></a>
+                        <a href="{{.BasePath}}/quality-presets" class="sidebar-nav-link {{if (onPage .CurrentPath "/quality-presets")}}active{{end}}" {{if (onPage .CurrentPath "/quality-presets")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h12"/><path d="m17 4 1.2 2.6L21 7l-2.1 1.9.6 2.8L17 10.2l-2.5 1.5.6-2.8L13 7l2.8-.4Z"/></svg><span>Quality presets</span><span class="sidebar-admin-badge" title="Advanced feature">Advanced</span></a>
                     </div>
                 </details>
 
                 {{if .IsAdmin}}
-                <details class="sidebar-group {{if or (hasSuffix .CurrentPath "/connections") (hasSuffix .CurrentPath "/performance") (hasSuffix .CurrentPath "/logs")}}current{{end}}" {{if or (hasSuffix .CurrentPath "/connections") (hasSuffix .CurrentPath "/performance") (hasSuffix .CurrentPath "/logs")}}open{{end}}>
-                    <summary data-walkthrough-target="system" data-walkthrough-mobile-target="system"><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Operations</span></span><span class="sidebar-admin-badge">Admin</span><span class="sidebar-group-chevron">›</span></summary>
+                <details class="sidebar-group {{if onPage .CurrentPath "/connections" "/performance" "/logs" "/search" "/prequeue" "/bad-streams" "/resolved-nzbs"}}current{{end}}" {{if onPage .CurrentPath "/connections" "/performance" "/logs" "/search" "/prequeue" "/bad-streams" "/resolved-nzbs"}}open{{end}}>
+                    <summary data-walkthrough-target="system" data-walkthrough-mobile-target="system"><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Diagnostics</span></span><span class="sidebar-admin-badge">Admin</span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
-                        <a href="{{.BasePath}}/connections" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/connections"}}active{{end}}" {{if hasSuffix .CurrentPath "/connections"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="m8 11 8-4M8 13l8 4"/></svg><span>Connections</span></a>
-                        <a href="{{.BasePath}}/performance" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/performance"}}active{{end}}" {{if hasSuffix .CurrentPath "/performance"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Performance</span></a>
-                        <a href="{{.BasePath}}/logs" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/logs"}}active{{end}}" {{if hasSuffix .CurrentPath "/logs"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h5M9 13h6M9 17h6"/></svg><span>Logs</span></a>
+                        <a href="{{.BasePath}}/connections" class="sidebar-nav-link {{if (onPage .CurrentPath "/connections")}}active{{end}}" {{if (onPage .CurrentPath "/connections")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="m8 11 8-4M8 13l8 4"/></svg><span>Connections</span></a>
+                        <a href="{{.BasePath}}/performance" class="sidebar-nav-link {{if (onPage .CurrentPath "/performance")}}active{{end}}" {{if (onPage .CurrentPath "/performance")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Performance</span></a>
+                        <a href="{{.BasePath}}/logs" class="sidebar-nav-link {{if (onPage .CurrentPath "/logs")}}active{{end}}" {{if (onPage .CurrentPath "/logs")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h5M9 13h6M9 17h6"/></svg><span>Logs</span></a>
+                        <a href="{{.BasePath}}/search#content-search" class="sidebar-nav-link {{if (onPage .CurrentPath "/search")}}active{{end}}" {{if (onPage .CurrentPath "/search")}}aria-current="page"{{end}} data-search-destination="content-search"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Content search</span></a>
+                        <a href="{{.BasePath}}/search#searchDiagnostics" class="sidebar-nav-link "  data-search-destination="searchDiagnostics"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Search diagnostics</span></a>
+                        <a href="{{.BasePath}}/prequeue" class="sidebar-nav-link {{if (onPage .CurrentPath "/prequeue")}}active{{end}}" {{if (onPage .CurrentPath "/prequeue")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Prequeue</span></a>
+                        <a href="{{.BasePath}}/tools/bad-streams" class="sidebar-nav-link {{if (onPage .CurrentPath "/bad-streams")}}active{{end}}" {{if (onPage .CurrentPath "/bad-streams")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg><span>Bad streams</span></a>
+                        <a href="{{.BasePath}}/tools/resolved-nzbs" class="sidebar-nav-link {{if (onPage .CurrentPath "/resolved-nzbs")}}active{{end}}" {{if (onPage .CurrentPath "/resolved-nzbs")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Resolved NZBs</span></a>
                     </div>
                 </details>
 
-                <details class="sidebar-group {{if hasSuffix .CurrentPath "/search"}}current{{end}}" {{if hasSuffix .CurrentPath "/search"}}open{{end}}>
-                    <summary><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Search</span></span><span class="sidebar-admin-badge">Admin</span><span class="sidebar-group-chevron">›</span></summary>
-                    <div class="sidebar-group-items">
-                        <a href="{{.BasePath}}/search#content-search" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/search"}}active{{end}}" {{if hasSuffix .CurrentPath "/search"}}aria-current="page"{{end}} data-search-destination="content-search"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Content Search</span></a>
-                        <a href="{{.BasePath}}/search#searchDiagnostics" class="sidebar-nav-link" data-search-destination="searchDiagnostics"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Search Diagnostics</span></a>
-                    </div>
-                </details>
-
-                <details class="sidebar-group" {{if or (hasSuffix .CurrentPath "/backup") (hasSuffix .CurrentPath "/tools") (hasSuffix .CurrentPath "/prequeue") (hasSuffix .CurrentPath "/hidden-items") (hasSuffix .CurrentPath "/resolved-nzbs") (hasSuffix .CurrentPath "/bad-streams") (hasSuffix .CurrentPath "/share-links")}}open{{end}}>
+                <details class="sidebar-group {{if onPage .CurrentPath "/tools" "/backup" "/hidden-items" "/share-links"}}current{{end}}" {{if onPage .CurrentPath "/tools" "/backup" "/hidden-items" "/share-links"}}open{{end}}>
                     <summary><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 7 3-3 3 3-3 3M4 20l8-8"/><path d="m5 4 15 15M4 5l3-1 1 3-3 1Z"/></svg><span>Maintenance</span></span><span class="sidebar-admin-badge">Admin</span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
-                        <a href="{{.BasePath}}/tools" class="sidebar-nav-link {{if and (hasSuffix .CurrentPath "/tools") (not (or (hasSuffix .CurrentPath "/hidden-items") (hasSuffix .CurrentPath "/resolved-nzbs") (hasSuffix .CurrentPath "/bad-streams") (hasSuffix .CurrentPath "/share-links")))}}active{{end}}" {{if and (hasSuffix .CurrentPath "/tools") (not (or (hasSuffix .CurrentPath "/hidden-items") (hasSuffix .CurrentPath "/resolved-nzbs") (hasSuffix .CurrentPath "/bad-streams") (hasSuffix .CurrentPath "/share-links")))}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 7 3-3 3 3-3 3M4 20l8-8"/><path d="m5 4 15 15M4 5l3-1 1 3-3 1Z"/></svg><span>Maintenance</span></a>
-                        <a href="{{.BasePath}}/backup" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/backup"}}active{{end}}" {{if hasSuffix .CurrentPath "/backup"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 13v7h14v-7"/></svg><span>Backup</span></a>
-                        <a href="{{.BasePath}}/prequeue" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/prequeue"}}active{{end}}" {{if hasSuffix .CurrentPath "/prequeue"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Prequeue</span></a>
-                        <a href="{{.BasePath}}/tools/hidden-items" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/hidden-items"}}active{{end}}" {{if hasSuffix .CurrentPath "/hidden-items"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.5 10.7a2 2 0 0 0 2.8 2.8M9.5 5.3A10.8 10.8 0 0 1 12 5c5 0 9 7 9 7a15 15 0 0 1-2.1 2.7M6.2 6.2C4.2 7.6 3 12 3 12s4 7 9 7c1.2 0 2.4-.4 3.4-1"/></svg><span>Hidden items</span></a>
-                        <a href="{{.BasePath}}/tools/resolved-nzbs" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/resolved-nzbs"}}active{{end}}" {{if hasSuffix .CurrentPath "/resolved-nzbs"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Resolved NZBs</span></a>
-                        <a href="{{.BasePath}}/tools/bad-streams" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/bad-streams"}}active{{end}}" {{if hasSuffix .CurrentPath "/bad-streams"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg><span>Bad streams</span></a>
-                        <a href="{{.BasePath}}/tools/share-links" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/share-links"}}active{{end}}" {{if hasSuffix .CurrentPath "/share-links"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v7H4V6h7"/></svg><span>Share links</span></a>
+                        <a href="{{.BasePath}}/tools" class="sidebar-nav-link {{if (onPage .CurrentPath "/tools")}}active{{end}}" {{if (onPage .CurrentPath "/tools")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 7 3-3 3 3-3 3M4 20l8-8"/><path d="m5 4 15 15M4 5l3-1 1 3-3 1Z"/></svg><span>Tools</span></a>
+                        <a href="{{.BasePath}}/backup" class="sidebar-nav-link {{if (onPage .CurrentPath "/backup")}}active{{end}}" {{if (onPage .CurrentPath "/backup")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 13v7h14v-7"/></svg><span>Backup</span></a>
+                        <a href="{{.BasePath}}/tools/hidden-items" class="sidebar-nav-link {{if (onPage .CurrentPath "/hidden-items")}}active{{end}}" {{if (onPage .CurrentPath "/hidden-items")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.5 10.7a2 2 0 0 0 2.8 2.8M9.5 5.3A10.8 10.8 0 0 1 12 5c5 0 9 7 9 7a15 15 0 0 1-2.1 2.7M6.2 6.2C4.2 7.6 3 12 3 12s4 7 9 7c1.2 0 2.4-.4 3.4-1"/></svg><span>Hidden items</span></a>
+                        <a href="{{.BasePath}}/tools/share-links" class="sidebar-nav-link {{if (onPage .CurrentPath "/share-links")}}active{{end}}" {{if (onPage .CurrentPath "/share-links")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v7H4V6h7"/></svg><span>Share links</span></a>
                     </div>
                 </details>
+
                 {{end}}
             </nav>
 
@@ -2975,18 +2963,6 @@
             return window.matchMedia('(max-width: 768px)').matches;
         }
 
-        function syncSettingsSidebarDestination(resolvedDestination = '') {
-            if (!window.location.pathname.endsWith('/settings')) return;
-            const settingsParams = new URLSearchParams(window.location.search);
-            const destination = resolvedDestination || (settingsParams.get('view') === 'all' ? 'all' : (settingsParams.get('category') || 'home'));
-            document.querySelectorAll('[data-settings-destination]').forEach(link => {
-                const isActive = link.dataset.settingsDestination === destination;
-                link.classList.toggle('active', isActive);
-                if (isActive) link.setAttribute('aria-current', 'page');
-                else link.removeAttribute('aria-current');
-            });
-        }
-
         function syncSearchSidebarDestination() {
             if (!window.location.pathname.endsWith('/search')) return;
             const destination = window.location.hash === '#searchDiagnostics' ? 'searchDiagnostics' : 'content-search';
@@ -3000,17 +2976,8 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             syncMobileMenuAccessibility();
-            syncSettingsSidebarDestination();
             syncSearchSidebarDestination();
             window.addEventListener('hashchange', syncSearchSidebarDestination);
-
-            document.querySelectorAll('[data-settings-destination]').forEach(link => {
-                link.addEventListener('click', event => {
-                    if (!window.location.pathname.endsWith('/settings') || typeof window.setSettingsGroup !== 'function') return;
-                    event.preventDefault();
-                    window.setSettingsGroup(link.dataset.settingsDestination === 'home' ? '' : link.dataset.settingsDestination);
-                });
-            });
 
             document.querySelectorAll('.sidebar-group').forEach(group => {
                 group.addEventListener('toggle', () => {
@@ -3298,9 +3265,9 @@
                     ]
                 },
                 {
-                    title: 'Settings',
+                    title: 'Configuration',
                     selector: '[data-walkthrough-target="settings"]',
-                    text: 'Settings is where core server and client behavior is configured.',
+                    text: 'Configuration holds Settings plus Integrations, Automations, and Quality presets. Settings has its own category tabs.',
                     items: [
                         '<strong>Providers and sources</strong> control debrid, usenet, torrent scrapers, and indexers.',
                         '<strong>Search and filtering</strong> tunes quality limits, preferred terms, and resolution rules.',
@@ -3308,19 +3275,19 @@
                     ]
                 },
                 {
-                    title: 'Media',
+                    title: 'Library',
                     selector: '[data-walkthrough-target="media"]',
-                    text: 'Media groups the pages used to inspect content activity and library data.',
+                    text: 'Library groups the pages used to inspect content activity and library data.',
                     items: [
                         '<strong>History</strong> shows watched items and continue-watching state.',
                         '<strong>Schedule and recordings</strong> manage live TV guide data and recorded programs.',
-                        '<strong>Search and library</strong> test metadata/search results and manage local media libraries.'
+                        '<strong>Library</strong> manages local media libraries.'
                     ]
                 },
                 {
-                    title: 'System',
+                    title: 'Diagnostics',
                     selector: '[data-walkthrough-target="system"]',
-                    text: 'System contains admin tools for maintenance, diagnostics, and server operations.',
+                    text: 'Diagnostics and Maintenance contain admin tools for troubleshooting and server upkeep.',
                     items: [
                         '<strong>Connections</strong> checks provider connectivity and configuration readiness.',
                         '<strong>Backup, performance, and logs</strong> cover recovery, runtime stats, and troubleshooting.',

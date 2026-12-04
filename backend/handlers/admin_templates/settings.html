@@ -935,6 +935,80 @@
     width: 100%;
     text-align: left;
 }
+.settings-index {
+    columns: 4 15rem;
+    column-gap: 1.5rem;
+}
+.settings-index-group {
+    break-inside: avoid;
+    margin-bottom: 1.25rem;
+    padding: 0.75rem 0.5rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-secondary);
+}
+.settings-index-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.25rem 0.5rem 0.5rem;
+    border: 0;
+    background: none;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+.settings-index-heading:hover { color: var(--accent-hover); }
+.settings-index-icon svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: var(--text-muted);
+}
+.settings-index-list { list-style: none; margin: 0; padding: 0; }
+.settings-index-link {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    min-height: 36px;
+    padding: 0.35rem 0.5rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: none;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+}
+.settings-index-link:hover,
+.settings-index-link:focus-visible { background: var(--bg-tertiary); color: var(--text-primary); }
+.settings-index-label { flex: 1; min-width: 0; }
+.settings-index-tag,
+.settings-index-marker {
+    flex: 0 0 auto;
+    padding: 0.05rem 0.4rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+.settings-index-tag { color: var(--text-muted); border: 1px solid var(--border); }
+.settings-index-marker.customized { color: var(--accent-hover); background: rgba(99, 102, 241, 0.15); }
+.settings-index-marker.issue { color: #fca5a5; background: rgba(239, 68, 68, 0.15); }
+.settings-category-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+}
+.settings-category-tabs .settings-category-btn { width: auto; }
 .settings-category-btn-copy { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .settings-customization-count {
     display: inline-flex;
@@ -1389,126 +1463,19 @@
     font-size: 0.875rem;
 }
 
-.settings-category-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.25rem;
-}
 
-.settings-category-card {
-    position: relative;
-    display: grid;
-    min-height: 164px;
-    align-content: start;
-    gap: 0.7rem;
-    padding: 1.5rem 4rem 1.4rem 1.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    text-align: left;
-    cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
-}
 
-.settings-category-card:hover {
-    border-color: var(--accent);
-    background: var(--bg-hover);
-    transform: translateY(-1px);
-    box-shadow: 0 10px 24px var(--shadow);
-}
 
-.settings-category-card:focus-visible {
-    outline: 2px solid var(--accent-hover);
-    outline-offset: 2px;
-}
 
-.settings-category-card-heading {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-    min-width: 0;
-}
 
-.settings-category-card-icon {
-    display: grid;
-    width: 44px;
-    height: 44px;
-    flex: 0 0 44px;
-    place-items: center;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    background: var(--bg-tertiary);
-    color: var(--text-muted);
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
 
-.settings-category-card-icon svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
 
-.settings-category-card:hover .settings-category-card-icon,
-.settings-category-card:focus-visible .settings-category-card-icon {
-    border-color: var(--accent);
-    background: rgba(99, 102, 241, 0.15);
-    color: var(--accent-hover);
-}
 
-.settings-category-card-title {
-    min-width: 0;
-    font-size: 1.0625rem;
-    font-weight: 650;
-    line-height: 1.25;
-}
 
-.settings-category-card-description,
-.settings-category-card-meta {
-    color: var(--text-muted);
-    font-size: 0.8125rem;
-    line-height: 1.45;
-}
 
-.settings-category-card-meta {
-    margin-top: auto;
-    color: var(--accent-hover);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.025em;
-    text-transform: uppercase;
-}
 
-.settings-category-card-arrow {
-    position: absolute;
-    top: 50%;
-    right: 1.4rem;
-    width: 18px;
-    height: 18px;
-    color: var(--text-muted);
-    transform: translateY(-50%);
-    transition: color 0.15s ease, transform 0.15s ease;
-}
 
-.settings-category-card-arrow svg {
-    width: 100%;
-    height: 100%;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
 
-.settings-category-card:hover .settings-category-card-arrow,
-.settings-category-card:focus-visible .settings-category-card-arrow {
-    color: var(--accent-hover);
-    transform: translate(2px, -50%);
-}
 
 .settings-workspace {
     display: block;
@@ -2353,21 +2320,8 @@
         display: none !important;
     }
 
-    .settings-category-grid {
-        grid-template-columns: 1fr;
-    }
 
-    .settings-category-card {
-        min-height: 132px;
-        gap: 0.6rem;
-        padding: 1rem 3.25rem 1rem 1rem;
-    }
 
-    .settings-category-card-icon {
-        width: 40px;
-        height: 40px;
-        flex-basis: 40px;
-    }
 
     .settings-category-header {
         grid-template-columns: 1fr;
@@ -2503,6 +2457,8 @@
     <div id="settingsLevelHelp" hidden aria-hidden="true"></div>
 </section>
 
+<nav id="settingsCategoryNav" class="settings-category-nav settings-category-tabs" aria-label="Settings categories"></nav>
+
 <section id="settingsHome" class="settings-home">
     <div id="settingsAttentionBanner" class="settings-attention-banner" hidden>
         <div>
@@ -2512,14 +2468,13 @@
         <button class="btn btn-secondary btn-sm" type="button" onclick="openFirstSettingsIssue()">Review issue →</button>
     </div>
     <div class="settings-home-heading">
-        <h2>Settings categories</h2>
-        <p>Choose a task area. Search also finds Advanced and technical settings.</p>
+        <h2>All settings</h2>
+        <p>Jump straight to a section, or open a category to see it in full. Search finds individual settings.</p>
     </div>
-    <div id="settingsCategoryCards" class="settings-category-grid"></div>
+    <div id="settingsCategoryCards" class="settings-index"></div>
 </section>
 
 <div id="settingsCategoryWorkspace" class="settings-workspace" hidden>
-    <nav id="settingsCategoryNav" hidden aria-hidden="true"></nav>
     <section class="settings-main" aria-labelledby="settingsCategoryTitle">
         <header class="settings-category-header">
             <div>
@@ -2835,23 +2790,22 @@
     };
     const settingsOverviewGroups = [
         { id: 'sources', label: 'Sources' },
+        { id: 'live', label: 'Live TV' },
         { id: 'search', label: 'Search & Quality' },
         { id: 'playback', label: 'Playback & Subtitles' },
-        { id: 'interface', label: 'Home' },
-        { id: 'appearance', label: 'Appearance & Branding' },
+        { id: 'interface', label: 'Interface' },
         { id: 'metadata', label: 'Metadata' },
         { id: 'server', label: 'Server & Network' }
     ];
     const settingsLandingGroups = [
-        { id: 'sources', label: 'Sources', description: 'Indexers, torrent scrapers, Usenet, debrid, and media sources.' },
-        { id: 'search', label: 'Search & Quality', description: 'Search behavior, filtering, quality, release terms, and ordering.' },
-        { id: 'playback', label: 'Playback & Subtitles', description: 'Playback, streams, transcoding, subtitles, and Live TV.' },
-        { id: 'interface', label: 'Home', description: 'Home screen shelves, discovery layout, and featured content.' },
-        { id: 'appearance', label: 'Appearance & Branding', description: 'Interface visibility, presentation, theme, accessibility, and branding images.' },
-        { id: 'metadata', label: 'Metadata', description: 'Movie and show information, languages and alternate-title search priority, ratings, artwork, and metadata providers.' },
-        { id: 'server', label: 'Server & Network', description: 'Server, storage, WebDAV, networking, and maintenance.' }
+        { id: 'sources', icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>', label: 'Sources', description: 'Indexers, torrent scrapers, Usenet, debrid, and media sources.' },
+        { id: 'live', icon: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/>', label: 'Live TV', description: 'Live TV sources, guide data, and live playback.' },
+        { id: 'search', icon: '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M17 4v4M15 6h4"/>', label: 'Search & Quality', description: 'Search behavior, filtering, quality, release terms, and ordering.' },
+        { id: 'playback', icon: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4ZM5 19h14"/>', label: 'Playback & Subtitles', description: 'Playback, streams, transcoding, and subtitles.' },
+        { id: 'interface', icon: '<path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/><circle cx="16" cy="13" r="2"/>', label: 'Interface', description: 'Home screen shelves, theme, accessibility, and branding.' },
+        { id: 'metadata', icon: '<path d="M4 4h7l9 9-7 7-9-9Z"/><circle cx="8" cy="8" r="1"/><path d="M14 7h5v5"/>', label: 'Metadata', description: 'Movie and show information, languages and alternate-title search priority, ratings, artwork, and metadata providers.' },
+        { id: 'server', icon: '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h7M11 17.5h7"/>', label: 'Server & Network', description: 'Server, storage, WebDAV, networking, and maintenance.' }
     ];
-    const settingsLandingArrowIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
     const settingsOverviewSectionOrder = new Map([
         'indexers', 'debridProviders', 'torrentScrapers', 'usenet', 'usenetEngines', 'live', 'liveTV',
         'streaming', 'filtering', 'animeFiltering', 'ranking',
@@ -2937,7 +2891,8 @@
     ]);
     const requestedSettingsSection = window.location.hash.replace(/^#/, '');
     const requestedSettingsParams = new URLSearchParams(window.location.search);
-    const requestedSettingsCategory = requestedSettingsParams.get('category') || '';
+    // Categories merged in the settings index rework keep their old links working.
+    const requestedSettingsCategory = ({ appearance: 'interface' })[requestedSettingsParams.get('category')] || requestedSettingsParams.get('category') || '';
     if (requestedSettingsParams.get('view') === 'all') {
         activeSettingsGroup = 'all';
     } else if (settingsLandingGroups.some(group => group.id === requestedSettingsCategory)) {
@@ -2968,7 +2923,6 @@
             url.searchParams.set('view', 'dashboard');
         }
         history.pushState({}, '', url);
-        syncSettingsSidebarDestination(activeSettingsGroup || 'home');
         renderSettings();
         closeSettingsContextSheet();
     }
@@ -2995,7 +2949,6 @@
         }
         url.hash = '';
         history.pushState({}, '', url);
-        syncSettingsSidebarDestination(activeSettingsGroup || 'home');
         renderSettings();
         requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
     }
@@ -3084,18 +3037,22 @@
             if (selectedClientId && !clientConfigSections.includes(key)) return false;
             if (selectedUserId && !selectedClientId && !perUserSections.includes(key)) return false;
             if (!selectedUserId && def.inheritFrom) return false;
+            if (!selectedUserId && def.profileOnly) return false;
             return true;
         }));
         if (activeSettingsGroup && activeSettingsGroup !== 'all' && !availableGroups.some(group => group.id === activeSettingsGroup)) {
             activeSettingsGroup = '';
         }
-            if (!selectedUserId && def.profileOnly) return false;
         if (nav) {
-            nav.innerHTML = availableGroups.map(group => {
+            const overviewActive = !activeSettingsGroup && !searchTerm && settingsLevel !== 'essentials';
+            const overviewButton = '<button type="button" class="settings-category-btn '+(overviewActive ? 'active' : '')+'"'+(overviewActive ? ' aria-current="page"' : '')+' onclick="setSettingsGroup(\'\')">Overview</button>';
+            const allActive = activeSettingsGroup === 'all';
+            const allButton = '<button type="button" class="settings-category-btn '+(allActive ? 'active' : '')+'"'+(allActive ? ' aria-current="page"' : '')+' onclick="setSettingsGroup(\'all\')">All</button>';
+            nav.innerHTML = overviewButton + availableGroups.map(group => {
                 const isActive = group.id === activeSettingsGroup;
                 const customizationCount = settingsOverviewCustomizationCount(group.id);
                 return '<button type="button" class="settings-category-btn '+(isActive ? 'active' : '')+'"'+(isActive ? ' aria-current="page"' : '')+' onclick="setSettingsGroup(\''+group.id+'\')"><span class="settings-category-btn-copy"><span>'+group.label+'</span>'+renderCustomizationCount(customizationCount)+'</span></button>';
-            }).join('');
+            }).join('') + allButton;
         }
         const essentialButton = document.getElementById('settingsEssentialBtn');
         const basicButton = document.getElementById('settingsBasicBtn');
@@ -3157,12 +3114,13 @@
     }
 
     function settingsOverviewGroupForSection(sectionKey, sectionDef) {
-        if (['indexers', 'debridProviders', 'torrentScrapers', 'live', 'liveTV', 'usenet', 'usenetEngines'].includes(sectionKey)) return 'sources';
+        if (/^(live|liveTV)(\.|$)/.test(sectionKey)) return 'live';
+        if (['indexers', 'debridProviders', 'torrentScrapers', 'usenet', 'usenetEngines'].includes(sectionKey)) return 'sources';
         if (['streaming', 'filtering', 'animeFiltering', 'ranking'].includes(sectionKey)) return 'search';
         if (['playback', 'transmux', 'subtitles', 'personSharing'].includes(sectionKey)) return 'playback';
         if (['metadata', 'mdblist'].includes(sectionKey)) return 'metadata';
         if (sectionKey === 'homeShelves') return 'interface';
-        if (sectionKey === 'display') return 'appearance';
+        if (sectionKey === 'display') return 'interface';
         if (['server', 'network', 'security'].includes(sectionKey)) return 'server';
         return {
             providers: 'sources',
@@ -3180,6 +3138,7 @@
             if (selectedClientId && !clientConfigSections.includes(key)) return false;
             if (selectedUserId && !selectedClientId && !perUserSections.includes(key)) return false;
             if (!selectedUserId && def.inheritFrom) return false;
+            if (!selectedUserId && def.profileOnly) return false;
             return true;
         });
     }
@@ -3188,7 +3147,6 @@
         if (selectedClientId) {
             const client = clientsForUser.find(candidate => candidate.id === selectedClientId);
             return 'Device · ' + (client?.nickname || client?.name || 'Selected device');
-            if (!selectedUserId && def.profileOnly) return false;
         }
         if (selectedUserId) {
             const profile = profilesData.find(candidate => candidate.id === selectedUserId);
@@ -3268,26 +3226,42 @@
         return true;
     }
 
-    function settingsCategoryMeta(groupId) {
-        const customizationCount = settingsOverviewCustomizationCount(groupId);
-        if (customizationCount > 0) return customizationCount + ' customized';
-        if (!selectedUserId && groupId === 'server') return 'Server only';
-        if (selectedUserId || selectedClientId) return 'Inherited unless customized';
-        const configured = settingsAvailableSectionsForOverview(groupId).reduce((total, [key, def]) => total + settingsSectionConfiguredCount(key, def), 0);
-        return configured > 0 ? configured + ' configured' : 'Using defaults';
+    // Sections listed in the settings index: every section in the category at
+    // the current scope, including Advanced ones (opening one switches level).
+    function settingsIndexSections(groupId) {
+        const previousLevel = settingsLevel;
+        settingsLevel = 'advanced';
+        try {
+            return settingsAvailableSectionsForOverview(groupId)
+                .sort(([a], [b]) => (settingsOverviewSectionOrder.get(a) ?? 99) - (settingsOverviewSectionOrder.get(b) ?? 99));
+        } finally {
+            settingsLevel = previousLevel;
+        }
+    }
+
+    function settingsIndexEntry(key, def) {
+        const issues = validationErrors[key] ? Math.max(1, getSectionErrorCount(key)) : 0;
+        const customized = (selectedUserId || selectedClientId) ? settingsSectionCustomizationCount(key) : 0;
+        const markers = [];
+        if (advancedSections.has(key) && settingsLevel !== 'advanced') markers.push('<span class="settings-index-tag">Advanced</span>');
+        if (customized > 0) markers.push('<span class="settings-index-marker customized" title="'+customized+' customized at this scope">'+customized+' customized</span>');
+        if (issues > 0) markers.push('<span class="settings-index-marker issue" title="Needs attention">'+issues+(issues === 1 ? ' issue' : ' issues')+'</span>');
+        return '<li><button type="button" class="settings-index-link'+(issues ? ' has-issue' : '')+'" onclick="openSettingsSectionFromIndex(\''+key+'\')">' +
+            '<span class="settings-index-label">'+escapeHtml(def.label || key)+'</span>'+markers.join('')+'</button></li>';
     }
 
     function renderSettingsLanding() {
         const cards = document.getElementById('settingsCategoryCards');
         if (cards) {
-            cards.innerHTML = settingsLandingGroups
-                .filter(group => settingsAvailableSectionsForOverview(group.id).length > 0)
-                .map(group => '<button type="button" class="settings-category-card" onclick="setSettingsGroup(\''+group.id+'\')">' +
-                    '<span class="settings-category-card-heading"><span class="settings-category-card-icon">'+settingsLandingIcon(group.id)+'</span><span class="settings-category-card-title">'+escapeHtml(group.label)+'</span></span>' +
-                    '<span class="settings-category-card-description">'+escapeHtml(group.description)+'</span>' +
-                    '<span class="settings-category-card-meta">'+escapeHtml(settingsCategoryMeta(group.id))+'</span>' +
-                    '<span class="settings-category-card-arrow" aria-hidden="true">'+settingsLandingArrowIcon+'</span>' +
-                '</button>').join('');
+            cards.innerHTML = settingsLandingGroups.map(group => {
+                const sections = settingsIndexSections(group.id);
+                if (sections.length === 0) return '';
+                return '<section class="settings-index-group" aria-labelledby="settings-index-'+group.id+'">' +
+                    '<button type="button" id="settings-index-'+group.id+'" class="settings-index-heading" onclick="setSettingsGroup(\''+group.id+'\')">' +
+                        '<span class="settings-index-icon">'+settingsLandingIcon(group.id)+'</span><span>'+escapeHtml(group.label)+'</span></button>' +
+                    '<ul class="settings-index-list">'+sections.map(([key, def]) => settingsIndexEntry(key, def)).join('')+'</ul>' +
+                '</section>';
+            }).join('');
         }
 
         const issueKeys = Object.keys(validationErrors);
@@ -3369,7 +3343,10 @@
     }
 
     function openFirstSettingsIssue() {
-        const firstKey = Object.keys(validationErrors)[0];
+        openSettingsSectionFromIndex(Object.keys(validationErrors)[0]);
+    }
+
+    function openSettingsSectionFromIndex(firstKey) {
         if (!firstKey || !schema[firstKey]) return;
         if (!settingsSectionVisibleAtCurrentLevel(firstKey)) {
             settingsLevel = 'advanced';
@@ -3380,7 +3357,6 @@
         url.searchParams.set('category', activeSettingsGroup);
         url.hash = firstKey;
         history.pushState({}, '', url);
-        syncSettingsSidebarDestination(activeSettingsGroup);
         renderSettings();
         requestAnimationFrame(() => openSettingsSection(firstKey, { focus: true, scroll: true, historyMode: 'none' }));
     }
@@ -3611,11 +3587,8 @@
     }
 
     function settingsLandingIcon(groupId) {
-        const sidebarIcon = document.querySelector('[data-settings-destination="'+groupId+'"] .sidebar-nav-icon');
-        if (!sidebarIcon) return '';
-        const icon = sidebarIcon.cloneNode(true);
-        icon.removeAttribute('class');
-        return icon.outerHTML;
+        const group = settingsLandingGroups.find(candidate => candidate.id === groupId);
+        return group ? '<svg viewBox="0 0 24 24" aria-hidden="true">'+group.icon+'</svg>' : '';
     }
 
     function toggleSettingsServer(event) {
@@ -15175,11 +15148,11 @@ function safeProfileColor(c, fallback) {
                 if (selectedUserId && !selectedClientId && !perUserSections.includes(key)) return false;
                 // Hide per-user-only sections (with inheritFrom) when viewing global settings
                 if (!selectedUserId && def.inheritFrom) return false;
+                if (!selectedUserId && def.profileOnly) return false;
                 return true;
             }).sort((a, b) => {
                 const aOrder = settingsOverviewSectionOrder.has(a[0]) ? settingsOverviewSectionOrder.get(a[0]) : 1000 + (a[1].order ?? 999);
                 const bOrder = settingsOverviewSectionOrder.has(b[0]) ? settingsOverviewSectionOrder.get(b[0]) : 1000 + (b[1].order ?? 999);
-                if (!selectedUserId && def.profileOnly) return false;
                 return aOrder - bOrder;
             });
 
@@ -15468,7 +15441,6 @@ function safeProfileColor(c, fallback) {
             }
         }
         renderSettings();
-        syncSettingsSidebarDestination(activeSettingsGroup || 'home');
     });
     window.addEventListener('hashchange', () => {
         const hash = window.location.hash.substring(1);
@@ -15478,7 +15450,6 @@ function safeProfileColor(c, fallback) {
                 localStorage.setItem('mediastorm-settings-level', settingsLevel);
             }
             activeSettingsGroup = settingsOverviewGroupForSection(hash, schema[hash]);
-            syncSettingsSidebarDestination(activeSettingsGroup);
             renderSettings();
             requestAnimationFrame(() => openSettingsSection(hash, { focus: true, scroll: true, historyMode: 'none' }));
         }
@@ -15490,7 +15461,6 @@ function safeProfileColor(c, fallback) {
         const storedLevel = settingsLevels.has(localStorage.getItem('mediastorm-settings-level')) ? localStorage.getItem('mediastorm-settings-level') : 'basic';
         settingsLevel = storedLevel;
         activeSettingsGroup = view === 'all' ? 'all' : (settingsLandingGroups.some(group => group.id === category) ? category : '');
-        syncSettingsSidebarDestination(activeSettingsGroup || 'home');
         renderSettings();
     });
     document.addEventListener('keydown', event => {

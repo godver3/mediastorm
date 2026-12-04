@@ -1908,6 +1908,16 @@ func NewAdminUIHandler(settingsPath, logFile string, hlsManager *HLSManager, use
 		"hasSuffix": func(s, suffix string) bool {
 			return strings.HasSuffix(s, suffix)
 		},
+		// onPage reports whether the current path ends with any of the given
+		// page suffixes; the sidebar uses it for link and group active state.
+		"onPage": func(currentPath string, suffixes ...string) bool {
+			for _, suffix := range suffixes {
+				if strings.HasSuffix(currentPath, suffix) {
+					return true
+				}
+			}
+			return false
+		},
 		"countEnabled": func(items []interface{}) int {
 			count := 0
 			for _, item := range items {
