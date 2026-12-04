@@ -731,7 +731,7 @@ func TestSharedShellRendersOnlyRegisteredRoleLinksAndContextualLabels(t *testing
 		Version:     "1.2.3-test",
 		BuildID:     "qa-build",
 	})
-	for _, registeredLink := range []string{`href="/admin/search"`, `href="/admin/prequeue"`} {
+	for _, registeredLink := range []string{`href="/admin/search#searchDiagnostics"`, `href="/admin/prequeue"`} {
 		if !strings.Contains(adminHTML, registeredLink) {
 			t.Fatalf("admin shell is missing registered link %q", registeredLink)
 		}
