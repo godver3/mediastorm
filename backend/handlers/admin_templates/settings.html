@@ -2811,7 +2811,7 @@
         'streaming', 'filtering', 'animeFiltering', 'ranking',
         'playback', 'subtitles', 'transmux',
         'metadata', 'mdblist',
-        'homeShelves', 'display',
+        'homeShelves', 'display', 'clientUI',
         'server', 'network', 'security'
     ].map((key, index) => [key, index]));
     const advancedSections = new Set(['ranking', 'server', 'transmux']);
@@ -3121,6 +3121,7 @@
         if (['metadata', 'mdblist'].includes(sectionKey)) return 'metadata';
         if (sectionKey === 'homeShelves') return 'interface';
         if (sectionKey === 'display') return 'interface';
+        if (sectionKey === 'clientUI') return 'interface';
         if (['server', 'network', 'security'].includes(sectionKey)) return 'server';
         return {
             providers: 'sources',
