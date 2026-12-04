@@ -109,7 +109,14 @@ func (h *PlaybackHandler) canUseProfile(r *http.Request, profileID string) bool 
 // title, and the profile must belong to the caller.
 func (h *PlaybackHandler) recordManualReleasePick(r *http.Request, profileID, titleID string, result models.NZBResult) {
 	profileID, titleID = strings.TrimSpace(profileID), strings.TrimSpace(titleID)
-	if h.ReleasePicks == nil || profileID == "" || titleID == "" || !h.canUseProfile(r, profileID) {
+	if h.ReleasePicks == nil {
+		return
+	}
+	if profileID == "" || titleID == "" {
+		log.Printf("[playback-handler] Prefer same release: hand pick %q not remembered (profileId=%q titleId=%q)", result.Title, profileID, titleID)
+		return
+	}
+	if !h.canUseProfile(r, profileID) {
 		return
 	}
 	h.ReleasePicks.RecordManualReleasePick(titleID, profileID, result)

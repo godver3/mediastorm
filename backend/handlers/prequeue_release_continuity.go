@@ -1,7 +1,11 @@
 package handlers
 
 import (
+	"encoding/json"
 	"log"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +22,11 @@ import (
 // last got for that series to the front of the ranked list. Episodes of one
 // show then keep coming from the same release line instead of flipping between
 // groups whenever another group happens to win on Resolution or Size for a
-// single episode. When no candidate matches, the normal ranking is untouched.
+// single episode. The very same release (a season pack carries one title for
+// every episode) comes first of all. Releases without a group, such as many
+// season packs, are matched on their title line instead: the show name plus
+// the quality part of the title, with the episode number and name left out.
+// When no candidate matches, the normal ranking is untouched.
 
 // releaseFingerprint is the part of a release that identifies its "line":
 // who released it and how it was captured.
@@ -26,33 +34,126 @@ type releaseFingerprint struct {
 	Group      string // lower-cased release group, e.g. "btw"
 	Source     int    // arr source class (WEB-DL, WEBRip, HDTV, ...); 0 = unknown
 	Resolution int    // vertical resolution; 0 = unknown
+	Exact      string // normalized full title, to find the very same release
+	Line       string // normalized title without episode number and name
 	Title      string // original release title, for logging
 }
 
-func (f releaseFingerprint) valid() bool { return f.Group != "" }
+func (f releaseFingerprint) valid() bool { return f.Group != "" || f.Line != "" }
+
+// describe names the release line for logs.
+func (f releaseFingerprint) describe() string {
+	if f.Group != "" {
+		return "group " + `"` + f.Group + `"`
+	}
+	return "title line " + `"` + f.Line + `"`
+}
+
+var (
+	releaseTitleExtension         = regexp.MustCompile(`(?i)\.(mkv|mp4|avi|m4v|ts|nzb|torrent)$`)
+	releasePostedSubject          = regexp.MustCompile(`^\s*\[\s*\d+\s*[/ ]\s*\d+\s*\]\s*-?\s*(?:"([^"]+)"|'(.+)')`)
+	releasePostedFileEnding       = regexp.MustCompile(`(?i)\.(par2|vol\d+\+\d+\.par2|part\d+\.rar|rar|r\d{2}|\d{3}|mkv|mp4|avi|m4v|ts)$`)
+	releaseTitleTrailingExtension = regexp.MustCompile(` (mkv|mp4|avi|m4v)$`)
+	releaseTitleSeparator         = regexp.MustCompile(`[\s._\-()\[\]{}+,]+`)
+	// releaseEpisodeMarker finds where the episode number sits in a title.
+	releaseEpisodeMarker = regexp.MustCompile(`\b(s\d{1,3} ?e\d{1,4}(?: ?e?\d{1,4})*|\d{1,2}x\d{2,4}|ep(?:isode)? ?\d{1,4})\b`)
+	// releaseQualityToken finds where the quality part of a title begins.
+	releaseQualityToken = regexp.MustCompile(`\b(\d{3,4}[pi]|4k|uhd|web ?dl|web ?rip|web|hdtv|sdtv|pdtv|dvd ?rip|dvd|blu ?ray|bd ?rip|br ?rip|hdrip|remux|[hx] ?26[45]|hevc|avc)\b`)
+)
+
+// unwrapPostedFileName returns the release name inside a usenet post
+// subject such as `[01/12] - "Show.S01E05.1080p.WEB-x265-GRP.mkv.par2"`,
+// without the archive and video endings, so the group parses as "GRP"
+// instead of the part counter. Other titles are returned unchanged.
+func unwrapPostedFileName(title string) string {
+	m := releasePostedSubject.FindStringSubmatch(title)
+	if m == nil {
+		return title
+	}
+	name := strings.TrimSpace(m[1] + m[2])
+	for {
+		trimmed := releasePostedFileEnding.ReplaceAllString(name, "")
+		if trimmed == name {
+			break
+		}
+		name = trimmed
+	}
+	if name == "" {
+		return title
+	}
+	return name
+}
+
+func normalizeReleaseTitle(title string) string {
+	title = releaseTitleExtension.ReplaceAllString(strings.TrimSpace(title), "")
+	title = strings.TrimSpace(releaseTitleSeparator.ReplaceAllString(strings.ToLower(title), " "))
+	// Some indexers turn "file.mkv" into "file mkv".
+	return strings.TrimSpace(releaseTitleTrailingExtension.ReplaceAllString(title, ""))
+}
+
+// releaseLine keeps the show name and the quality part of a normalized title
+// and drops the episode number and name between them, so the episodes of one
+// group-less release line share a key. A title without an episode number (a
+// season pack) is kept whole.
+func releaseLine(normalized string) string {
+	loc := releaseEpisodeMarker.FindStringIndex(normalized)
+	if loc == nil {
+		return normalized
+	}
+	show := strings.TrimSpace(normalized[:loc[0]])
+	rest := normalized[loc[1]:]
+	quality := ""
+	if q := releaseQualityToken.FindStringIndex(rest); q != nil {
+		quality = strings.TrimSpace(rest[q[0]:])
+	}
+	if show == "" && quality == "" {
+		return ""
+	}
+	return show + " ~ " + quality
+}
 
 // fingerprintRelease extracts the release group, source and resolution from a
 // release title using the Sonarr-compatible parser, which also strips
-// re-poster suffixes such as "-Obfuscated".
+// re-poster suffixes such as "-Obfuscated". Releases without a group keep
+// their title line for matching.
 func fingerprintRelease(title string) releaseFingerprint {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return releaseFingerprint{}
 	}
-	rel := arr.Parse(arr.AppSonarr, title)
-	return releaseFingerprint{
+	name := unwrapPostedFileName(title)
+	rel := arr.Parse(arr.AppSonarr, name)
+	fp := releaseFingerprint{
 		Group:      strings.ToLower(strings.TrimSpace(rel.ReleaseGroup)),
 		Source:     int(rel.Quality.Source),
 		Resolution: rel.Quality.Resolution,
+		Exact:      normalizeReleaseTitle(name),
 		Title:      title,
 	}
+	if fp.Group == "" {
+		fp.Line = releaseLine(fp.Exact)
+	}
+	return fp
 }
 
 // continuityTier scores how closely a candidate continues the previous
-// release: 3 = same group, source and resolution; 2 = same group and source;
+// release: 4 = the very same release; 3 = same group, source and resolution
+// (or, without a group, the same title line); 2 = same group and source;
 // 1 = same group only; 0 = no match.
 func continuityTier(prev, candidate releaseFingerprint) int {
-	if !prev.valid() || candidate.Group != prev.Group {
+	if !prev.valid() {
+		return 0
+	}
+	if prev.Exact != "" && candidate.Exact == prev.Exact {
+		return 4
+	}
+	if prev.Group == "" {
+		if candidate.Group == "" && candidate.Line == prev.Line {
+			return 3
+		}
+		return 0
+	}
+	if candidate.Group != prev.Group {
 		return 0
 	}
 	if prev.Source == 0 || candidate.Source != prev.Source {
@@ -71,17 +172,17 @@ func preferSameReleaseOrder(results []models.NZBResult, prev releaseFingerprint)
 	if !prev.valid() || len(results) == 0 {
 		return results, 0
 	}
-	buckets := make([][]models.NZBResult, 4)
+	buckets := make([][]models.NZBResult, 5)
 	for _, r := range results {
 		tier := continuityTier(prev, fingerprintRelease(r.Title))
 		buckets[tier] = append(buckets[tier], r)
 	}
-	matched := len(buckets[1]) + len(buckets[2]) + len(buckets[3])
+	matched := len(buckets[1]) + len(buckets[2]) + len(buckets[3]) + len(buckets[4])
 	if matched == 0 {
 		return results, 0
 	}
 	out := make([]models.NZBResult, 0, len(results))
-	for tier := 3; tier >= 0; tier-- {
+	for tier := 4; tier >= 0; tier-- {
 		out = append(out, buckets[tier]...)
 	}
 	return out, matched
@@ -93,11 +194,22 @@ type releaseContinuityRecord struct {
 }
 
 // releaseContinuityMemory remembers, per profile and series, the release the
-// last series prequeue settled on. It is in-memory; after a restart the
-// lookup falls back to the persisted prequeue entries.
+// last series prequeue or hand pick settled on. With a file set it is saved
+// there, so a restart keeps it; otherwise the lookup falls back to the
+// persisted prequeue entries, which expire soon.
 type releaseContinuityMemory struct {
 	mu      sync.Mutex
 	records map[string]releaseContinuityRecord
+	path    string
+	saveMu  sync.Mutex
+}
+
+// releaseContinuityMaxRecords caps the saved records; the oldest go first.
+const releaseContinuityMaxRecords = 5000
+
+type releaseContinuityFileRecord struct {
+	Title      string    `json:"title"`
+	RecordedAt time.Time `json:"recordedAt"`
 }
 
 func newReleaseContinuityMemory() *releaseContinuityMemory {
@@ -108,19 +220,146 @@ func releaseContinuityKey(titleID, userID string) string {
 	return strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(titleID)
 }
 
-// record stores the release selected for a series episode. Non-series titles
-// and releases without a recognisable group are ignored.
-func (m *releaseContinuityMemory) record(titleID, userID, mediaType string, result *models.NZBResult) {
-	if m == nil || result == nil || !isSeriesMediaType(mediaType) || titleID == "" || userID == "" {
-		return
-	}
-	fp := fingerprintRelease(result.Title)
-	if !fp.valid() {
+// load reads saved records from path and saves there from now on. Records
+// keep only the release title and are fingerprinted again on load.
+func (m *releaseContinuityMemory) load(path string) {
+	if m == nil || strings.TrimSpace(path) == "" {
 		return
 	}
 	m.mu.Lock()
-	m.records[releaseContinuityKey(titleID, userID)] = releaseContinuityRecord{fingerprint: fp, recordedAt: time.Now()}
+	m.path = path
 	m.mu.Unlock()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("[prequeue] Prefer same release: cannot read %s: %v", path, err)
+		}
+		return
+	}
+	var saved map[string]releaseContinuityFileRecord
+	if err := json.Unmarshal(data, &saved); err != nil {
+		log.Printf("[prequeue] Prefer same release: cannot parse %s: %v", path, err)
+		return
+	}
+	loaded := 0
+	m.mu.Lock()
+	for key, rec := range saved {
+		fp := fingerprintRelease(rec.Title)
+		if !fp.valid() {
+			continue
+		}
+		if cur, ok := m.records[key]; ok && cur.recordedAt.After(rec.RecordedAt) {
+			continue
+		}
+		m.records[key] = releaseContinuityRecord{fingerprint: fp, recordedAt: rec.RecordedAt}
+		loaded++
+	}
+	m.mu.Unlock()
+	log.Printf("[prequeue] Prefer same release: loaded %d remembered release(s) from %s", loaded, path)
+}
+
+// save writes the records to the file, if one is set.
+func (m *releaseContinuityMemory) save() {
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
+	m.mu.Lock()
+	path := m.path
+	if path == "" {
+		m.mu.Unlock()
+		return
+	}
+	if len(m.records) > releaseContinuityMaxRecords {
+		m.pruneLocked()
+	}
+	out := make(map[string]releaseContinuityFileRecord, len(m.records))
+	for key, rec := range m.records {
+		out[key] = releaseContinuityFileRecord{Title: rec.fingerprint.Title, RecordedAt: rec.recordedAt}
+	}
+	m.mu.Unlock()
+	data, err := json.Marshal(out)
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		log.Printf("[prequeue] Prefer same release: cannot save %s: %v", path, err)
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		log.Printf("[prequeue] Prefer same release: cannot save %s: %v", path, err)
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		log.Printf("[prequeue] Prefer same release: cannot save %s: %v", path, err)
+	}
+}
+
+// pruneLocked drops the oldest records down to the cap. m.mu must be held.
+func (m *releaseContinuityMemory) pruneLocked() {
+	for len(m.records) > releaseContinuityMaxRecords {
+		var oldestKey string
+		var oldest time.Time
+		for key, rec := range m.records {
+			if oldestKey == "" || rec.recordedAt.Before(oldest) {
+				oldestKey, oldest = key, rec.recordedAt
+			}
+		}
+		delete(m.records, oldestKey)
+	}
+}
+
+// record stores the release selected for a series episode. Non-series titles
+// and releases without a recognisable group or title line are ignored. It
+// reports whether the release was stored and what was read from its title.
+func (m *releaseContinuityMemory) record(titleID, userID, mediaType string, result *models.NZBResult) (releaseFingerprint, bool) {
+	fp, stored, _ := m.recordSince(titleID, userID, mediaType, result, time.Time{})
+	return fp, stored
+}
+
+// recordSince is record for a pick made by work that started at startedAt:
+// when a newer pick was remembered after that (a hand pick made while a
+// warm-up prequeue was still resolving), the newer pick is kept and kept
+// reports true. A zero startedAt always records.
+func (m *releaseContinuityMemory) recordSince(titleID, userID, mediaType string, result *models.NZBResult, startedAt time.Time) (fp releaseFingerprint, stored, kept bool) {
+	if m == nil || result == nil || !isSeriesMediaType(mediaType) || titleID == "" || userID == "" {
+		return releaseFingerprint{}, false, false
+	}
+	fp = fingerprintRelease(result.Title)
+	if !fp.valid() {
+		return fp, false, false
+	}
+	key := releaseContinuityKey(titleID, userID)
+	m.mu.Lock()
+	if cur, ok := m.records[key]; ok && !startedAt.IsZero() && cur.recordedAt.After(startedAt) {
+		m.mu.Unlock()
+		return cur.fingerprint, false, true
+	}
+	m.records[key] = releaseContinuityRecord{fingerprint: fp, recordedAt: time.Now()}
+	m.mu.Unlock()
+	m.save()
+	return fp, true, false
+}
+
+// recordAndLog records the release and logs the outcome for series titles,
+// so logs show which release the next episode will try to continue. how
+// says where the release came from ("hand pick", "prequeue pick"); startedAt
+// is when that work began (zero for picks made by the viewer).
+func (m *releaseContinuityMemory) recordAndLog(how, titleID, userID, mediaType string, result *models.NZBResult, startedAt time.Time) {
+	if result == nil || !isSeriesMediaType(mediaType) {
+		return
+	}
+	fp, stored, kept := m.recordSince(titleID, userID, mediaType, result, startedAt)
+	switch {
+	case stored:
+		log.Printf("[prequeue] Prefer same release: remembered %s %s source=%d resolution=%d from %q for title=%s user=%s",
+			how, fp.describe(), fp.Source, fp.Resolution, fp.Title, titleID, userID)
+	case kept:
+		log.Printf("[prequeue] Prefer same release: kept newer pick %q over %s %q (title=%s user=%s)",
+			fp.Title, how, strings.TrimSpace(result.Title), titleID, userID)
+	case strings.TrimSpace(result.Title) != "" && titleID != "" && userID != "":
+		log.Printf("[prequeue] Prefer same release: %s %q has no release group or title line; not remembered (title=%s user=%s)",
+			how, strings.TrimSpace(result.Title), titleID, userID)
+	}
 }
 
 // lookup returns the release the profile last got for the series. When
@@ -157,6 +396,15 @@ func (m *releaseContinuityMemory) lookup(titleID, userID string, store *playback
 	return best, best.valid()
 }
 
+// SetReleaseContinuityFile keeps the Prefer Same Release memory in path, so
+// remembered releases survive a restart.
+func (h *PrequeueHandler) SetReleaseContinuityFile(path string) {
+	if h == nil {
+		return
+	}
+	h.releaseContinuity.load(path)
+}
+
 // manualReleaseRecorder lets the playback handler report a source the viewer
 // picked by hand, so the next series prequeue continues that release.
 type manualReleaseRecorder interface {
@@ -171,7 +419,7 @@ func (h *PrequeueHandler) RecordManualReleasePick(titleID, userID string, result
 	if h == nil || manualPickIsMovie(titleID, result) {
 		return
 	}
-	h.releaseContinuity.record(strings.TrimSpace(titleID), strings.TrimSpace(userID), "series", &result)
+	h.releaseContinuity.recordAndLog("hand pick", strings.TrimSpace(titleID), strings.TrimSpace(userID), "series", &result, time.Time{})
 }
 
 func manualPickIsMovie(titleID string, result models.NZBResult) bool {
