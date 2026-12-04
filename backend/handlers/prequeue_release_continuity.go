@@ -51,6 +51,8 @@ func (f releaseFingerprint) describe() string {
 
 var (
 	releaseTitleExtension         = regexp.MustCompile(`(?i)\.(mkv|mp4|avi|m4v|ts|nzb|torrent)$`)
+	releasePostedSubject          = regexp.MustCompile(`^\s*\[\s*\d+\s*[/ ]\s*\d+\s*\]\s*-?\s*(?:"([^"]+)"|'(.+)')`)
+	releasePostedFileEnding       = regexp.MustCompile(`(?i)\.(par2|vol\d+\+\d+\.par2|part\d+\.rar|rar|r\d{2}|\d{3}|mkv|mp4|avi|m4v|ts)$`)
 	releaseTitleTrailingExtension = regexp.MustCompile(` (mkv|mp4|avi|m4v)$`)
 	releaseTitleSeparator         = regexp.MustCompile(`[\s._\-()\[\]{}+,]+`)
 	// releaseEpisodeMarker finds where the episode number sits in a title.
@@ -58,6 +60,29 @@ var (
 	// releaseQualityToken finds where the quality part of a title begins.
 	releaseQualityToken = regexp.MustCompile(`\b(\d{3,4}[pi]|4k|uhd|web ?dl|web ?rip|web|hdtv|sdtv|pdtv|dvd ?rip|dvd|blu ?ray|bd ?rip|br ?rip|hdrip|remux|[hx] ?26[45]|hevc|avc)\b`)
 )
+
+// unwrapPostedFileName returns the release name inside a usenet post
+// subject such as `[01/12] - "Show.S01E05.1080p.WEB-x265-GRP.mkv.par2"`,
+// without the archive and video endings, so the group parses as "GRP"
+// instead of the part counter. Other titles are returned unchanged.
+func unwrapPostedFileName(title string) string {
+	m := releasePostedSubject.FindStringSubmatch(title)
+	if m == nil {
+		return title
+	}
+	name := strings.TrimSpace(m[1] + m[2])
+	for {
+		trimmed := releasePostedFileEnding.ReplaceAllString(name, "")
+		if trimmed == name {
+			break
+		}
+		name = trimmed
+	}
+	if name == "" {
+		return title
+	}
+	return name
+}
 
 func normalizeReleaseTitle(title string) string {
 	title = releaseTitleExtension.ReplaceAllString(strings.TrimSpace(title), "")
@@ -96,12 +121,13 @@ func fingerprintRelease(title string) releaseFingerprint {
 	if title == "" {
 		return releaseFingerprint{}
 	}
-	rel := arr.Parse(arr.AppSonarr, title)
+	name := unwrapPostedFileName(title)
+	rel := arr.Parse(arr.AppSonarr, name)
 	fp := releaseFingerprint{
 		Group:      strings.ToLower(strings.TrimSpace(rel.ReleaseGroup)),
 		Source:     int(rel.Quality.Source),
 		Resolution: rel.Quality.Resolution,
-		Exact:      normalizeReleaseTitle(title),
+		Exact:      normalizeReleaseTitle(name),
 		Title:      title,
 	}
 	if fp.Group == "" {
