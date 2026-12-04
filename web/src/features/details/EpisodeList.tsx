@@ -11,6 +11,8 @@ export interface EpisodeListProps {
   isWatched: (e: Episode) => boolean;
   onPlay: (e: Episode) => void;
   onToggleWatched: (e: Episode) => void;
+  /** Opens the source picker for one episode. */
+  onChooseSource?: (e: Episode) => void;
   onMarkSeason: (watched: boolean) => void;
   /** Episode to scroll to and highlight (deep link / up next). */
   highlight?: { season: number; episode: number };
@@ -25,6 +27,7 @@ export function EpisodeList({
   isWatched,
   onPlay,
   onToggleWatched,
+  onChooseSource,
   onMarkSeason,
   highlight,
   busy,
@@ -141,26 +144,43 @@ export function EpisodeList({
                     )}
                   </div>
                   {!unaired && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleWatched(ep)}
-                      aria-pressed={watched}
-                      aria-label={
-                        watched
-                          ? `Mark episode ${ep.episodeNumber} unwatched`
-                          : `Mark episode ${ep.episodeNumber} watched`
-                      }
-                      title={watched ? 'Mark unwatched' : 'Mark watched'}
-                      className={cn(
-                        'inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition',
-                        'focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none',
-                        watched
-                          ? 'text-success hover:bg-surface'
-                          : 'text-faint hover:bg-surface hover:text-fg',
+                    <div className="flex shrink-0 items-center gap-1">
+                      {onChooseSource && (
+                        <button
+                          type="button"
+                          onClick={() => onChooseSource(ep)}
+                          aria-label={`Choose source for episode ${ep.episodeNumber}`}
+                          title="Choose source"
+                          className={cn(
+                            'inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition',
+                            'focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none',
+                            'text-faint hover:bg-surface hover:text-fg',
+                          )}
+                        >
+                          <Icon name="sources" size={18} />
+                        </button>
                       )}
-                    >
-                      <Icon name={watched ? 'eyeCheck' : 'eye'} size={18} />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleWatched(ep)}
+                        aria-pressed={watched}
+                        aria-label={
+                          watched
+                            ? `Mark episode ${ep.episodeNumber} unwatched`
+                            : `Mark episode ${ep.episodeNumber} watched`
+                        }
+                        title={watched ? 'Mark unwatched' : 'Mark watched'}
+                        className={cn(
+                          'inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition',
+                          'focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none',
+                          watched
+                            ? 'text-success hover:bg-surface'
+                            : 'text-faint hover:bg-surface hover:text-fg',
+                        )}
+                      >
+                        <Icon name={watched ? 'eyeCheck' : 'eye'} size={18} />
+                      </button>
+                    </div>
                   )}
                 </div>
                 {ep.overview && (

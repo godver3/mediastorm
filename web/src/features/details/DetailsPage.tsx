@@ -545,6 +545,7 @@ export function DetailsPage({ search }: { search: DetailsSearch }) {
             }
             isWatched={d.isEpisodeWatched}
             onPlay={onEpisodePlay}
+            onChooseSource={profileId ? (ep) => setSourcesFor({ episode: ep }) : undefined}
             onToggleWatched={(ep) =>
               d.episodesWatched.mutate({ episodes: [ep], watched: !d.isEpisodeWatched(ep) })
             }
