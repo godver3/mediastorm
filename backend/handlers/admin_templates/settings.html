@@ -2312,7 +2312,8 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
             + '<a href="{{.ServerBasePath}}/admin/quality-presets">Manage quality presets</a>';
         // The sections render after the header: tag them once they exist.
         requestAnimationFrame(() => qualityPresetOverrideSections.forEach(key => {
-            const label = document.querySelector('#section-' + key + ' .settings-section-label');
+            const panelId = settingsSectionHome.get(key)?.panel;
+            const label = panelId && document.querySelector('#panel-' + panelId + ' .spanel-title');
             const tag = key === 'ranking' ? 'Overridden by quality preset, except Prefer Same Release' : 'Overridden by quality preset';
             if (label && !label.querySelector('[data-quality-preset-tag]')) label.insertAdjacentHTML('beforeend', ' <span class="qpo-tag" data-quality-preset-tag>' + tag + '</span>');
         }));
