@@ -1482,6 +1482,8 @@ func main() {
 	r.HandleFunc("/admin/search", adminUIHandler.RequireAuth(adminUIHandler.SearchPage)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/playback", adminUIHandler.RequireAuth(adminUIHandler.PlaybackPage)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/accounts", adminUIHandler.RequireAuth(adminUIHandler.AccountsPage)).Methods(http.MethodGet)
+	r.HandleFunc("/admin/invitations", adminUIHandler.RequireMasterAuth(adminUIHandler.AccountsPage)).Methods(http.MethodGet)
+	r.HandleFunc("/admin/remote-access", adminUIHandler.RequireMasterAuth(adminUIHandler.AccountsPage)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/paired-devices", adminUIHandler.RequireMasterAuth(adminUIHandler.PairedDevicesPage)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/jellyfin-devices", adminUIHandler.RequireMasterAuth(adminUIHandler.JellyfinDevicesPage)).Methods(http.MethodGet)
 	jellyfinBridgeAdmin := handlers.NewJellyfinBridgeAdmin(cfgManager, jellyfinBridgeController{jellyfinBridge})

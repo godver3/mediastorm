@@ -1502,10 +1502,7 @@ func TestAdminAccountsSurfacesProfileTaskContext(t *testing.T) {
 	source := string(templateBytes)
 
 	for _, marker := range []string{
-		`id="tab-tasks"`,
-		`id="content-tasks"`,
 		`fetch(basePath + '/api/scheduled-tasks')`,
-		`function renderProfileTasksSummary()`,
 		`/tasks?profileId=`,
 	} {
 		if !strings.Contains(source, marker) {

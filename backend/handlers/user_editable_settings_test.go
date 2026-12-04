@@ -58,7 +58,7 @@ func TestScalarProfileSchemaFieldsAreEligible(t *testing.T) {
 		for fieldKey, rawField := range fields {
 			field := rawField.(map[string]interface{})
 			fieldType := stringValue(field["type"])
-			if field["hidden"] == true || field["globalOnly"] == true || field["readonly"] == true || fieldType == "password" || fieldType == "file_upload" {
+			if field["hidden"] == true || field["globalOnly"] == true || field["readonly"] == true || field["notUserEditable"] == true || fieldType == "password" || fieldType == "file_upload" {
 				continue
 			}
 			leafType, ok := jsonModelLeafType(modelType, sectionKey+"."+fieldKey)

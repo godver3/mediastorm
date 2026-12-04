@@ -882,6 +882,7 @@ var SettingsSchema = map[string]interface{}{
 		"group": "experience",
 		"order": 0,
 		"fields": map[string]interface{}{
+			"maxConcurrentStreams":          map[string]interface{}{"type": "number", "label": "Max Concurrent Streams", "description": "In global settings: total streams across the whole server. For a person: that person's own limit, within their household's limit (set on Households & people). 0 = unlimited.", "min": 0, "order": 0.5, "noDeviceScope": true, "notUserEditable": true, "group": "streamLimits", "groupLabel": "Stream Limits"},
 			"preferredPlayer":               map[string]interface{}{"type": "select", "label": "Preferred Player", "options": []string{"native", "infuse", "outplayer", "vlc", "mxplayer", "kodi"}, "description": "Default video player", "order": 1},
 			"preferredAudioLanguage":        map[string]interface{}{"type": "text", "label": "Audio Language", "description": "Three-letter ISO 639-2 code (e.g., eng, spa, fra, deu, jpn). Add a region to prefer a regional dub: fr-CA (VFQ), fr-FR (VFF), es-419 (Latino), es-ES, pt-BR, pt-PT", "order": 2},
 			"preferredSubtitleLanguage":     map[string]interface{}{"type": "text", "label": "Subtitle Language", "description": "Three-letter ISO 639-2 code (e.g., eng, spa, fra, deu, jpn)", "order": 3, "group": "subtitleAppearance", "groupLabel": "Subtitle Appearance", "groupDescription": "Language, mode, typography, outline, and background for text subtitles."},
@@ -4277,6 +4278,10 @@ func (h *AdminUIHandler) SaveUserSettings(w http.ResponseWriter, r *http.Request
 	previous, _ := h.userSettingsService.Get(userID)
 	if isAdmin, accountID, _, _ := h.getPageRoleInfo(r); !isAdmin {
 		restoreScopedLiveSettings(&settings, previous, h.configManager, userID, accountID, false)
+		if msg := h.householdStreamLimitViolation(accountID, settings.Playback.MaxConcurrentStreams); msg != "" {
+			writeJSONError(w, msg, http.StatusBadRequest)
+			return
+		}
 	}
 	keepUserQualityPresets(&settings, previous)
 	if err := h.userSettingsService.Update(userID, settings); err != nil {
@@ -4292,6 +4297,19 @@ func (h *AdminUIHandler) SaveUserSettings(w http.ResponseWriter, r *http.Request
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(settings)
+}
+
+// householdStreamLimitViolation reports why a household may not give one of its
+// people this stream limit: a person's limit can't exceed the household's.
+func (h *AdminUIHandler) householdStreamLimitViolation(accountID string, limit *int) string {
+	if limit == nil || *limit <= 0 || h.accountsService == nil {
+		return ""
+	}
+	account, ok := h.accountsService.Get(accountID)
+	if !ok || account.MaxStreams <= 0 || *limit <= account.MaxStreams {
+		return ""
+	}
+	return fmt.Sprintf("A person's stream limit cannot exceed the household limit (%d)", account.MaxStreams)
 }
 
 // ResetUserSettings resets user-specific settings to global defaults
@@ -11637,8 +11655,18 @@ func (h *AdminUIHandler) AccountsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Households, invitations and remote access share one template; the path
+	// picks which section renders.
+	currentPath := basePath + "/accounts"
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/invitations"):
+		currentPath = basePath + "/invitations"
+	case strings.HasSuffix(r.URL.Path, "/remote-access"):
+		currentPath = basePath + "/remote-access"
+	}
+
 	data := AdminPageData{
-		CurrentPath:    basePath + "/accounts",
+		CurrentPath:    currentPath,
 		BasePath:       basePath,
 		ServerBasePath: h.serverBasePath,
 		IsAdmin:        isAdmin,

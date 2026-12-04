@@ -112,7 +112,7 @@ func annotateUserEditableSettingsSchema() {
 				continue
 			}
 			field, ok := rawField.(map[string]interface{})
-			if !ok || field["hidden"] == true || field["globalOnly"] == true {
+			if !ok || field["hidden"] == true || field["globalOnly"] == true || field["notUserEditable"] == true {
 				continue
 			}
 			fieldType, _ := field["type"].(string)

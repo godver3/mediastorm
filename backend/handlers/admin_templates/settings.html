@@ -5990,8 +5990,18 @@
         }
     }
 
+    // Fields whose server-wide value is a different thing from a person's value
+    // (the server-wide stream total is not a default for each person). At person
+    // scope they show only the person's own value and are never stripped as
+    // "same as global" on save.
+    const nonInheritingProfilePaths = new Set(['playback.maxConcurrentStreams']);
+
     function getValue(path) {
         const keys = path.split('.');
+        if (selectedUserId && nonInheritingProfilePaths.has(path)) {
+            const own = getAtPath(userSettings || {}, path);
+            return own === undefined || own === null ? 0 : own;
+        }
         const topKey = keys[0];
 
         if (selectedUserId && userSettings && (path === 'liveTV.sources' || path.startsWith('liveTV.sources.'))) {
@@ -6059,6 +6069,14 @@
                 obj = obj[rest[i]];
             }
             obj[rest[rest.length - 1]] = value;
+            return;
+        }
+
+        if (selectedUserId && userSettings && nonInheritingProfilePaths.has(path)) {
+            const numeric = Number(value) || 0;
+            if (!userSettings[topKey]) userSettings[topKey] = {};
+            if (numeric > 0) userSettings[topKey][keys[keys.length - 1]] = numeric;
+            else delete userSettings[topKey][keys[keys.length - 1]];
             return;
         }
 
@@ -6492,6 +6510,7 @@
     function renderInheritanceBadge(path, fieldDef) {
         // Only show inheritance info when editing profile or client settings
         if (!selectedUserId && !selectedClientId) return '';
+        if (nonInheritingProfilePaths.has(path)) return '';
 
         const info = getInheritanceInfo(path);
         const inherited = getInheritedValue(path);
@@ -8975,6 +8994,10 @@ function safeProfileColor(c, fallback) {
                         sectionStripped.sources = value;
                         sectionStripped.sourcesOverride = true;
                     }
+                    continue;
+                }
+                if (nonInheritingProfilePaths.has(section + '.' + key)) {
+                    if (value !== null && value !== undefined && value !== 0) sectionStripped[key] = value;
                     continue;
                 }
                 const globalValue = getGlobalValue(section + '.' + key);
@@ -13895,6 +13918,8 @@ function safeProfileColor(c, fallback) {
                 if (!settingsFieldVisibleAtCurrentLevel(sectionKey, fieldKey, isAdvancedField)) return '';
                 // Skip global-only fields (like file uploads) when viewing profile/client settings
                 if (fieldDef.globalOnly && (selectedUserId || selectedClientId)) return '';
+                // Some fields (stream limits) apply to the server or a person, never a device.
+                if (fieldDef.noDeviceScope && selectedClientId) return '';
                 // When editing device settings, only show fields that support client overrides.
                 if (selectedClientId && !getClientSettingsKey(sectionKey + '.' + fieldKey)) return '';
                 // Filter by search: if we have a field filter Set, only show matching fields

@@ -2,31 +2,23 @@
 {{template "base" .}}
 {{end}}
 
-{{define "title"}}Users - {{if .IsAdmin}}mediastorm Admin{{else}}mediastorm account{{end}}{{end}}
+{{define "title"}}{{if hasSuffix .CurrentPath "/invitations"}}Invitations{{else if hasSuffix .CurrentPath "/remote-access"}}Remote access{{else}}Households &amp; people{{end}} - {{if .IsAdmin}}mediastorm Admin{{else}}mediastorm account{{end}}{{end}}
 
 {{define "content"}}
-<div class="page-header" data-page-group="People &amp; communication">
+{{$section := "households"}}{{if hasSuffix .CurrentPath "/invitations"}}{{$section = "invitations"}}{{else if hasSuffix .CurrentPath "/remote-access"}}{{$section = "connections"}}{{end}}
+<div class="page-header" data-page-group="People &amp; access">
     <div class="page-header-copy">
-        <div class="page-kicker">People &amp; communication</div>
-        <h1>Users</h1>
-        <p>Manage sign-in accounts, viewer profiles, registered devices, and access{{if not .IsAdmin}} for your household{{end}}.</p>
+        <div class="page-kicker">People &amp; access</div>
+        {{if eq $section "invitations"}}<h1>Invitations</h1>
+        <p>Sign-up links that let someone create their own household.</p>
+        {{else if eq $section "connections"}}<h1>Remote access</h1>
+        <p>Connection invites for reaching this server from outside your network.</p>
+        {{else}}<h1>{{if .IsAdmin}}Households &amp; people{{else}}Household{{end}}</h1>
+        <p>Manage sign-in accounts, viewer profiles and registered devices{{if not .IsAdmin}} for your household{{end}}.</p>{{end}}
     </div>
 </div>
-
-<div class="tabs" style="margin-bottom: 1.5rem;" role="tablist" aria-label="People and access areas">
-    <button class="tab active" onclick="switchTab('households')" id="tab-households" role="tab" aria-selected="true">{{if .IsAdmin}}Households{{else}}Household{{end}}</button>
-    <button class="tab" onclick="switchTab('tasks')" id="tab-tasks" role="tab" aria-selected="false">Automations</button>
-    {{if .IsAdmin}}
-    <button class="tab" onclick="switchTab('invitations')" id="tab-invitations" role="tab" aria-selected="false">Invitations</button>
-    <button class="tab" onclick="switchTab('connections')" id="tab-connections" role="tab" aria-selected="false">Remote access</button>
-    {{end}}
-</div>
-
+<script>window.accountsSection = "{{$section}}";</script>
 <style>
-.tabs { display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0; }
-.tab { background: transparent; border: none; color: var(--text-secondary); padding: 0.75rem 1.5rem; cursor: pointer; font-size: 0.9rem; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all 0.2s; }
-.tab:hover { color: var(--text-primary); }
-.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
 .tab-content { display: none; }
 .tab-content.active { display: block; }
 .profile-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem; background: var(--bg-secondary); border-radius: var(--radius); margin-bottom: 0.5rem; }
@@ -103,8 +95,6 @@
 .attention-title { color: var(--warning); font-weight: 600; }
 .client-version-warning { display: inline-flex; align-items: center; padding: 0.18rem 0.4rem; border-radius: 999px; font-size: 0.65rem; font-weight: 600; background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
 @media (max-width: 600px) {
-    .tabs { overflow-x: auto; padding-bottom: 0.25rem; -webkit-overflow-scrolling: touch; }
-    .tab { flex: 0 0 auto; padding: 0.75rem 0.85rem; white-space: nowrap; }
     .profile-row { padding: 0.75rem; gap: 0.75rem; }
     .profile-avatar { width: 40px; height: 40px; font-size: 1rem; }
     .profile-actions { width: 100%; justify-content: flex-start; margin-top: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
@@ -127,6 +117,7 @@
 }
 </style>
 
+{{if eq $section "households"}}
 <div id="content-households" class="tab-content active">
     <div class="hierarchy-guide" aria-label="Access hierarchy">
         <div class="hierarchy-level">
@@ -145,18 +136,6 @@
 
     <div id="default-password-warning"></div>
 
-    {{if .IsAdmin}}<div class="card" style="margin-bottom: 1rem;">
-        <div class="card-body" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
-            <div style="flex: 1; min-width: 200px;">
-                <div style="font-weight: 600; font-size: 0.875rem;">Server-wide Stream Limit</div>
-                <div style="font-size: 0.8rem; color: var(--text-muted);">Maximum concurrent streams across every household. 0 means unlimited.</div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                <input type="number" id="globalMaxStreams" class="form-input" style="width: 80px;" min="0" value="0" aria-label="Server-wide stream limit">
-                <button class="btn btn-secondary btn-sm" onclick="saveGlobalMaxStreams()">Save</button>
-            </div>
-        </div>
-    </div>{{end}}
 
     <div class="household-toolbar">
         <input type="search" id="household-search" class="form-input" placeholder="Search households, people or devices…" oninput="renderHouseholds()">
@@ -169,27 +148,10 @@
     <div id="households-list"><div style="display:flex;justify-content:center;padding:2rem;"><div class="spinner"></div></div></div>
 </div>
 
-<div id="content-tasks" class="tab-content">
-    <div class="card" style="margin-bottom: 1rem;">
-        <div class="card-body">
-            <strong>Automations follow people</strong>
-            <p style="margin: 0.35rem 0 0; color: var(--text-secondary); font-size: 0.85rem;">
-                A person keeps their automations when moved to another household. Household summaries roll up automations from each person; server-wide automations remain on the full Automations page.
-            </p>
-        </div>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem;flex-wrap:wrap;">
-        <span id="profile-tasks-count" style="color:var(--text-muted);"></span>
-        <a class="btn btn-primary" href="{{.BasePath}}/tasks">Open All Automations</a>
-    </div>
-    <div id="profile-tasks-summary" class="task-summary-grid">
-        <div style="display:flex;justify-content:center;padding:2rem;"><div class="spinner"></div></div>
-    </div>
-</div>
-
+{{end}}
 {{if .IsAdmin}}
-<!-- Invitations Tab (admin only) -->
-<div id="content-invitations" class="tab-content">
+{{if eq $section "invitations"}}
+<div id="content-invitations" class="tab-content active">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
         <div>
             <span id="invitations-count" style="color: var(--text-muted);"></span>
@@ -207,8 +169,9 @@
     <div id="invitations-list"></div>
 </div>
 
-<!-- Connection Invitations Tab (admin only) -->
-<div id="content-connections" class="tab-content">
+{{end}}
+{{if eq $section "connections"}}
+<div id="content-connections" class="tab-content active">
     <div class="card" style="margin-bottom: 1rem;">
         <div class="card-body">
             <div style="font-weight: 600; font-size: 0.875rem;">Iroh Remote Access Host</div>
@@ -239,6 +202,7 @@
     </div>
     <div id="connection-invites-list"></div>
 </div>
+{{end}}
 {{end}}
 
 <!-- Modals -->
@@ -276,39 +240,13 @@ function getSelectedProfileColor(form, fallbackColor) {
     return selected?.value || fallbackColor || DEFAULT_PROFILE_COLOR;
 }
 
-async function saveGlobalMaxStreams() {
-    const val = parseInt(document.getElementById('globalMaxStreams').value) || 0;
-    try {
-        // GET current settings, update just maxConcurrentStreams, PUT back
-        const res = await fetch(basePath + '/api/settings');
-        if (!res.ok) throw new Error('Failed to load settings');
-        const settings = await res.json();
-        if (!settings.playback) settings.playback = {};
-        settings.playback.maxConcurrentStreams = val;
-        const putRes = await fetch(basePath + '/api/settings', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(settings)
-        });
-        if (!putRes.ok) throw new Error(await putRes.text());
-        showToast('Global stream limit updated');
-    } catch (err) {
-        showToast('Error: ' + err.message, 'error');
-    }
-}
-
-function switchTab(tab) {
-    document.querySelectorAll('.tab').forEach(t => {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
-    });
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    const activeTab = document.getElementById('tab-' + tab);
-    activeTab.classList.add('active');
-    activeTab.setAttribute('aria-selected', 'true');
-    document.getElementById('content-' + tab).classList.add('active');
-	if (window.location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
-}
+// Old tab links (/accounts#invitations etc.) now live on their own pages.
+(function redirectLegacyTabHash() {
+    if (window.accountsSection !== 'households') return;
+    const targets = { invitations: '/invitations', connections: '/remote-access', tasks: '/tasks' };
+    const target = targets[window.location.hash.replace('#', '')];
+    if (target) window.location.replace(basePath + target);
+})();
 
 async function loadData() {
     try {
@@ -345,15 +283,8 @@ async function loadData() {
                 } catch (e) { p._maxStreams = 0; }
             }));
 
-            // Load global max streams setting
-            try {
-                const settingsRes = await fetch(basePath + '/api/settings').then(r => r.json());
-                const el = document.getElementById('globalMaxStreams');
-                if (el) el.value = settingsRes?.playback?.maxConcurrentStreams || 0;
-            } catch (e) { /* ignore */ }
 
             renderHouseholds();
-            renderProfileTasksSummary();
             renderInvitations();
             renderConnectionInvites();
         } else {
@@ -374,7 +305,6 @@ async function loadData() {
                 } catch (_) { p._maxStreams = 0; }
             }));
             renderHouseholds();
-            renderProfileTasksSummary();
         }
     } catch (err) {
         console.error('Failed to load data:', err);
@@ -387,58 +317,6 @@ function getAccountName(accountId) {
     if (!accountId) return null;
     const account = accounts.find(a => a.id === accountId);
     return account ? account.username : null;
-}
-
-function renderProfiles() {
-    const container = document.getElementById('profiles-list');
-    document.getElementById('profiles-count').textContent = profiles.length + ' profile' + (profiles.length !== 1 ? 's' : '');
-
-    if (profiles.length === 0) {
-        container.innerHTML = `<div class="card"><div class="card-body" style="text-align: center; color: var(--text-muted);">No profiles yet. Create one to get started.</div></div>`;
-        return;
-    }
-
-    container.innerHTML = profiles.map(p => {
-        const accountName = getAccountName(p.accountId);
-        const initial = (p.name || 'P').charAt(0).toUpperCase();
-        const badges = [];
-        if (p.isKidsProfile) badges.push('<span class="status-badge warning" style="font-size: 0.65rem;">Kids</span>');
-        if (p.hasPin) badges.push('<span class="status-badge" style="font-size: 0.65rem;">PIN</span>');
-        if (p._maxStreams > 0) badges.push(`<span class="status-badge" style="font-size: 0.65rem;">Max ${p._maxStreams} streams</span>`);
-        if (isAdmin && p.allowShareLinks) badges.push('<span class="status-badge" style="font-size: 0.65rem;">Share</span>');
-        const profileTasks = scheduledTasks.filter(task => task.config?.profileId === p.id);
-        if (isAdmin && profileTasks.length > 0) badges.push(`<span class="status-badge" style="font-size: 0.65rem;">${profileTasks.filter(task => task.enabled).length}/${profileTasks.length} automations active</span>`);
-
-        const avatarHtml = p.hasIcon
-            ? `<img class="profile-avatar" src="${basePath}/api/profiles/icon?profileId=${p.id}" alt="${escapeHtml(p.name)}" style="object-fit: cover;">`
-            : `<div class="profile-avatar" style="background: ${safeProfileColor(p.color, '#6366f1')};">${initial}</div>`;
-        return `
-            <div class="profile-row">
-                ${avatarHtml}
-                <div class="profile-info">
-                    <div class="profile-name">
-                        ${escapeHtml(p.name)}
-                        ${badges.join('')}
-                    </div>
-                    ${isAdmin ? `<div class="profile-meta">
-                        Account: ${accountName
-                            ? `<span class="account-badge">${escapeHtml(accountName)}</span>`
-                            : `<span class="account-badge none">Unassigned</span>`}
-                    </div>` : ''}
-                </div>
-                <div class="profile-actions">
-                    <button class="btn btn-secondary btn-sm" onclick="showEditProfileModal('${p.id}')">Edit</button>
-                    <a class="btn btn-secondary btn-sm" href="${basePath}/settings?profileId=${p.id}">Settings</a>
-                    <a class="btn btn-secondary btn-sm" href="${basePath}/notifications?profileId=${p.id}">Notifications</a>
-                    ${isAdmin ? `<a class="btn btn-secondary btn-sm" href="${basePath}/tasks?profileId=${encodeURIComponent(p.id)}">Automations</a>` : ''}
-                    ${isAdmin ? `<button class="btn btn-secondary btn-sm" onclick="showProfileStreamsModal('${p.id}', ${jsArg(p.name)}, '${p.accountId}')">Streams</button>` : ''}
-                    ${isAdmin ? `<button class="btn ${p.allowShareLinks ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="toggleProfileShareLinks('${p.id}', ${jsArg(p.name)}, ${p.allowShareLinks ? 'true' : 'false'})">Share Links: ${p.allowShareLinks ? '✓ On' : 'Off'}</button>` : ''}
-                    ${isAdmin ? `<button class="btn btn-secondary btn-sm" onclick="showReassignModal('${p.id}')">Reassign</button>` : ''}
-                    <button class="btn btn-danger btn-sm" onclick="deleteProfile('${p.id}', ${jsArg(p.name)})">Delete</button>
-                </div>
-            </div>
-        `;
-    }).join('');
 }
 
 function renderHouseholds() {
@@ -569,7 +447,7 @@ function renderPersonRow(profile, forceShowStale = false) {
                 <a class="btn btn-secondary btn-sm" href="${basePath}/settings?profileId=${encodeURIComponent(profile.id)}">Settings</a>
                 <a class="btn btn-secondary btn-sm" href="${basePath}/notifications?profileId=${encodeURIComponent(profile.id)}">Notifications</a>
                 <a class="btn btn-secondary btn-sm" href="${basePath}/tasks?profileId=${encodeURIComponent(profile.id)}">Automations</a>
-                <button class="btn btn-secondary btn-sm" onclick="showProfileStreamsModal('${profile.id}', ${jsArg(profile.name)}, '${profile.accountId}')">Limits</button>
+                <a class="btn btn-secondary btn-sm" href="${basePath}/settings?profileId=${encodeURIComponent(profile.id)}&category=playback" title="Stream limit and playback settings for this person">Limits</a>
                 ${isAdmin ? `<button class="btn ${profile.allowShareLinks ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="toggleProfileShareLinks('${profile.id}', ${jsArg(profile.name)}, ${profile.allowShareLinks ? 'true' : 'false'})">Sharing: ${profile.allowShareLinks ? 'On' : 'Off'}</button>` : ''}
                 ${isAdmin ? `<button class="btn btn-secondary btn-sm" onclick="showReassignModal('${profile.id}')">Move</button>` : ''}
                 <button class="btn btn-danger btn-sm" onclick="deleteProfile('${profile.id}', ${jsArg(profile.name)})">Delete</button>
@@ -622,7 +500,7 @@ function renderDeviceRow(client, orphaned) {
         <div class="device-actions">
             <button class="btn btn-secondary btn-sm" onclick="pingClient('${client.id}')">Ping</button>
             <button class="btn btn-secondary btn-sm" onclick="showRenameClientModal('${client.id}')" title="Set or clear the device nickname">Rename</button>
-            <select class="form-select" style="width:auto;max-width:180px;font-size:0.78rem;" aria-label="Move ${escapeHtml(client.nickname || client.name || 'device')} to another person" onchange="if (this.value) reassignClient('${client.id}', this.value, '${client.userId}')">
+            <select class="form-select" style="width:auto;max-width:180px;font-size:0.78rem;" aria-label="Move ${escapeHtml(client.nickname || client.name || 'device')} to another person" data-current="${escapeHtml(client.userId || '')}" onchange="confirmReassignClient(this, '${client.id}', '${client.userId}')">
                 ${orphaned ? '<option value="" selected disabled>Move to person…</option>' : ''}
                 ${renderPersonOptions(client.userId)}
             </select>
@@ -732,6 +610,18 @@ async function renameClient(e, clientId) {
     }
 }
 
+function confirmReassignClient(select, clientId, originalProfileId) {
+    if (!select.value) return;
+    const target = profiles.find(profile => profile.id === select.value);
+    const device = clients.find(client => client.id === clientId);
+    const deviceName = device?.nickname || device?.name || 'this device';
+    if (!confirm(`Move ${deviceName} to ${target?.name || 'the selected person'}?`)) {
+        select.value = select.dataset.current || '';
+        return;
+    }
+    reassignClient(clientId, select.value, originalProfileId);
+}
+
 async function reassignClient(clientId, newProfileId, originalProfileId) {
     try {
         const response = await fetch(basePath + '/api/clients/' + encodeURIComponent(clientId) + '/reassign', {
@@ -779,47 +669,6 @@ async function deleteClient(clientId, clientName, profileId) {
     } catch (err) { showToast(err.message, 'error'); }
 }
 
-function getTaskTypeLabelForSummary(type) {
-    const labels = {
-        plex_watchlist_sync: 'Plex watchlist', plex_history_sync: 'Plex history',
-        trakt_list_sync: 'Trakt list', trakt_history_sync: 'Trakt history',
-        simkl_history_sync: 'Simkl history', simkl_watchlist_sync: 'Simkl watchlist', scrob_history_sync: 'Scrob history', mdblist_watchlist_sync: 'MDBList watchlist',
-        mdblist_history_sync: 'MDBList history', jellyfin_favorites_sync: 'Jellyfin favorites',
-        jellyfin_history_sync: 'Jellyfin history', local_media_scan: 'Library scan',
-        backup: 'Backup', prewarm: 'Home pre-warm'
-    };
-    return labels[type] || String(type || 'Task').replaceAll('_', ' ');
-}
-
-function renderProfileTasksSummary() {
-    const container = document.getElementById('profile-tasks-summary');
-    if (!container) return;
-    const profileTasks = scheduledTasks.filter(task => task.config?.profileId);
-    const count = document.getElementById('profile-tasks-count');
-    if (count) count.textContent = `${profileTasks.length} automation${profileTasks.length === 1 ? '' : 's'}`;
-
-    if (profiles.length === 0) {
-        container.innerHTML = '<div class="card"><div class="card-body text-muted">Create a person before assigning person-specific automations.</div></div>';
-        return;
-    }
-
-    container.innerHTML = accounts.map(account => {
-        const accountProfiles = Array.isArray(account.profiles) ? account.profiles : profiles.filter(profile => profile.accountId === account.id);
-        if (accountProfiles.length === 0) return '';
-        const profileRows = accountProfiles.map(profile => {
-            const tasks = profileTasks.filter(task => task.config?.profileId === profile.id);
-            const pills = tasks.length > 0
-                ? tasks.map(task => `<span class="task-summary-pill ${task.enabled ? 'active' : 'paused'}">${escapeHtml(task.name || getTaskTypeLabelForSummary(task.type))}</span>`).join('')
-                : '<span class="text-muted" style="font-size:0.8rem;">No person-specific automations. Server-wide automations may still apply.</span>';
-            return `<div style="padding-top:0.75rem;margin-top:0.75rem;border-top:1px solid var(--border);">
-                <div class="task-summary-heading"><strong>${escapeHtml(profile.name)}</strong><a class="btn btn-secondary btn-sm" href="${basePath}/tasks?profileId=${encodeURIComponent(profile.id)}">Manage Automations</a></div>
-                <div class="task-summary-list">${pills}</div>
-            </div>`;
-        }).join('');
-        return `<div class="task-summary-card"><div class="task-summary-heading"><div><strong>${escapeHtml(account.username)}</strong><div class="text-muted" style="font-size:0.78rem;margin-top:0.2rem;">Rolled up from ${accountProfiles.length} associated profile${accountProfiles.length === 1 ? '' : 's'}</div></div></div>${profileRows}</div>`;
-    }).join('') || '<div class="card"><div class="card-body text-muted">No account profiles are available.</div></div>';
-}
-
 function showModal(html) {
     document.getElementById('modal-content').innerHTML = html;
     document.getElementById('modal-overlay').style.display = 'flex';
@@ -857,7 +706,7 @@ function showCreateProfileModal(defaultAccountId) {
                 </div>` : ''}
                 <div class="form-group">
                     <label class="form-label">${isAdmin ? 'Person' : 'Profile'} Icon URL <span style="color: var(--text-muted); font-size: 0.75rem;">(optional)</span></label>
-                    <input type="url" name="iconUrl" class="form-input" placeholder="https://example.com/icon.png" onchange="toggleCreateColorPicker(this.value)">
+                    <input type="url" name="iconUrl" class="form-input" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" placeholder="https://example.com/icon.png" onchange="toggleCreateColorPicker(this.value)">
                     <p style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.25rem;">Enter URL to PNG/JPG image. When set, replaces color avatar.</p>
                 </div>
                 <div class="form-group" id="createColorPickerGroup">
@@ -994,7 +843,7 @@ function showEditProfileModal(profileId) {
                 <div style="border-top: 1px solid var(--border); padding-top: 0.75rem;">
                     <label class="form-label" style="font-size: 0.8rem; color: var(--text-muted);">Or enter URL</label>
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                        <input type="url" id="iconUrlInput" class="form-input" placeholder="https://example.com/icon.png" style="flex: 1; min-width: 200px;" oninput="toggleEditColorPicker(this.value)">
+                        <input type="url" id="iconUrlInput" class="form-input" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" placeholder="https://example.com/icon.png" style="flex: 1; min-width: 200px;" oninput="toggleEditColorPicker(this.value)">
                         <button type="button" class="btn btn-sm btn-secondary" onclick="setProfileIcon('${profileId}')">Set URL</button>
                     </div>
                 </div>`
@@ -1442,9 +1291,9 @@ async function transferAdmin(event, targetAccountId) {
 
 function showMaxStreamsModal(accountId, username, currentMax) {
     showModal(`
-        <div class="card-header"><h2>Max Concurrent Streams</h2></div>
+        <div class="card-header"><h2>Household Stream Limit</h2></div>
         <div class="card-body">
-            <p style="margin-bottom: 1rem; color: var(--text-muted);">Set the maximum concurrent VOD streams for <strong>${escapeHtml(username)}</strong></p>
+            <p style="margin-bottom: 1rem; color: var(--text-muted);">Maximum concurrent streams for everyone in <strong>${escapeHtml(username)}</strong>. Each person's own limit, and the server-wide limit, are in Settings → Playback.</p>
             <form onsubmit="setMaxStreams(event, '${accountId}')">
                 <div class="form-group">
                     <label class="form-label">Max Streams (0 = unlimited)</label>
@@ -1487,77 +1336,6 @@ async function toggleProfileShareLinks(profileId, name, current) {
         });
         if (!res.ok) throw new Error(await res.text());
         showToast(allow ? `Share links enabled for ${name}` : `Share links disabled for ${name}`);
-        loadData();
-    } catch (err) {
-        showToast('Error: ' + err.message, 'error');
-    }
-}
-
-async function showProfileStreamsModal(profileId, profileName, accountId) {
-    // Get the account's max streams to cap the profile limit
-    const account = accounts.find(a => a.id === accountId);
-    const accountMax = account ? (account.maxStreams || 0) : 0;
-
-    // Fetch current profile settings to get existing value
-    let currentMax = 0;
-    try {
-        const res = await fetch(basePath + '/api/user-settings?userId=' + profileId);
-        if (res.ok) {
-            const settings = await res.json();
-            currentMax = settings?.playback?.maxConcurrentStreams || 0;
-        }
-    } catch (e) { /* ignore */ }
-
-    const capNote = accountMax > 0
-        ? `<p style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.25rem;">Household limit: ${accountMax}. Person limit must be &le; household limit.</p>`
-        : `<p style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.25rem;">No household limit is set. Set one from the household header before adding a person limit.</p>`;
-
-    showModal(`
-        <div class="card-header"><h2>Person Stream Limit</h2></div>
-        <div class="card-body">
-            <p style="margin-bottom: 1rem; color: var(--text-muted);">Set max concurrent VOD streams for <strong>${escapeHtml(profileName)}</strong></p>
-            <form onsubmit="setProfileMaxStreams(event, '${profileId}', ${accountMax})">
-                <div class="form-group">
-                    <label class="form-label">Max Streams (0 = use household limit)</label>
-                    <input type="number" name="maxStreams" class="form-input" min="0" ${accountMax > 0 ? `max="${accountMax}"` : ''} value="${currentMax}" required autofocus>
-                    ${capNote}
-                </div>
-                <div style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="hideModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary" ${accountMax <= 0 ? 'disabled title="Set account limit first"' : ''}>Save</button>
-                </div>
-            </form>
-        </div>
-    `);
-}
-
-async function setProfileMaxStreams(e, profileId, accountMax) {
-    e.preventDefault();
-    const maxStreams = parseInt(e.target.maxStreams.value) || 0;
-
-    if (accountMax > 0 && maxStreams > accountMax) {
-        showToast('Profile limit cannot exceed account limit (' + accountMax + ')', 'error');
-        return;
-    }
-
-    try {
-        // Fetch current settings, update maxConcurrentStreams, save back
-        const getRes = await fetch(basePath + '/api/user-settings?userId=' + profileId);
-        if (!getRes.ok) throw new Error(await getRes.text());
-        const settings = await getRes.json();
-
-        if (!settings.playback) settings.playback = {};
-        settings.playback.maxConcurrentStreams = maxStreams > 0 ? maxStreams : null;
-
-        const putRes = await fetch(basePath + '/api/user-settings?userId=' + profileId, {
-            method: 'PUT',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(settings)
-        });
-        if (!putRes.ok) throw new Error(await putRes.text());
-
-        hideModal();
-        showToast('Person stream limit updated');
         loadData();
     } catch (err) {
         showToast('Error: ' + err.message, 'error');
@@ -1626,7 +1404,7 @@ function renderInvitations() {
     const container = document.getElementById('invitations-list');
     if (!container) return;
 
-    const validInvites = invitations.filter(i => !i.usedAt);
+    const validInvites = invitations.filter(i => !i.usedAt && new Date(i.expiresAt) >= new Date());
     const usedInvites = invitations.filter(i => i.usedAt);
     document.getElementById('invitations-count').textContent = validInvites.length + ' active invitation' + (validInvites.length !== 1 ? 's' : '');
 
@@ -1858,7 +1636,7 @@ function renderConnectionInvites() {
             const activeInvites = remoteAccessStatus.activeInvites || 0;
             const running = remoteAccessStatus.running ? 'running' : 'stopped';
             statusEl.innerHTML = `
-                ${escapeHtml(remoteAccessStatus.provider || 'iroh')}: ${running}, ${escapeHtml(state)}, ${activeInvites} active invite${activeInvites !== 1 ? 's' : ''}
+                ${escapeHtml(remoteAccessStatus.provider || 'iroh')}: ${running}${state && state !== running ? ', ' + escapeHtml(state) : ''} · ${activeInvites} active invite${activeInvites !== 1 ? 's' : ''}
             `;
         }
     }

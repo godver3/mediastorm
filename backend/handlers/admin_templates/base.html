@@ -2778,10 +2778,12 @@
                     </div>
                 </details>
 
-                <details class="sidebar-group {{if hasSuffix .CurrentPath "/accounts"}}current{{end}}" {{if hasSuffix .CurrentPath "/accounts"}}open{{end}}>
+                <details class="sidebar-group {{if (or (hasSuffix .CurrentPath "/accounts") (hasSuffix .CurrentPath "/invitations") (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}current{{end}}" {{if (or (hasSuffix .CurrentPath "/accounts") (hasSuffix .CurrentPath "/invitations") (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}open{{end}}>
                     <summary><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>People &amp; access</span></span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
                         <a href="{{.BasePath}}/accounts" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/accounts"}}active{{end}}" {{if hasSuffix .CurrentPath "/accounts"}}aria-current="page"{{end}} data-walkthrough-target="accounts"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>Households &amp; people</span></a>
+                        {{if .IsAdmin}}<a href="{{.BasePath}}/invitations" class="sidebar-nav-link {{if hasSuffix .CurrentPath "/invitations"}}active{{end}}" {{if hasSuffix .CurrentPath "/invitations"}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg><span>Invitations</span></a>
+                        <a href="{{.BasePath}}/remote-access" class="sidebar-nav-link {{if (or (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}active{{end}}" {{if (or (hasSuffix .CurrentPath "/remote-access") (hasSuffix .CurrentPath "/paired-devices"))}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Remote access</span></a>{{end}}
                     </div>
                 </details>
 

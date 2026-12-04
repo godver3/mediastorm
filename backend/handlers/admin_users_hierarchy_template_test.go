@@ -13,8 +13,10 @@ func TestAdminUsersPageExplainsAndRendersAccessHierarchy(t *testing.T) {
 	source := string(templateBytes)
 
 	for _, marker := range []string{
-		`<h1>Users</h1>`,
-		`id="tab-households"`,
+		`<h1>{{if .IsAdmin}}Households &amp; people{{else}}Household{{end}}</h1>`,
+		`<h1>Invitations</h1>`,
+		`<h1>Remote access</h1>`,
+		`function confirmReassignClient(select, clientId, originalProfileId)`,
 		`class="hierarchy-guide"`,
 		`Household</span><span class="hierarchy-level-tech">Account`,
 		`Person</span><span class="hierarchy-level-tech">Profile`,
@@ -41,7 +43,7 @@ func TestAdminUsersPageExplainsAndRendersAccessHierarchy(t *testing.T) {
 		`client.nickname || client.name || 'Unknown device'`,
 		`onclick="showRenameClientModal('${client.id}')"`,
 		`${orphaned ? '<option value="" selected disabled>Move to person…</option>' : ''}`,
-		`onchange="if (this.value) reassignClient(`,
+		`onchange="confirmReassignClient(this, `,
 		`onclick="showTransferAdminModal(${jsArg(a.id)}, ${jsArg(a.username)})"`,
 		`function transferAdmin(event, targetAccountId)`,
 		`/api/accounts/transfer-admin`,
@@ -52,8 +54,8 @@ func TestAdminUsersPageExplainsAndRendersAccessHierarchy(t *testing.T) {
 		}
 	}
 
-	if strings.Contains(source, `id="tab-accounts"`) || strings.Contains(source, `id="tab-profiles">Profiles</button>`) {
-		t.Fatal("admin Users page still exposes separate Accounts or Profiles tabs")
+	if strings.Contains(source, `role="tablist"`) || strings.Contains(source, `function switchTab(`) {
+		t.Fatal("People & access sections should be separate pages, not tabs")
 	}
 	if !strings.Contains(source, `const isExpanded = Boolean(search) || expandedHouseholds.has(a.id)`) ||
 		!strings.Contains(source, `household-card${isExpanded ? '' : ' collapsed'}`) {
