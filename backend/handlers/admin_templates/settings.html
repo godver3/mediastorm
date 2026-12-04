@@ -4,16 +4,6 @@
 
 {{define "styles"}}
 <style>
-.home-view-controls {
-    margin-bottom: 16px;
-}
-
-.home-view-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 16px;
-}
 
 .color-input {
     width: 44px !important;
@@ -168,33 +158,6 @@
         flex: 1;
         justify-content: center;
     }
-}
-
-.field-subgroup {
-    grid-column: 1 / -1;
-    margin: 0.5rem 0 1rem;
-    padding: 1rem;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: rgba(99, 102, 241, 0.08);
-}
-
-.field-subgroup-title {
-    margin: 0 0 0.25rem;
-    font-size: 0.9rem;
-    font-weight: 600;
-}
-
-.field-subgroup-description {
-    margin: 0 0 1rem;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-}
-
-.field-subgroup-fields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
 }
 
 .live-source-card {
@@ -531,7 +494,7 @@
 .priority-handle:active, .shelf-handle:active, .ranking-handle:active {
     cursor: grabbing;
 }
-.priority-name, .shelf-name, .ranking-name {
+.shelf-name, .ranking-name {
     flex: 1;
 }
 .shelf-name, .ranking-name {
@@ -621,12 +584,6 @@
         height: 44px;
     }
 }
-.priority-num {
-    color: var(--text-muted);
-    margin-right: 10px;
-    min-width: 24px;
-    text-align: right;
-}
 
 .setting-field-title {
     display: inline-flex;
@@ -663,19 +620,6 @@
     font-size: 0.9rem;
     font-weight: 600;
     color: var(--text-primary);
-}
-
-.nested-settings-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-}
-
-@media (max-width: 900px) {
-    .field-subgroup-fields,
-    .nested-settings-grid {
-        grid-template-columns: 1fr;
-    }
 }
 
 .branding-wizard-layout {
@@ -743,22 +687,9 @@
 .settings-workspace {
     display: block;
 }
-.settings-sidebar {
-    display: none;
-}
+
 .settings-main {
     min-width: 0;
-}
-.settings-workspace-toolbar {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.35rem;
-    margin: 0;
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--bg-secondary);
 }
 
 .settings-impact-banner {
@@ -774,17 +705,9 @@
 }
 .settings-impact-banner p { margin: 0.2rem 0 0; color: var(--text-muted); font-size: 0.75rem; }
 
-.settings-navigation-section { padding-top: 0.7rem; }
 #userSelector,
 #clientSelector { display: block; }
-.settings-sidebar-label {
-    padding: 0.15rem 0.55rem 0.35rem;
-    color: var(--text-muted);
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
+
 .settings-category-nav {
     display: flex;
     flex-direction: column;
@@ -860,7 +783,6 @@
 .settings-index-link:hover,
 .settings-index-link:focus-visible { background: var(--bg-tertiary); color: var(--text-primary); }
 .settings-index-label { flex: 1; min-width: 0; }
-.settings-index-tag,
 .settings-index-marker {
     flex: 0 0 auto;
     padding: 0.05rem 0.4rem;
@@ -868,7 +790,7 @@
     font-size: 0.7rem;
     font-weight: 600;
 }
-.settings-index-tag { color: var(--text-muted); border: 1px solid var(--border); }
+
 .settings-index-marker.customized { color: var(--accent-hover); background: rgba(99, 102, 241, 0.15); }
 .settings-index-marker.issue { color: #fca5a5; background: rgba(239, 68, 68, 0.15); }
 .settings-category-tabs {
@@ -898,16 +820,11 @@
 .settings-category-btn.active,
 .settings-level-btn.active { color: var(--text-primary); background: rgba(99, 102, 241, 0.15); border-color: var(--accent); }
 .settings-category-btn:focus-visible,
-.settings-level-btn:focus-visible,
-.settings-home-link:focus-visible {
+.settings-level-btn:focus-visible {
     outline: 2px solid var(--accent-hover);
     outline-offset: 2px;
 }
-.settings-level-section {
-    margin-top: 0.55rem;
-    padding-top: 0.7rem;
-    border-top: 1px solid var(--border);
-}
+
 .settings-level-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; padding: 0.2rem; border-radius: 8px; background: var(--bg-tertiary); }
 .settings-level-btn:disabled {
     cursor: not-allowed;
@@ -916,7 +833,7 @@
     background: transparent;
 }
 .settings-level-btn:disabled:hover { color: var(--text-muted); background: transparent; }
-.settings-level-help { margin-top: 0.45rem; color: var(--text-muted); font-size: 0.72rem; line-height: 1.4; }
+
 .page-header-controls .btn {
     box-sizing: border-box;
     height: 40px;
@@ -938,48 +855,14 @@
     text-transform: uppercase;
 }
 #settingsContainer .settings-group:first-of-type .group-title { margin-top: 0; }
-#settingsContainer .section { margin-bottom: 0.45rem; }
-#settingsContainer .section-header {
-    min-height: 58px;
-    padding: 0.72rem 0.9rem;
-}
-#settingsContainer .section-header:focus-visible {
-    outline: 2px solid var(--accent-hover);
-    outline-offset: -2px;
-}
-#settingsContainer .section-content { padding: 0.9rem; }
-#settingsContainer .section-title {
-    min-width: 0;
-    align-items: center;
-    gap: 0.7rem;
-}
-#settingsContainer .section-title > svg {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 18px;
-    color: var(--accent);
-}
-.settings-section-copy {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.12rem;
-}
+
 .settings-section-label {
     color: var(--text-primary);
     font-size: 1rem;
     font-weight: 600;
     line-height: 1.25;
 }
-.settings-section-description {
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    font-weight: 400;
-    line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
+
 .settings-section-badge {
     display: inline-flex;
     align-items: center;
@@ -994,54 +877,11 @@
     white-space: nowrap;
 }
 
-.settings-view-compact {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-}
-.settings-view-compact .settings-level-switch {
-    display: flex;
-    gap: 0.2rem;
-    padding: 0.15rem;
-}
-.settings-view-compact .settings-level-btn {
-    padding: 0.35rem 0.6rem;
-    font-size: 0.75rem;
-}
-
 .settings-page-shell {
     position: relative;
     display: grid;
     gap: 0.75rem;
 }
-
-.playback-setting-group {
-    grid-column: 1 / -1;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.02);
-}
-.playback-setting-group > summary {
-    display: flex;
-    min-height: 48px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.7rem 0.85rem;
-    cursor: pointer;
-    list-style: none;
-}
-.playback-setting-group > summary::-webkit-details-marker { display: none; }
-.playback-setting-group > summary::after { content: 'Edit'; color: var(--accent-hover); font-size: 0.75rem; font-weight: 650; }
-.playback-setting-group[open] > summary::after { content: 'Close'; }
-.playback-setting-group > summary:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: -2px; }
-.playback-setting-group-copy { min-width: 0; }
-.playback-setting-group-title { display: block; color: var(--text-primary); font-size: 0.875rem; font-weight: 650; }
-.playback-setting-group-description { display: block; overflow: hidden; margin-top: 0.12rem; color: var(--text-muted); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
-.playback-setting-group .field-subgroup-fields { padding: 0.85rem; border-top: 1px solid var(--border); }
-.playback-setting-group input[type="number"] { width: min(100%, 8rem); font-variant-numeric: tabular-nums; }
-.playback-setting-group-static > .playback-setting-group-copy { display: block; padding: 0.7rem 0.85rem; }
 
 .settings-page-header {
     display: grid;
@@ -1188,25 +1028,6 @@
 
 .settings-workspace {
     display: block;
-}
-
-.settings-sidebar {
-    display: none;
-}
-
-.settings-home-link {
-    display: flex;
-    width: 100%;
-    min-height: 44px;
-    align-items: center;
-    padding: 0.55rem 0.65rem;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
 }
 
 .settings-category-header {
@@ -1395,48 +1216,7 @@
 #settingsContainer .grid { gap: 0.75rem; }
 #settingsContainer .form-group { margin-bottom: 0.75rem; }
 #settingsContainer .form-hint { margin-top: 0.3rem; font-size: 0.74rem; line-height: 1.35; }
-#settingsContainer .field-subgroup { margin: 0.25rem 0 0.75rem; padding: 0.8rem; }
-.appearance-setting-group {
-    padding: 0;
-    overflow: hidden;
-    background: var(--bg-secondary);
-}
-.appearance-setting-group > summary {
-    display: flex;
-    min-height: 58px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.9rem 1rem;
-    cursor: pointer;
-    list-style: none;
-}
-.appearance-setting-group > summary::-webkit-details-marker { display: none; }
-.appearance-setting-group > summary::after {
-    content: 'Show';
-    flex: 0 0 auto;
-    color: var(--accent-hover);
-    font-size: 0.75rem;
-    font-weight: 650;
-}
-.appearance-setting-group[open] > summary::after { content: 'Hide'; }
-.appearance-setting-group > summary:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: -2px; }
-.appearance-setting-group-copy { min-width: 0; }
-.appearance-setting-group .field-subgroup-title {
-    margin: 0;
-    padding: 0;
-    color: var(--accent-hover);
-    font-size: 0.72rem;
-    font-weight: 750;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-}
-.appearance-setting-group .field-subgroup-description {
-    margin: 0.18rem 0 0;
-    padding: 0;
-    border: 0;
-}
-.appearance-setting-group .field-subgroup-fields { padding: 1rem; border-top: 1px solid var(--border); }
+
 .appearance-theme-presets { grid-column: 1 / -1; }
 .appearance-theme-presets > div { margin-bottom: 0 !important; }
 .advanced-setting-badge {
@@ -1451,60 +1231,26 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
-.settings-related-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 0.75rem;
-    padding: 0.85rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-secondary);
-}
-.settings-related-card p { margin: 0.2rem 0 0; color: var(--text-muted); font-size: 0.75rem; }
+
 .settings-mobile-heading-row { display: block; }
 .settings-mobile-search-button { display: none; }
-
-#settingsContainer .section { scroll-margin-top: 7rem; }
-#settingsContainer.settings-essentials-view .section {
-    border-color: var(--border);
-}
 
 .settings-workspace.settings-essentials-workspace {
     grid-template-columns: minmax(0, 1fr);
 }
 
-.settings-workspace.settings-essentials-workspace .settings-sidebar {
-    display: none;
-}
-#settingsContainer.settings-essentials-view .section-header {
-    cursor: default;
-}
-#settingsContainer.settings-essentials-view .section-toggle {
-    display: none;
-}
-#settingsContainer.settings-essentials-view .section-content {
-    display: block;
-}
 @media (max-width: 900px) {
     .page-header-controls { flex-wrap: wrap; }
     .settings-workspace { grid-template-columns: 1fr; }
-    .settings-workspace-toolbar { gap: 0.55rem; }
+
     .settings-category-nav { flex-direction: row; width: 100%; overflow-x: auto; padding-bottom: 0.2rem; }
     .settings-category-btn { flex: 0 0 auto; width: auto; white-space: nowrap; }
-    .settings-level-section { display: flex; align-items: center; gap: 0.6rem; margin-top: 0; padding-top: 0.6rem; }
-    .settings-level-section .settings-sidebar-label { padding: 0; }
+
     .settings-level-switch { display: flex; }
-    .settings-level-help { margin: 0; }
+
 }
 @media (max-width: 640px) {
 
-    .settings-view-compact { align-self: flex-start; justify-content: flex-start; padding-top: 0.6rem; border-top: 1px solid var(--border); }
-
-    .settings-section-description { white-space: normal; }
-    #settingsContainer .section-header { align-items: flex-start; }
-    #settingsContainer .section-header-actions { padding-top: 0.15rem; }
     .indexer-section-actions { align-items: stretch; flex-direction: column; }
     .indexer-section-actions .btn { justify-content: center; width: 100%; }
     .indexer-table-shell { overflow: visible; }
@@ -1554,12 +1300,6 @@
 
     .settings-workspace {
         grid-template-columns: 1fr;
-    }
-
-    .settings-sidebar {
-        position: static;
-        max-height: none;
-        overflow: hidden;
     }
 
     .settings-category-nav {
@@ -1665,9 +1405,6 @@
         flex: 1;
     }
 
-    #settingsContainer .section {
-        scroll-margin-top: 5.5rem;
-    }
 }
 .quality-preset-override { margin: 0 0 1rem; padding: 0.9rem 1.1rem; border: 1px solid rgba(240, 208, 32, 0.55); background: rgba(240, 208, 32, 0.08); border-radius: 10px; font-size: 0.88rem; line-height: 1.45; }
 .quality-preset-override .qpo-title { font-weight: 600; margin-bottom: 0.25rem; }
@@ -1695,6 +1432,42 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 @media (max-width: 760px) {
     .ss-pick, .ss-pick label, .ss-pick select { width: 100%; }
     .ss-mobile-level { display: grid; gap: 0.35rem; }
+}
+
+/* Settings panels and compact rows (layout from admin_settings_layout.go). */
+.spanels { display: grid; gap: 1rem; }
+.spanel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); padding: 0.9rem 1.15rem 0.6rem; scroll-margin-top: 1rem; transition: box-shadow 0.3s ease; }
+.spanel.has-issue { border-color: var(--warning, #eab308); }
+.spanel-flash { box-shadow: 0 0 0 2px var(--accent); }
+.spanel-head { margin-bottom: 0.35rem; }
+.spanel-title { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 1rem; font-weight: 650; }
+.spanel-desc { margin: 0.15rem 0 0; color: var(--text-muted); font-size: 0.8rem; }
+.sgroup + .sgroup, .ssection + .sgroup, .sgroup + .ssection, .ssection + .ssection { margin-top: 0.9rem; }
+.sgroup-title, .ssection-title { display: flex; align-items: center; gap: 0.4rem; margin: 0.4rem 0 0.1rem; color: var(--text-secondary); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.sgroup-desc { margin: 0 0 0.25rem; color: var(--text-muted); font-size: 0.78rem; }
+.ssection { scroll-margin-top: 1rem; }
+.ssection-note { margin: 0.25rem 0 0.5rem; color: var(--text-muted); font-size: 0.8rem; line-height: 1.45; }
+#settingsContainer .form-group.srow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 340px); gap: 0.35rem 1.5rem; align-items: center; margin: 0; padding: 0.55rem 0; border-top: 1px solid var(--border); }
+#settingsContainer .sgroup > .form-group.srow:first-of-type { border-top: 0; }
+.srow .form-label { margin: 0; font-size: 0.875rem; font-weight: 550; }
+.srow .form-hint { margin: 0.1rem 0 0; color: var(--text-muted); font-size: 0.78rem; line-height: 1.4; }
+.srow-control { min-width: 0; }
+.srow-control > .form-input, .srow-control > .form-select, .srow-control > select, .srow-control > input:not([type="checkbox"]) { width: 100%; }
+.srow.form-group-toggle .srow-control { justify-self: end; }
+.srow .toggle { margin: 0; }
+@media (min-width: 1280px) {
+    .spanels { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .spanel-wide { grid-column: 1 / -1; }
+}
+@media (min-width: 1280px) {
+    #settingsContainer .spanels .form-group.srow { grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); }
+}
+#settingsContainer .form-group.srow.form-group-toggle { grid-template-columns: minmax(0, 1fr) auto; }
+#settingsContainer .spanels .form-group.srow.srow-wide, #settingsContainer .form-group.srow-wide { grid-template-columns: minmax(0, 1fr); }
+.srow-actions { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0 0.3rem; border-top: 1px solid var(--border); }
+@media (max-width: 760px) {
+    #settingsContainer .form-group.srow { grid-template-columns: minmax(0, 1fr); }
+    .srow.form-group-toggle { grid-template-columns: minmax(0, 1fr) auto; }
 }
 </style>
 {{end}}
@@ -2077,55 +1850,30 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     providerTableSectionKeys.add('usenetEngines');
     providerTableSectionKeys.add('live.sources');
     providerTableSectionKeys.add('liveTV.sources');
-    const settingsSectionDescriptions = {
-        indexers: 'Configure indexers and search providers',
-        debridProviders: 'Real-Debrid, TorBox, AllDebrid, Debrid-Link, Premiumize, Torrin',
-        torrentScrapers: 'Torrent indexers and streaming providers',
-        'live.sources': 'IPTV and live television sources',
-        live: 'Server-side live pause and rewind for the native Android TV app',
-        'liveTV.sources': 'IPTV and live television sources',
-        usenet: 'Manage and benchmark parallel provider slots',
-        usenetEngines: 'SABnzbd, NZBGet configuration',
-        streaming: 'Search behavior and source priority',
-        filtering: 'Resolution, codec, and quality preferences',
-        animeFiltering: 'Anime-specific search and naming',
-        ranking: 'Sort and filter result rankings',
-        playback: 'Player behavior, resume, and binge mode',
-        transmux: 'Browser-based player settings',
-        metadata: 'TMDb, metadata agents, and artwork',
-        mdblist: 'MDBList integration and lists',
-        subtitles: 'OpenSubtitles and subtitle preferences',
-        homeShelves: 'Dashboard layout and widgets',
-        display: 'Interface, theme, accessibility, and custom branding',
-        server: 'Base URL and port configuration',
-        network: 'Local and remote access URLs'
+    // Where each setting is shown comes from SettingsLayout (admin_settings_layout.go):
+    // categories, then panels, then whole sections or groups of field paths. A
+    // field keeps its storage path wherever it is shown.
+    const settingsLayout = {{json .SettingsLayout}} || [];
+    const settingsCategoryIcons = {
+        sources: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>',
+        search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M17 4v4M15 6h4"/>',
+        playback: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4ZM5 19h14"/>',
+        subtitles: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12h4M13 12h4M7 15h10"/>',
+        live: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/>',
+        apps: '<path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/><circle cx="16" cy="13" r="2"/>',
+        accounts: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M18 20a6 6 0 0 0-2.5-4.9"/>',
+        metadata: '<path d="M4 4h7l9 9-7 7-9-9Z"/><circle cx="8" cy="8" r="1"/><path d="M14 7h5v5"/>',
+        server: '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h7M11 17.5h7"/>',
     };
-    const settingsOverviewGroups = [
-        { id: 'sources', label: 'Sources' },
-        { id: 'live', label: 'Live TV' },
-        { id: 'search', label: 'Search & Quality' },
-        { id: 'playback', label: 'Playback & Subtitles' },
-        { id: 'interface', label: 'Interface' },
-        { id: 'metadata', label: 'Metadata' },
-        { id: 'server', label: 'Server & Network' }
-    ];
-    const settingsLandingGroups = [
-        { id: 'sources', icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>', label: 'Sources', description: 'Indexers, torrent scrapers, Usenet, debrid, and media sources.' },
-        { id: 'live', icon: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/>', label: 'Live TV', description: 'Live TV sources, guide data, and live playback.' },
-        { id: 'search', icon: '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M17 4v4M15 6h4"/>', label: 'Search & Quality', description: 'Search behavior, filtering, quality, release terms, and ordering.' },
-        { id: 'playback', icon: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4ZM5 19h14"/>', label: 'Playback & Subtitles', description: 'Playback, streams, transcoding, and subtitles.' },
-        { id: 'interface', icon: '<path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/><circle cx="16" cy="13" r="2"/>', label: 'Interface', description: 'Home screen shelves, theme, accessibility, and branding.' },
-        { id: 'metadata', icon: '<path d="M4 4h7l9 9-7 7-9-9Z"/><circle cx="8" cy="8" r="1"/><path d="M14 7h5v5"/>', label: 'Metadata', description: 'Movie and show information, languages and alternate-title search priority, ratings, artwork, and metadata providers.' },
-        { id: 'server', icon: '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h7M11 17.5h7"/>', label: 'Server & Network', description: 'Server, storage, WebDAV, networking, and maintenance.' }
-    ];
-    const settingsOverviewSectionOrder = new Map([
-        'indexers', 'debridProviders', 'torrentScrapers', 'usenet', 'usenetEngines', 'live', 'liveTV',
-        'streaming', 'filtering', 'animeFiltering', 'ranking',
-        'playback', 'subtitles', 'transmux',
-        'metadata', 'mdblist',
-        'homeShelves', 'display', 'clientUI',
-        'server', 'network', 'security'
-    ].map((key, index) => [key, index]));
+    const settingsLandingGroups = settingsLayout.map(category => ({ id: category.id, label: category.label, description: category.description, icon: settingsCategoryIcons[category.id] || '' }));
+    // Each section's home: the panel that shows it whole, else the first panel showing one of its fields.
+    const settingsSectionHome = new Map();
+    for (const pass of ['section', 'fields']) {
+        for (const category of settingsLayout) for (const panel of category.panels) for (const item of panel.items) {
+            const keys = pass === 'section' ? (item.section ? [item.section] : []) : (item.fields || []).map(path => path.split('.')[0]);
+            for (const key of keys) if (!settingsSectionHome.has(key)) settingsSectionHome.set(key, { category: category.id, panel: panel.id });
+        }
+    }
     const advancedSections = new Set(['ranking', 'server', 'transmux']);
     const advancedFieldPaths = new Set([
         'streaming.usenetResolutionTimeoutSec',
@@ -2204,14 +1952,14 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     const requestedSettingsSection = window.location.hash.replace(/^#/, '');
     const requestedSettingsParams = new URLSearchParams(window.location.search);
     // Categories merged in the settings index rework keep their old links working.
-    const requestedSettingsCategory = ({ appearance: 'interface' })[requestedSettingsParams.get('category')] || requestedSettingsParams.get('category') || '';
+    const requestedSettingsCategory = ({ appearance: 'apps', interface: 'apps' })[requestedSettingsParams.get('category')] || requestedSettingsParams.get('category') || '';
     if (requestedSettingsParams.get('view') === 'all') {
         activeSettingsGroup = 'all';
     } else if (settingsLandingGroups.some(group => group.id === requestedSettingsCategory)) {
         activeSettingsGroup = requestedSettingsCategory;
     }
-    if (requestedSettingsSection && schema[requestedSettingsSection]?.group) {
-        activeSettingsGroup = settingsOverviewGroupForSection(requestedSettingsSection, schema[requestedSettingsSection]);
+    if (requestedSettingsSection) {
+        activeSettingsGroup = settingsCategoryForAnchor(requestedSettingsSection) || activeSettingsGroup;
     }
     if (advancedSections.has(requestedSettingsSection)) {
         settingsLevel = 'advanced';
@@ -2285,15 +2033,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
         renderSettingsScope();
         renderSettingsScope();
         const nav = document.getElementById('settingsCategoryNav');
-        const availableGroups = settingsLandingGroups.filter(group => Object.entries(schema).some(([key, def]) => {
-            if (!def.group || settingsOverviewGroupForSection(key, def) !== group.id || def.hidden) return false;
-            if (!settingsSectionVisibleAtCurrentLevel(key)) return false;
-            if (selectedClientId && !clientConfigSections.includes(key)) return false;
-            if (selectedUserId && !selectedClientId && !perUserSections.includes(key)) return false;
-            if (!selectedUserId && def.inheritFrom) return false;
-            if (!selectedUserId && def.profileOnly) return false;
-            return true;
-        }));
+        const availableGroups = settingsLandingGroups.filter(group => settingsVisiblePanels(group.id).length > 0);
         if (activeSettingsGroup && activeSettingsGroup !== 'all' && !availableGroups.some(group => group.id === activeSettingsGroup)) {
             activeSettingsGroup = '';
         }
@@ -2435,35 +2175,21 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     }
 
 
-    function settingsOverviewGroupForSection(sectionKey, sectionDef) {
-        if (/^(live|liveTV)(\.|$)/.test(sectionKey)) return 'live';
-        if (['indexers', 'debridProviders', 'torrentScrapers', 'usenet', 'usenetEngines'].includes(sectionKey)) return 'sources';
-        if (['streaming', 'filtering', 'animeFiltering', 'ranking'].includes(sectionKey)) return 'search';
-        if (['playback', 'transmux', 'subtitles', 'personSharing'].includes(sectionKey)) return 'playback';
-        if (['metadata', 'mdblist'].includes(sectionKey)) return 'metadata';
-        if (sectionKey === 'homeShelves') return 'interface';
-        if (sectionKey === 'display') return 'interface';
-        if (sectionKey === 'clientUI') return 'interface';
-        if (['server', 'network', 'security'].includes(sectionKey)) return 'server';
-        return {
-            providers: 'sources',
-            searchFiltering: 'search',
-            experience: 'interface',
-            services: 'metadata',
-            server: 'server'
-        }[sectionDef.group] || 'metadata';
+    function settingsOverviewGroupForSection(sectionKey) {
+        const home = settingsSectionHome.get(sectionKey) || settingsSectionHome.get(schema[sectionKey]?.parent);
+        return home?.category || '';
     }
 
-    function settingsAvailableSectionsForOverview(groupId) {
-        return Object.entries(schema).filter(([key, def]) => {
-            if (!def.group || def.hidden || settingsOverviewGroupForSection(key, def) !== groupId) return false;
-            if (!settingsSectionVisibleAtCurrentLevel(key)) return false;
-            if (selectedClientId && !clientConfigSections.includes(key)) return false;
-            if (selectedUserId && !selectedClientId && !perUserSections.includes(key)) return false;
-            if (!selectedUserId && def.inheritFrom) return false;
-            if (!selectedUserId && def.profileOnly) return false;
-            return true;
-        });
+    // A deep link names a panel or a section; return the category that shows it.
+    function settingsCategoryForAnchor(anchor) {
+        for (const category of settingsLayout) if (category.panels.some(panel => panel.id === anchor)) return category.id;
+        return schema[anchor] ? settingsOverviewGroupForSection(anchor) : '';
+    }
+
+    // Panels of a category that have something to show at the current scope, level and search.
+    function settingsVisiblePanels(groupId) {
+        const category = settingsLayout.find(candidate => candidate.id === groupId);
+        return category ? category.panels.filter(panel => renderSettingsPanel(panel) !== '') : [];
     }
 
     function settingsScopeDisplayName() {
@@ -2498,26 +2224,26 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 
     // Sections listed in the settings index: every section in the category at
     // the current scope, including Advanced ones (opening one switches level).
+    // Panels listed in the settings index: every panel in the category at the
+    // current scope, including Advanced ones (opening one switches level).
     function settingsIndexSections(groupId) {
         const previousLevel = settingsLevel;
         settingsLevel = 'advanced';
         try {
-            return settingsAvailableSectionsForOverview(groupId)
-                .sort(([a], [b]) => (settingsOverviewSectionOrder.get(a) ?? 99) - (settingsOverviewSectionOrder.get(b) ?? 99));
+            return settingsVisiblePanels(groupId);
         } finally {
             settingsLevel = previousLevel;
         }
     }
 
-    function settingsIndexEntry(key, def) {
-        const issues = validationErrors[key] ? Math.max(1, getSectionErrorCount(key)) : 0;
-        const customized = (selectedUserId || selectedClientId) ? settingsSectionCustomizationCount(key) : 0;
+    function settingsIndexEntry(groupId, panel) {
+        const issues = settingsPanelSections(panel).reduce((total, key) => total + (validationErrors[key] ? Math.max(1, getSectionErrorCount(key)) : 0), 0);
+        const customized = settingsPanelCustomizationCount(panel);
         const markers = [];
-        if (advancedSections.has(key) && settingsLevel !== 'advanced') markers.push('<span class="settings-index-tag">Advanced</span>');
         if (customized > 0) markers.push('<span class="settings-index-marker customized" title="'+customized+' customized at this scope">'+customized+' customized</span>');
         if (issues > 0) markers.push('<span class="settings-index-marker issue" title="Needs attention">'+issues+(issues === 1 ? ' issue' : ' issues')+'</span>');
-        return '<li><button type="button" class="settings-index-link'+(issues ? ' has-issue' : '')+'" onclick="openSettingsSectionFromIndex(\''+key+'\')">' +
-            '<span class="settings-index-label">'+escapeHtml(def.label || key)+'</span>'+markers.join('')+'</button></li>';
+        return '<li><button type="button" class="settings-index-link'+(issues ? ' has-issue' : '')+'" onclick="openSettingsPanel(\''+groupId+'\', \''+panel.id+'\')">' +
+            '<span class="settings-index-label">'+escapeHtml(panel.label)+'</span>'+markers.join('')+'</button></li>';
     }
 
     function renderSettingsLanding() {
@@ -2529,7 +2255,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
                 return '<section class="settings-index-group" aria-labelledby="settings-index-'+group.id+'">' +
                     '<button type="button" id="settings-index-'+group.id+'" class="settings-index-heading" onclick="setSettingsGroup(\''+group.id+'\')">' +
                         '<span class="settings-index-icon">'+settingsLandingIcon(group.id)+'</span><span>'+escapeHtml(group.label)+'</span></button>' +
-                    '<ul class="settings-index-list">'+sections.map(([key, def]) => settingsIndexEntry(key, def)).join('')+'</ul>' +
+                    '<ul class="settings-index-list">'+sections.map(panel => settingsIndexEntry(group.id, panel)).join('')+'</ul>' +
                 '</section>';
             }).join('');
         }
@@ -2601,14 +2327,9 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
                 ? 'The settings most people need to connect sources, choose results, and start watching. All other controls remain available in Basic and Advanced.'
                 : (group?.description || 'Browse every available MediaStorm setting.'));
         if (summary) {
-            const count = searchTerm && filteredSections
-                ? filteredSections.size
-                : (isEssentials
-                    ? Object.entries(schema).filter(([key, def]) => def.group && !def.hidden && watchEssentialSections.has(key)).length
-                    : (group
-                        ? settingsAvailableSectionsForOverview(group.id).length
-                        : settingsLandingGroups.reduce((total, candidate) => total + settingsAvailableSectionsForOverview(candidate.id).length, 0)));
-            summary.textContent = count + (count === 1 ? ' section' : ' sections') + ' · ' + settingsScopeDisplayName();
+            const count = (searchTerm || isEssentials || !group ? settingsLayout : [group])
+                .reduce((total, category) => total + settingsVisiblePanels(category.id).length, 0);
+            summary.textContent = count + (count === 1 ? ' panel' : ' panels') + ' · ' + settingsScopeDisplayName();
         }
     }
 
@@ -2617,18 +2338,24 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     }
 
     function openSettingsSectionFromIndex(firstKey) {
-        if (!firstKey || !schema[firstKey]) return;
-        if (!settingsSectionVisibleAtCurrentLevel(firstKey)) {
+        const home = settingsSectionHome.get(firstKey) || settingsSectionHome.get(schema[firstKey]?.parent);
+        if (home) openSettingsPanel(home.category, home.panel, firstKey);
+    }
+
+    function openSettingsPanel(categoryId, panelId, anchor = panelId) {
+        if (settingsLevel !== 'advanced') {
             settingsLevel = 'advanced';
             localStorage.setItem('mediastorm-settings-level', settingsLevel);
         }
-        activeSettingsGroup = settingsOverviewGroupForSection(firstKey, schema[firstKey]);
+        activeSettingsGroup = categoryId;
         const url = new URL(window.location.href);
-        url.searchParams.set('category', activeSettingsGroup);
-        url.hash = firstKey;
+        url.searchParams.delete('view');
+        url.searchParams.set('category', categoryId);
+        url.hash = anchor;
         history.pushState({}, '', url);
+        settingsScrolledAnchor = anchor;
         renderSettings();
-        requestAnimationFrame(() => openSettingsSection(firstKey, { focus: true, scroll: true, historyMode: 'none' }));
+        requestAnimationFrame(() => openSettingsSection(anchor, { historyMode: 'none' }));
     }
 
     function settingsHasUnsavedChanges() {
@@ -2660,14 +2387,6 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
         }, 3200);
     }
 
-    function settingsSectionRowDescription(sectionKey, sectionDef) {
-        if (settingsSectionDescriptions[sectionKey]) return settingsSectionDescriptions[sectionKey];
-        if (sectionDef.description) {
-            const plain = String(sectionDef.description).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-            if (plain) return plain;
-        }
-        return 'Configure ' + String(sectionDef.label || sectionKey).toLowerCase();
-    }
 
     function settingsSectionConfiguredCount(sectionKey, sectionDef) {
         const countArray = (key, def) => {
@@ -2684,10 +2403,6 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
         return count;
     }
 
-    function renderSettingsSectionBadge(sectionKey, sectionDef) {
-        const count = settingsSectionConfiguredCount(sectionKey, sectionDef);
-        return count > 0 ? '<span class="settings-section-badge">' + count + ' configured</span>' : '';
-    }
 
 
 
@@ -2768,9 +2483,8 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 
     function settingsOverviewCustomizationCount(groupId) {
         if (!selectedUserId && !selectedClientId) return 0;
-        return Object.entries(schema)
-            .filter(([sectionKey, def]) => def.group && !def.hidden && settingsOverviewGroupForSection(sectionKey, def) === groupId)
-            .reduce((total, [sectionKey]) => total + settingsSectionCustomizationCount(sectionKey), 0);
+        const category = settingsLayout.find(candidate => candidate.id === groupId);
+        return (category?.panels || []).reduce((total, panel) => total + settingsPanelCustomizationCount(panel), 0);
     }
 
 
@@ -12861,222 +12575,214 @@ function safeProfileColor(c, fallback) {
         });
     }
 
-    const playbackFieldGroups = [
-        { id: 'player', label: 'Player', description: 'Default player used when playback starts.', fields: ['preferredPlayer'] },
-        { id: 'languages', label: 'Languages & Tracks', description: 'Audio, subtitle, and player language choices.', fields: ['preferredAudioLanguage', 'preferredSubtitleLanguage', 'allowedTrackLanguages', 'preferredSubtitleMode'] },
-        { id: 'skipResume', label: 'Skip & Resume', description: 'Compact seek and rewind timing controls.', fields: ['seekForwardSeconds', 'seekBackwardSeconds', 'rewindOnResumeFromPause', 'rewindOnPlaybackStart'] },
-        { id: 'behavior', label: 'Playback Behavior', description: 'Compatibility, prequeue, migration, credits, and TV behavior.', fields: ['pauseWhenAppInactive', 'forceAacTranscoding', 'autoPlayTrailersTV', 'disablePrequeue', 'streamMigrationEnabled', 'creditsDetectionEnabled', 'creditsAutoSkip', 'matchFrameRate', 'liveClosedCaptionExtraction', 'maxResultsPerResolution'] },
-        { id: 'subtitleAppearance', label: 'Subtitle Appearance', description: 'Typography, color, outline, position, and background.', fields: ['subtitleSize', 'subtitleUseCropDetectPosition', 'subtitleColor', 'subtitleOpacity', 'subtitleFont', 'subtitleBold', 'subtitleOutlineEnabled', 'subtitleOutlineColor', 'subtitleOutlineWeight', 'subtitleBackgroundEnabled', 'subtitleBackgroundColor', 'subtitleBackgroundOpacity'] },
-        { id: 'preroll', label: 'Pre-roll', description: 'Optional artwork or video shown while playback is prepared.', fields: ['prerollMode', 'prerollAssetId', 'prerollMediaScope', 'prerollSkipIfPrequeueReady'] },
-        { id: 'playbackTools', label: 'Advanced Playback Tools', description: 'Seek thumbnails and server-side YouTube extraction.', fields: ['thumbnails.enabled', 'thumbnails.workers', 'youtubeProxyUrl', 'ytdlpCookies'] },
-    ];
-    const playbackFieldLayout = new Map(playbackFieldGroups.flatMap((group, groupIndex) => group.fields.map((field, fieldIndex) => [field, { ...group, groupIndex, fieldIndex }])));
 
-    const displayFieldGroups = [
-        {
-            id: 'interfaceContent',
-            label: 'Interface & Content',
-            description: 'Navigation, badges, content visibility, language, and information shown throughout the app.',
-            fields: ['badgeVisibility', 'navigationTabVisibility', 'watchStateIconStyle', 'hideWatched', 'alwaysShowProfileSelector', 'includeUnreleasedMoviesInLists', 'includeUnreleasedShowsInLists', 'includeUnreleasedMoviesInSearch', 'includeUnreleasedShowsInSearch', 'bypassFilteringForAioStreamsOnly', 'showParsedBadges', 'showStreamSourceInfo', 'appLanguage'],
-        },
-        {
-            id: 'motionTv',
-            label: 'Motion & TV Presentation',
-            description: 'Animation, hero artwork, TV layouts, simplified browsing, and spoiler presentation.',
-            fields: ['enableAnimations', 'enableHeroArtPanning', 'enableHeroArtRotation', 'hideContinueWatchingHeroMetadata', 'moveDetailsRatingsToMetadata', 'hideDetailsPoster', 'showDetailsPrequeueFilename', 'showDetailsSelectedTracks', 'hideTvDrawerRail', 'simpleMode', 'simpleModeHomeShelves', 'disableTvHomeCardDimming', 'showSeriesBackdropForMissingEpisodeArt', 'blurUnwatchedEpisodeThumbnails', 'blurUnwatchedEpisodeThumbnailsIncludeCurrent', 'blurUnwatchedEpisodeOverviews', 'blurUnwatchedEpisodeOverviewsIncludeCurrent'],
-        },
-        {
-            id: 'theme',
-            label: 'Theme & Accessibility',
-            description: 'Text scale, color palette, buttons, contrast, and overlay treatment.',
-            fields: ['appearance.fontScale', 'appearance.accentColor', 'appearance.textColor', 'appearance.secondaryTextColor', 'appearance.backgroundColor', 'appearance.modalBackgroundColor', 'appearance.buttonStyle', 'appearance.buttonRadius', 'appearance.highContrast', 'appearance.reduceOverlays'],
-        },
-        {
-            id: 'branding',
-            label: 'Branding Images',
-            description: 'Upload and manage the images used across TV, mobile, loading, and web surfaces.',
-            fields: ['branding.wizard', 'branding.homeTvImageUrl', 'branding.homeTvImageUpload', 'branding.homeMobileLogoUrl', 'branding.homeMobileLogoUpload', 'branding.settingsTvImageUrl', 'branding.settingsTvImageUpload', 'branding.webIconUrl', 'branding.webIconUpload', 'branding.loadingLogoUrl', 'branding.loadingLogoUpload'],
-        },
-    ];
-    const displayFieldLayout = new Map(displayFieldGroups.flatMap((group, groupIndex) => group.fields.map((field, fieldIndex) => [field, { ...group, groupIndex, fieldIndex }])));
 
-    function handleSettingsSubsectionActivation(summary) {
-        const details = summary?.closest('details[data-settings-accordion]');
-        if (!details) return;
-        requestAnimationFrame(() => {
-            if (!details.open) return;
-            const accordion = details.dataset.settingsAccordion;
-            document.querySelectorAll('details[data-settings-accordion]').forEach(other => {
-                if (other !== details && other.dataset.settingsAccordion === accordion) other.open = false;
-            });
-            summary.focus({ preventScroll: true });
-            details.scrollIntoView({
-                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                block: 'start',
-            });
-        });
+    // Types whose editor needs the full row width instead of the control column.
+    const wideSettingTypes = new Set(['tags', 'weighted-tags', 'checkboxes', 'multiselect', 'ordered-multiselect', 'file_upload', 'branding_wizard', 'textarea']);
+
+    // One setting as a compact row: label and hint on the left, control on the right.
+    function renderSettingsField(sectionKey, fieldKey, fieldDef) {
+        const sectionFieldFilter = filteredFields ? filteredFields.get(sectionKey) : null;
+        // Skip hidden fields
+        if (!fieldDef || fieldDef.hidden) return '';
+        if (!settingsSectionVisibleAtCurrentLevel(sectionKey) && !searchTerm) return '';
+        const isAdvancedField = fieldDef.advanced || advancedFieldPaths.has(sectionKey + '.' + fieldKey);
+        if (!settingsFieldVisibleAtCurrentLevel(sectionKey, fieldKey, isAdvancedField)) return '';
+        // Skip global-only fields (like file uploads) when viewing profile/client settings
+        if (fieldDef.globalOnly && (selectedUserId || selectedClientId)) return '';
+        // Some fields (stream limits) apply to the server or a person, never a device.
+        if (fieldDef.noDeviceScope && selectedClientId) return '';
+        // When editing device settings, only show fields that support client overrides.
+        if (selectedClientId && !getClientSettingsKey(sectionKey + '.' + fieldKey)) return '';
+        // Filter by search: if we have a field filter Set, only show matching fields
+        // (null means section-level match, so show all fields)
+        if (filteredSections && !filteredSections.has(sectionKey)) return '';
+        if (filteredFields && sectionFieldFilter != null && !sectionFieldFilter.has(fieldKey)) {
+            return '';
+        }
+
+        // Check showWhen condition (same logic as renderArraySection)
+        const showWhen = fieldDef.showWhen;
+        if (showWhen) {
+            // Helper to get field value with proper inheritance fallback
+            // Uses getValue() so per-user fields fall through to global correctly
+            const getCondValue = (fieldName) => {
+                if (!fieldName.includes('.')) return getValue(sectionKey + '.' + fieldName);
+                // Nested path within section (e.g., "epg.enabled")
+                return getValue(sectionKey + '.' + fieldName);
+            };
+            let shouldShow = false;
+            if (typeof showWhen === 'string' && showWhen.includes('=')) {
+                // Simple string format: "field=value"
+                const [field, value] = showWhen.split('=');
+                shouldShow = getCondValue(field) === value;
+            } else if (showWhen.operator === 'or' && Array.isArray(showWhen.conditions)) {
+                shouldShow = showWhen.conditions.some(cond => getCondValue(cond.field) === cond.value);
+            } else if (showWhen.operator === 'and' && Array.isArray(showWhen.conditions)) {
+                shouldShow = showWhen.conditions.every(cond => getCondValue(cond.field) === cond.value);
+            } else if (showWhen.field) {
+                shouldShow = getCondValue(showWhen.field) === showWhen.value;
+            }
+            if (!shouldShow) return '';
+        }
+        const fieldError = getFieldError(sectionKey, fieldKey);
+        const invalidClass = fieldError ? ' invalid' : '';
+        const errorHtml = fieldError ? '<div class="validation-message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'+fieldError+'</div>' : '';
+        const fieldValue = getValue(sectionKey + '.' + fieldKey);
+        const fieldPath = sectionKey + '.' + fieldKey;
+        const inheritanceBadge = renderInheritanceBadge(fieldPath, fieldDef);
+        // Add inheritance class for visual styling when editing profile/client
+        const inheritanceInfo = getInheritanceInfo(fieldPath);
+        const inheritanceClass = (selectedUserId || selectedClientId)
+            ? (inheritanceInfo.isOverridden ? ' field-overridden' : ' field-inherited')
+            : '';
+        const fieldInputId = (sectionKey+'_'+fieldKey).replace(/\./g, '_');
+        const requiredForBadge = fieldDef.requiredFor
+            ? '<span class="settings-section-badge" style="margin-left:0.4rem;">Required for ' + escapeHtml(fieldDef.requiredFor) + '</span>'
+            : '';
+        const wide = wideSettingTypes.has(fieldDef.type);
+        return '<div class="form-group srow'+(fieldDef.type === 'boolean' ? ' form-group-toggle' : '')+(wide ? ' srow-wide' : '')+invalidClass+inheritanceClass+'" data-setting="'+escapeHtml(fieldPath)+'">' +
+            '<div class="srow-text"><label class="form-label" for="'+fieldInputId+'"><span class="setting-field-title">'+fieldDef.label+(isAdvancedField ? '<span class="advanced-setting-badge">Advanced</span>' : '')+requiredForBadge+'</span>'+inheritanceBadge+'</label>' +
+                (fieldDef.description ? '<p class="form-hint">'+fieldDef.description+'</p>' : '')+renderAdditionalFieldHint(sectionKey, fieldKey)+renderApiKeyFormatWarning(fieldKey, fieldValue)+errorHtml+'</div>' +
+            '<div class="srow-control">'+renderInput(fieldKey, fieldDef, fieldValue, sectionKey, sectionKey)+'</div>' +
+        '</div>';
     }
 
+    // A section's own fields as rows, split by the schema's groupLabel.
     function renderObjectSection(sectionKey, sectionDef) {
-        // Use getValue for proper three-tier cascade (global → profile → client)
-        // Get section data for showWhen conditions
-        const sectionData = getValue(sectionKey) || {};
-
-        // Get field filter for this section (if searching)
-        const sectionFieldFilter = filteredFields ? filteredFields.get(sectionKey) : null;
-
-        const fieldEntries = Object.entries(sectionDef.fields)
-            .sort((a, b) => {
-                if (sectionKey === 'playback' || sectionKey === 'display') {
-                    const fieldLayout = sectionKey === 'playback' ? playbackFieldLayout : displayFieldLayout;
-                    const aLayout = fieldLayout.get(a[0]);
-                    const bLayout = fieldLayout.get(b[0]);
-                    const aRank = aLayout ? aLayout.groupIndex * 100 + aLayout.fieldIndex : 9999 + (a[1].order || 0);
-                    const bRank = bLayout ? bLayout.groupIndex * 100 + bLayout.fieldIndex : 9999 + (b[1].order || 0);
-                    return aRank - bRank;
-                }
-                return (a[1].order || 0) - (b[1].order || 0);
-            })
-            .map(([fieldKey, fieldDef]) => {
-                // Skip hidden fields
-                if (fieldDef.hidden) return '';
-                const isAdvancedField = fieldDef.advanced || advancedFieldPaths.has(sectionKey + '.' + fieldKey);
-                if (!settingsFieldVisibleAtCurrentLevel(sectionKey, fieldKey, isAdvancedField)) return '';
-                // Skip global-only fields (like file uploads) when viewing profile/client settings
-                if (fieldDef.globalOnly && (selectedUserId || selectedClientId)) return '';
-                // Some fields (stream limits) apply to the server or a person, never a device.
-                if (fieldDef.noDeviceScope && selectedClientId) return '';
-                // When editing device settings, only show fields that support client overrides.
-                if (selectedClientId && !getClientSettingsKey(sectionKey + '.' + fieldKey)) return '';
-                // Filter by search: if we have a field filter Set, only show matching fields
-                // (null means section-level match, so show all fields)
-                if (filteredFields && sectionFieldFilter !== null && !sectionFieldFilter.has(fieldKey)) {
-                    return '';
-                }
-
-                // Check showWhen condition (same logic as renderArraySection)
-                const showWhen = fieldDef.showWhen;
-                if (showWhen) {
-                    // Helper to get field value with proper inheritance fallback
-                    // Uses getValue() so per-user fields fall through to global correctly
-                    const getCondValue = (fieldName) => {
-                        if (!fieldName.includes('.')) return getValue(sectionKey + '.' + fieldName);
-                        // Nested path within section (e.g., "epg.enabled")
-                        return getValue(sectionKey + '.' + fieldName);
-                    };
-                    let shouldShow = false;
-                    if (typeof showWhen === 'string' && showWhen.includes('=')) {
-                        // Simple string format: "field=value"
-                        const [field, value] = showWhen.split('=');
-                        shouldShow = getCondValue(field) === value;
-                    } else if (showWhen.operator === 'or' && Array.isArray(showWhen.conditions)) {
-                        shouldShow = showWhen.conditions.some(cond => getCondValue(cond.field) === cond.value);
-                    } else if (showWhen.operator === 'and' && Array.isArray(showWhen.conditions)) {
-                        shouldShow = showWhen.conditions.every(cond => getCondValue(cond.field) === cond.value);
-                    } else if (showWhen.field) {
-                        shouldShow = getCondValue(showWhen.field) === showWhen.value;
-                    }
-                    if (!shouldShow) return '';
-                }
-                const fieldError = getFieldError(sectionKey, fieldKey);
-                const invalidClass = fieldError ? ' invalid' : '';
-                const errorHtml = fieldError ? '<div class="validation-message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'+fieldError+'</div>' : '';
-                const fieldValue = getValue(sectionKey + '.' + fieldKey);
-                const fieldPath = sectionKey + '.' + fieldKey;
-                const inheritanceBadge = renderInheritanceBadge(fieldPath, fieldDef);
-                // Add inheritance class for visual styling when editing profile/client
-                const inheritanceInfo = getInheritanceInfo(fieldPath);
-                const inheritanceClass = (selectedUserId || selectedClientId)
-                    ? (inheritanceInfo.isOverridden ? ' field-overridden' : ' field-inherited')
-                    : '';
-                const fieldInputId = (sectionKey+'_'+fieldKey).replace(/\./g, '_');
-                const requiredForBadge = fieldDef.requiredFor
-                    ? '<span class="settings-section-badge" style="margin-left:0.4rem;">Required for ' + escapeHtml(fieldDef.requiredFor) + '</span>'
-                    : '';
-                const sectionLayout = sectionKey === 'playback'
-                    ? playbackFieldLayout.get(fieldKey)
-                    : (sectionKey === 'display' ? displayFieldLayout.get(fieldKey) : null);
-                return {
-                    group: sectionLayout?.id || fieldDef.group || '',
-                    groupLabel: sectionLayout?.label || fieldDef.groupLabel || '',
-                    groupDescription: sectionLayout?.description || fieldDef.groupDescription || '',
-                    html: '<div class="form-group'+(fieldDef.type === 'boolean' ? ' form-group-toggle' : '')+invalidClass+inheritanceClass+'"><label class="form-label" for="'+fieldInputId+'"><span class="setting-field-title">'+fieldDef.label+(isAdvancedField ? '<span class="advanced-setting-badge">Advanced</span>' : '')+requiredForBadge+'</span>'+inheritanceBadge+'</label>'+renderInput(fieldKey, fieldDef, fieldValue, sectionKey, sectionKey)+(fieldDef.description ? '<p class="form-hint">'+fieldDef.description+'</p>' : '')+renderAdditionalFieldHint(sectionKey, fieldKey)+renderApiKeyFormatWarning(fieldKey, fieldValue)+errorHtml+'</div>',
-                };
-            })
-            .filter(Boolean);
-
-        const fieldHtmlParts = [];
-        let currentGroup = '';
-        let groupedFields = [];
-        let currentGroupLabel = '';
-        let currentGroupDescription = '';
-        const flushGroup = () => {
-            if (groupedFields.length === 0) return;
-                if (currentGroup && sectionKey === 'playback' && settingsLevel === 'essentials') {
-                    fieldHtmlParts.push(
-                        '<div class="playback-setting-group playback-setting-group-static"><span class="playback-setting-group-copy"><span class="playback-setting-group-title">' + currentGroupLabel + '</span>' +
-                        (currentGroupDescription ? '<span class="playback-setting-group-description">' + currentGroupDescription + '</span>' : '') + '</span>' +
-                        '<div class="field-subgroup-fields">' + groupedFields.join('') + '</div></div>'
-                    );
-                } else if (currentGroup && sectionKey === 'playback') {
-                    const groupOpen = currentGroup === 'player' || Boolean(searchTerm);
-                    fieldHtmlParts.push(
-                        '<details class="playback-setting-group" data-settings-accordion="playback" data-settings-disclosure="playback.' + currentGroup + '"' + (groupOpen ? ' open' : '') + '>' +
-                            '<summary onclick="handleSettingsSubsectionActivation(this)"><span class="playback-setting-group-copy"><span class="playback-setting-group-title">' + currentGroupLabel + '</span>' +
-                            (currentGroupDescription ? '<span class="playback-setting-group-description">' + currentGroupDescription + '</span>' : '') + '</span></summary>' +
-                            '<div class="field-subgroup-fields">' + groupedFields.join('') + '</div>' +
-                        '</details>'
-                    );
-                } else if (currentGroup) {
-                    const appearancePresetHtml = sectionKey === 'display' && currentGroup === 'theme'
-                        ? '<div class="appearance-theme-presets">' + renderThemeQuickSelect() + '</div>'
-                        : '';
-                    if (sectionKey === 'display') {
-                        fieldHtmlParts.push(
-                            '<details class="field-subgroup appearance-setting-group" data-settings-disclosure="display.' + currentGroup + '"' + (searchTerm ? ' open' : '') + '>' +
-                                '<summary><span class="appearance-setting-group-copy"><span class="field-subgroup-title">' + currentGroupLabel + '</span>' +
-                                (currentGroupDescription ? '<p class="field-subgroup-description">' + currentGroupDescription + '</p>' : '') + '</span></summary>' +
-                                '<div class="field-subgroup-fields">' + appearancePresetHtml + groupedFields.join('') + '</div>' +
-                            '</details>'
-                        );
-                    } else {
-                        fieldHtmlParts.push(
-                            '<div class="field-subgroup">' +
-                                '<h3 class="field-subgroup-title">' + currentGroupLabel + '</h3>' +
-                                (currentGroupDescription ? '<p class="field-subgroup-description">' + currentGroupDescription + '</p>' : '') +
-                                '<div class="field-subgroup-fields">' + groupedFields.join('') + '</div>' +
-                            '</div>'
-                        );
-                    }
-            } else {
-                fieldHtmlParts.push(...groupedFields);
+        const entries = Object.entries(sectionDef.fields || {}).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
+        let html = '';
+        let currentGroup = null;
+        for (const [fieldKey, fieldDef] of entries) {
+            const row = renderSettingsField(sectionKey, fieldKey, fieldDef);
+            if (!row) continue;
+            const label = fieldDef.groupLabel || '';
+            if (label !== currentGroup) {
+                if (currentGroup !== null) html += '</div>';
+                html += '<div class="sgroup">' + (label ? '<h4 class="sgroup-title">'+escapeHtml(label)+'</h4>' : '') + (label && fieldDef.groupDescription ? '<p class="sgroup-desc">'+fieldDef.groupDescription+'</p>' : '');
+                currentGroup = label;
             }
-            groupedFields = [];
-        };
-
-        for (const entry of fieldEntries) {
-            if (entry.group !== currentGroup) {
-                flushGroup();
-                currentGroup = entry.group;
-                currentGroupLabel = entry.groupLabel;
-                currentGroupDescription = entry.groupDescription;
-            }
-            groupedFields.push(entry.html);
+            html += row;
         }
-        flushGroup();
-        const fieldsHtml = fieldHtmlParts.join('');
-
-        let customHtml = '';
-
-        // Add test button for testable object sections
-        let testHtml = '';
-        if (sectionDef.testable && !selectedUserId && !selectedClientId) {
-            testHtml = '<div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 0.75rem;">'+
-                '<button id="test-btn-'+sectionKey+'" class="btn btn-secondary" onclick="testObjectSection(\''+sectionKey+'\')">'+
+        if (currentGroup !== null) html += '</div>';
+        if (sectionDef.testable && !selectedUserId && !selectedClientId && html) {
+            html += '<div class="srow-actions">'+
+                '<button id="test-btn-'+sectionKey+'" class="btn btn-secondary btn-sm" onclick="testObjectSection(\''+sectionKey+'\')">'+
                 '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Test Connection</button>'+
                 '<span id="test-result-'+sectionKey+'" class="test-result"></span></div>';
         }
-        return fieldsHtml + customHtml + testHtml;
+        return html;
+    }
+
+    // Scope rules for a whole section at the selected level.
+    function settingsSectionInScope(key) {
+        const def = schema[key];
+        if (!def || def.hidden) return false;
+        if (selectedClientId && !clientConfigSections.includes(key)) return false;
+        if (selectedUserId && !selectedClientId && !perUserSections.includes(key)) return false;
+        if (!selectedUserId && (def.inheritFrom || def.profileOnly)) return false;
+        return true;
+    }
+
+    function settingsShowSectionItem(key) {
+        if (!settingsSectionInScope(key)) return false;
+        if (!searchTerm && !settingsSectionVisibleAtCurrentLevel(key)) return false;
+        if (filteredSections !== null && !filteredSections.has(key)) return false;
+        return true;
+    }
+
+    function settingsPanelSections(panel) {
+        const keys = new Set();
+        for (const item of panel.items) {
+            if (item.section) keys.add(item.section);
+            for (const path of item.fields || []) keys.add(path.split('.')[0]);
+        }
+        return [...keys];
+    }
+
+    function settingsPanelFieldPaths(panel) {
+        const paths = [];
+        const addSection = key => {
+            const def = schema[key];
+            if (!def || def.is_array) return;
+            for (const fieldKey of Object.keys(def.fields || {})) paths.push(key + '.' + fieldKey);
+            for (const [nestedKey, nestedDef] of Object.entries(schema)) {
+                if (nestedDef.parent === key && !nestedDef.group) addSection(nestedKey);
+            }
+        };
+        for (const item of panel.items) {
+            if (item.section) addSection(item.section);
+            else paths.push(...(item.fields || []));
+        }
+        return paths;
+    }
+
+    function settingsPanelCustomizationCount(panel) {
+        if (!selectedUserId && !selectedClientId) return 0;
+        return settingsPanelFieldPaths(panel).filter(path => {
+            const sectionKey = path.split('.')[0];
+            if (!settingsSectionInScope(sectionKey)) return false;
+            if (selectedClientId && !getClientSettingsKey(path)) return false;
+            return getInheritanceInfo(path).isOverridden;
+        }).length;
+    }
+
+    function renderLayoutGroup(item) {
+        const rows = (item.fields || []).map(path => {
+            const dot = path.indexOf('.');
+            const sectionKey = path.slice(0, dot);
+            const fieldKey = path.slice(dot + 1);
+            if (!settingsSectionInScope(sectionKey)) return '';
+            return renderSettingsField(sectionKey, fieldKey, schema[sectionKey]?.fields?.[fieldKey]);
+        }).join('');
+        if (!rows) return '';
+        const extra = item.extra === 'themePresets' && !selectedClientId ? '<div class="appearance-theme-presets">'+renderThemeQuickSelect()+'</div>' : '';
+        return '<div class="sgroup">' + (item.group ? '<h4 class="sgroup-title">'+escapeHtml(item.group)+'</h4>' : '') + (item.description ? '<p class="sgroup-desc">'+escapeHtml(item.description)+'</p>' : '') + extra + rows + '</div>';
+    }
+
+    // A whole section inside a panel: its editor, nested sections and notes.
+    function renderSectionBody(sectionKey, showTitle) {
+        const sectionDef = schema[sectionKey];
+        const sectionMessages = validationErrors[sectionKey]?.messages || [];
+        const messagesHtml = sectionMessages.map(msg =>
+            '<div class="section-validation-msg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'+msg+'</div>'
+        ).join('');
+        const descriptionHtml = sectionDef.description ? '<p class="ssection-note">'+sectionDef.description+'</p>' : '';
+        let contentHtml;
+        if (sectionDef.custom && sectionKey === 'profiles') contentHtml = renderProfilesSection();
+        else if (sectionDef.custom && sectionKey === 'userAccounts') contentHtml = renderUserAccountsSection();
+        else if (sectionDef.custom && sectionKey === 'personSharing') contentHtml = renderPersonSharingSection();
+        else contentHtml = sectionDef.is_array ? renderArraySection(sectionKey, sectionDef) : renderObjectSection(sectionKey, sectionDef);
+        if (sectionKey === 'filtering' && !selectedClientId) contentHtml = renderPresetDropdown() + contentHtml;
+        let nestedHtml = '';
+        for (const [nestedKey, nestedDef] of Object.entries(schema)) {
+            if (nestedDef.parent !== sectionKey || nestedDef.group) continue;
+            if (settingsLevel === 'essentials' && !searchTerm && !watchEssentialSections.has(nestedKey)) continue;
+            if (selectedUserId && !perUserSections.includes(nestedKey)) continue;
+            if (!sectionShowWhenMatches(nestedDef)) continue;
+            nestedHtml += renderNestedSectionPanel(nestedKey, nestedDef);
+        }
+        if (!contentHtml && !nestedHtml) return '';
+        const advancedBadge = advancedSections.has(sectionKey) ? '<span class="advanced-setting-badge">Advanced</span>' : '';
+        const title = showTitle ? '<h4 class="ssection-title">'+escapeHtml(sectionDef.label)+advancedBadge+'</h4>' : '';
+        return '<div class="ssection" id="section-'+sectionKey+'">'+title+messagesHtml+descriptionHtml+contentHtml+nestedHtml+'</div>';
+    }
+
+    // One card: a panel of the layout. Empty at this scope/level/search -> ''.
+    function renderSettingsPanel(panel) {
+        const multiple = panel.items.length > 1;
+        const blocks = panel.items.map(item => item.section
+            ? (settingsShowSectionItem(item.section) ? renderSectionBody(item.section, multiple && String(schema[item.section]?.label).toLowerCase() !== panel.label.toLowerCase()) : '')
+            : renderLayoutGroup(item)).filter(Boolean);
+        if (blocks.length === 0) return '';
+        const issues = settingsPanelSections(panel).some(key => validationErrors[key]);
+        const customized = settingsPanelCustomizationCount(panel);
+        // Panels holding a list editor (sources, servers, shelves) need the full width.
+        const wide = panel.items.some(item => item.section && (schema[item.section]?.is_array || Object.values(schema).some(def => def.parent === item.section && def.is_array && !def.group)));
+        return '<section class="spanel'+(wide ? ' spanel-wide' : '')+(issues ? ' has-issue' : '')+'" id="panel-'+panel.id+'">' +
+            '<header class="spanel-head"><h3 class="spanel-title">'+escapeHtml(panel.label)+renderCustomizationCount(customized, 'section-customization-count')+'</h3>' +
+            (panel.description ? '<p class="spanel-desc">'+escapeHtml(panel.description)+'</p>' : '') + '</header>' +
+            '<div class="spanel-body">'+blocks.join('')+'</div></section>';
     }
 
     function sectionShowWhenMatches(sectionDef) {
@@ -13109,7 +12815,7 @@ function safeProfileColor(c, fallback) {
                 ? renderRankingCriteriaUI(nestedKey)
                 : (nestedDef.is_array
                     ? renderArraySection(nestedKey, nestedDef)
-                    : '<div class="nested-settings-grid">'+renderObjectSection(nestedKey, nestedDef)+'</div>'));
+                    : renderObjectSection(nestedKey, nestedDef)));
 
         return '<div class="nested-settings-panel">' +
             '<div class="nested-settings-panel-header">' +
@@ -13213,92 +12919,6 @@ function safeProfileColor(c, fallback) {
             resultSpan.textContent = 'Error: ' + e.message;
             resultSpan.className = 'test-result error';
         }
-    }
-    function renderSection(sectionKey, sectionDef, forceOpen = false) {
-        const isOpen = forceOpen || window.location.hash === '#'+sectionKey;
-        const errorCount = getSectionErrorCount(sectionKey);
-        const customizationCount = settingsSectionCustomizationCount(sectionKey);
-        const sectionMessages = validationErrors[sectionKey]?.messages || [];
-        const hasChanges = sectionHasChanges(sectionKey);
-
-        const isDisabled = false;
-        const disabledClass = '';
-
-        // Warning badge for section header
-        const warningBadge = errorCount > 0 ? '<span class="section-warning">'+errorCount+'</span>' : '';
-
-        // Save button for section header (only show when section has changes and not a custom section)
-        // At global/server scope, saving one section actually PUTs the entire settings tree
-        // (see saveSection's global-scope branch), so any other section's unsaved edits get
-        // persisted too. Label/title disclose that honestly instead of implying a scoped save.
-        // Profile/device scope saves are genuinely scoped to that profile/device's own object.
-        const isGlobalScopeSave = !selectedUserId && !selectedClientId;
-        const saveBtnLabel = isGlobalScopeSave ? 'Save All' : 'Save';
-        const saveBtnTitle = isGlobalScopeSave
-            ? 'Saves all sections with unsaved changes, not just this one'
-            : 'Save changes';
-        const saveBtn = (hasChanges && !providerTableSectionKeys.has(sectionKey) && !sectionDef.custom && !isDisabled) ? '<button class="section-save-btn" onclick="saveSection(\''+sectionKey+'\', event)" title="'+saveBtnTitle+'"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> '+saveBtnLabel+'</button>' : '';
-
-        // Section-level validation messages
-        let messagesHtml = '';
-        if (sectionMessages.length > 0) {
-            messagesHtml = sectionMessages.map(msg =>
-                '<div class="section-validation-msg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'+msg+'</div>'
-            ).join('');
-        }
-
-        let comingSoonHtml = '';
-
-        // Section description/warning
-        let descriptionHtml = '';
-        if (sectionDef.description) {
-            descriptionHtml = '<div style="background: rgba(255, 180, 0, 0.08); border: 1px solid rgba(255, 180, 0, 0.25); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.8125rem; color: var(--text-secondary);"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="rgb(255, 180, 0)" stroke-width="2" style="flex-shrink: 0; margin-top: 1px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>'+sectionDef.description+'</span></div>';
-        }
-
-        // Handle custom sections (like profiles, userAccounts)
-        let contentHtml;
-        if (sectionDef.custom && sectionKey === 'profiles') {
-            contentHtml = renderProfilesSection();
-        } else if (sectionDef.custom && sectionKey === 'userAccounts') {
-            contentHtml = renderUserAccountsSection();
-        } else if (sectionDef.custom && sectionKey === 'personSharing') {
-            contentHtml = renderPersonSharingSection();
-        } else {
-            contentHtml = sectionDef.is_array ? renderArraySection(sectionKey, sectionDef) : '<div class="grid grid-2">'+renderObjectSection(sectionKey, sectionDef)+'</div>';
-        }
-
-        // Add preset dropdown before filtering section content
-        if (sectionKey === 'filtering' && !selectedClientId) {
-            contentHtml = renderPresetDropdown() + contentHtml;
-        }
-
-        // Add clear cache button for cache section
-        if (sectionKey === 'cache') {
-            contentHtml += '<div class="cache-actions" style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border);"><button class="btn btn-secondary" id="clear-cache-btn" onclick="clearMetadataCache()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Clear Metadata Cache</button><p class="form-hint" style="margin-top: 0.5rem;">Remove all cached metadata and posters. Fresh data will be fetched from TVDB/TMDB on next request.</p></div>';
-        }
-        let nestedHtml = '';
-        for (const [nestedKey, nestedDef] of Object.entries(schema)) {
-            // Only render as nested if parent matches AND section doesn't have its own group
-            if (nestedDef.parent === sectionKey && !nestedDef.group) {
-                if (settingsLevel === 'essentials' && !searchTerm && !watchEssentialSections.has(nestedKey)) continue;
-                if (selectedUserId && !perUserSections.includes(nestedKey)) continue;
-                if (!sectionShowWhenMatches(nestedDef)) continue;
-                nestedHtml += renderNestedSectionPanel(nestedKey, nestedDef);
-            }
-        }
-        const advancedBadge = advancedSections.has(sectionKey) ? '<span class="advanced-setting-badge">Advanced</span>' : '';
-        const rowDescription = settingsSectionRowDescription(sectionKey, sectionDef);
-        const configuredBadge = renderSettingsSectionBadge(sectionKey, sectionDef);
-        const headerInteractionAttrs = forceOpen
-            ? 'role="heading" aria-level="3"'
-            : 'role="button" tabindex="0" aria-expanded="'+(isOpen ? 'true' : 'false')+'" aria-controls="section-content-'+sectionKey+'" onclick="toggleSettingsSection(this)" onkeydown="handleSettingsSectionKeydown(event, this)"';
-        return '<div class="section '+(isOpen ? 'open' : '')+(hasChanges ? ' has-changes' : '')+disabledClass+'" id="section-'+sectionKey+'">' +
-            '<div class="section-header" '+headerInteractionAttrs+'>' +
-                '<div class="section-title">'+getIcon(sectionDef.icon)+'<span class="settings-section-copy"><span class="settings-section-label">'+sectionDef.label+advancedBadge+renderCustomizationCount(customizationCount, 'section-customization-count')+warningBadge+'</span><span class="settings-section-description">'+escapeHtml(rowDescription)+'</span></span></div>' +
-                '<div class="section-header-actions">'+configuredBadge+saveBtn+'<svg class="section-toggle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></div>' +
-            '</div>' +
-            '<div class="section-content" id="section-content-'+sectionKey+'">'+comingSoonHtml+messagesHtml+descriptionHtml+contentHtml+nestedHtml+'</div>' +
-        '</div>';
     }
 
     // Profile management functions
@@ -14089,24 +13709,10 @@ function safeProfileColor(c, fallback) {
         return '<div class="array-items">' + profilesHtml + '</div>' + addButton + renderAddProfileForm();
     }
 
-    function captureSettingsDisclosureState(container) {
-        return new Map(Array.from(container.querySelectorAll('details[data-settings-disclosure]')).map(details => [
-            details.dataset.settingsDisclosure,
-            details.open,
-        ]));
-    }
 
-    function restoreSettingsDisclosureState(container, disclosureState) {
-        container.querySelectorAll('details[data-settings-disclosure]').forEach(details => {
-            const disclosureKey = details.dataset.settingsDisclosure;
-            if (disclosureState.has(disclosureKey)) details.open = disclosureState.get(disclosureKey);
-        });
-    }
 
-    function settingsDisclosureContext() {
-        return [settingsLevel, activeSettingsGroup, searchTerm, selectedUserId, selectedClientId].join('|');
-    }
 
+    let settingsScrolledAnchor = '';
     function renderSettings() {
         const container = document.getElementById('settingsContainer');
         renderSettingsWorkspaceNavigation();
@@ -14118,12 +13724,7 @@ function safeProfileColor(c, fallback) {
         const settingsWorkspace = document.getElementById('settingsCategoryWorkspace');
         const sectionHash = window.location.hash.replace(/^#/, '');
         const isEssentials = settingsLevel === 'essentials' && !searchTerm;
-        const showHome = !isEssentials && !activeSettingsGroup && !searchTerm && !schema[sectionHash];
-        const disclosureContext = settingsDisclosureContext();
-        const disclosureState = container.dataset.settingsDisclosureContext === disclosureContext
-            ? captureSettingsDisclosureState(container)
-            : new Map();
-        container.dataset.settingsDisclosureContext = disclosureContext;
+        const showHome = !isEssentials && !activeSettingsGroup && !searchTerm && !settingsCategoryForAnchor(sectionHash);
         if (settingsHome) settingsHome.hidden = !showHome;
         if (settingsWorkspace) {
             settingsWorkspace.hidden = showHome;
@@ -14138,22 +13739,12 @@ function safeProfileColor(c, fallback) {
         }
         renderSettingsCategoryHeader();
 
-        // Save currently open sections before re-rendering
-        const openSection = container.querySelector('.section.open')?.id.replace('section-', '') || '';
 
         // Add info banner when user or client is selected
         let bannerHtml = '';
         if (overrideImpactNotice) {
             bannerHtml += '<div class="settings-impact-banner"><div><strong>' + escapeHtml(overrideImpactNotice.title) + '</strong><p>' + escapeHtml(overrideImpactNotice.description) + '</p></div><button type="button" class="btn btn-secondary btn-sm" onclick="reviewOverrideImpact()">Review customizations</button></div>';
         }
-        if (selectedClientId) {
-            const client = clientsForUser.find(c => c.id === selectedClientId);
-            const clientName = client ? (client.nickname || client.name) : selectedClientId;
-            bannerHtml = '<div style="background: rgba(240, 208, 32, 0.1); border: 1px solid #f0d020; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;"><div style="display: flex; align-items: center; gap: 0.75rem;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#f0d020" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><span>Editing device-specific settings for <strong>' + clientName + '</strong></span></div><p style="margin: 0.5rem 0 0; font-size: 0.8rem; color: var(--text-muted);">Fields show <span class="inheritance-badge overridden" style="font-size: 0.6rem;">Device</span> when overridden here, or <span class="inheritance-badge inherited" style="font-size: 0.6rem;">From Profile</span> / <span class="inheritance-badge inherited" style="font-size: 0.6rem;">From Global</span> when inherited. Click ↩ to reset an override.</p></div>';
-        } else if (selectedUserId) {
-            bannerHtml = '<div style="background: rgba(99, 102, 241, 0.15); border: 1px solid var(--accent); border-radius: 8px; padding: 1rem; margin-bottom: 1rem;"><div style="display: flex; align-items: center; gap: 0.75rem;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>Editing profile-specific settings</span></div><p style="margin: 0.5rem 0 0; font-size: 0.8rem; color: var(--text-muted);">Fields show <span class="inheritance-badge overridden" style="font-size: 0.6rem;">Profile</span> when overridden here, or <span class="inheritance-badge inherited" style="font-size: 0.6rem;">From Global</span> when using the default. Click ↩ to reset an override.</p></div>';
-        }
-
         // Add validation warning banner if there are issues
         const visibleErrorKeys = Object.keys(validationErrors).filter(key => {
             if (!activeSettingsGroup || activeSettingsGroup === 'all' || searchTerm || !schema[key]) return true;
@@ -14168,40 +13759,16 @@ function safeProfileColor(c, fallback) {
             bannerHtml += '<div style="background: rgba(234, 179, 8, 0.1); border: 1px solid var(--warning, #eab308); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; display: flex; align-items: flex-start; gap: 0.75rem;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--warning, #eab308)" stroke-width="2" style="flex-shrink: 0; margin-top: 2px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><strong style="color: var(--warning, #eab308);">Configuration warning</strong><p style="margin: 0.25rem 0 0; color: var(--text-secondary); font-size: 0.875rem;">Some recommended settings may be incomplete. Issues found in: '+errorSections+'</p></div></div>';
         }
 
-        // Render sections grouped by their group property
-        // Sections with their own group are shown at top level, even if they have a parent (for data access)
         let html = bannerHtml;
-
-        // Sections that can be configured per-client (subset of perUserSections)
         let totalMatchingSections = 0;
-
-        for (const group of settingsOverviewGroups) {
-            if (activeSettingsGroup && activeSettingsGroup !== 'all' && !searchTerm && group.id !== activeSettingsGroup) continue;
-            const groupSections = Object.entries(schema).filter(([key, def]) => {
-                if (!def.group || settingsOverviewGroupForSection(key, def) !== group.id) return false;
-                // Skip hidden sections
-                if (def.hidden) return false;
-                if (!settingsSectionVisibleAtCurrentLevel(key)) return false;
-                // If search is active, only show matching sections
-                if (filteredSections !== null && !filteredSections.has(key)) return false;
-                // If a client is selected, only show client-configurable sections
-                if (selectedClientId && !clientConfigSections.includes(key)) return false;
-                // If a user is selected (but not client), show per-user sections
-                if (selectedUserId && !selectedClientId && !perUserSections.includes(key)) return false;
-                // Hide per-user-only sections (with inheritFrom) when viewing global settings
-                if (!selectedUserId && def.inheritFrom) return false;
-                if (!selectedUserId && def.profileOnly) return false;
-                return true;
-            }).sort((a, b) => {
-                const aOrder = settingsOverviewSectionOrder.has(a[0]) ? settingsOverviewSectionOrder.get(a[0]) : 1000 + (a[1].order ?? 999);
-                const bOrder = settingsOverviewSectionOrder.has(b[0]) ? settingsOverviewSectionOrder.get(b[0]) : 1000 + (b[1].order ?? 999);
-                return aOrder - bOrder;
-            });
-
-            if (groupSections.length === 0) continue;
-
-            totalMatchingSections += groupSections.length;
-            html += '<div class="settings-group"><h2 class="group-title">'+group.label+'</h2><div class="group-sections">'+groupSections.map(([key, def]) => renderSection(key, def, isEssentials || (activeSettingsGroup === 'appearance' && key === 'display'))).join('')+'</div></div>';
+        const shownCategories = settingsLayout.filter(category =>
+            searchTerm || isEssentials || activeSettingsGroup === 'all' || category.id === activeSettingsGroup);
+        for (const category of shownCategories) {
+            const panels = category.panels.map(renderSettingsPanel).filter(Boolean);
+            if (panels.length === 0) continue;
+            totalMatchingSections += panels.length;
+            const heading = shownCategories.length > 1 ? '<h2 class="group-title">'+escapeHtml(category.label)+'</h2>' : '';
+            html += '<div class="settings-group" data-category="'+category.id+'">'+heading+'<div class="spanels">'+panels.join('')+'</div></div>';
         }
 
         // Show "no results" message if search found nothing
@@ -14210,37 +13777,12 @@ function safeProfileColor(c, fallback) {
         }
 
         container.innerHTML = html;
-        restoreSettingsDisclosureState(container, disclosureState);
 
-        // Restore previously open sections (or auto-expand if searching)
-        if (isEssentials) {
-            container.querySelectorAll('.section').forEach(section => {
-                section.classList.add('open');
-                section.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', 'true');
-            });
-        } else if (searchTerm && filteredSections && filteredSections.size > 0) {
-            // Keep progressive disclosure intact while searching: open the first match only.
-            const firstMatch = filteredSections.values().next().value;
-            const section = document.getElementById('section-'+firstMatch);
-            if (section) {
-                section.classList.add('open');
-                section.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', 'true');
-            }
-        } else if (openSection) {
-            const section = document.getElementById('section-'+openSection);
-            if (section) {
-                section.classList.add('open');
-                section.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', 'true');
-            }
-        }
-
-        // Honor a deep link on the initial/category render. Routine field edits already
-        // restore the open section above and must not repeatedly scroll it to the top.
-        if (window.location.hash && !isEssentials && !openSection) {
-            const section = document.getElementById('section-'+window.location.hash.substring(1));
-            if (section) {
-                requestAnimationFrame(() => openSettingsSection(section.id.replace('section-', ''), { focus: false, scroll: true, historyMode: 'none' }));
-            }
+        // Honor a deep link once; routine re-renders after edits must not scroll.
+        const anchor = window.location.hash.substring(1);
+        if (anchor && settingsScrolledAnchor !== anchor) {
+            settingsScrolledAnchor = anchor;
+            requestAnimationFrame(() => openSettingsSection(anchor, { historyMode: 'none' }));
         }
 
         // Initialize drag-drop for provider priority and shelves
@@ -14249,59 +13791,23 @@ function safeProfileColor(c, fallback) {
         updateSettingsSaveStatus();
     }
 
-    function openSettingsSection(sectionKey, options = {}) {
-        const { focus = true, scroll = true, historyMode = 'push' } = options;
-        const container = document.getElementById('settingsContainer');
-        const section = document.getElementById('section-' + sectionKey);
-        if (!container || !section) return false;
-        if (settingsLevel !== 'essentials') {
-            container.querySelectorAll('.section.open').forEach(openSection => {
-                if (openSection === section) return;
-                openSection.classList.remove('open');
-                openSection.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', 'false');
-            });
-        }
-        section.classList.add('open');
-        const header = section.querySelector(':scope > .section-header');
-        header?.setAttribute('aria-expanded', 'true');
+    // Scroll to a panel or section and mark it briefly.
+    function openSettingsSection(anchor, options = {}) {
+        const { scroll = true, historyMode = 'push' } = options;
+        const target = document.getElementById('panel-' + anchor) || document.getElementById('section-' + anchor);
+        if (!target) return false;
         if (historyMode !== 'none') {
             const url = new URL(window.location.href);
-            url.hash = sectionKey;
+            url.hash = anchor;
             history[historyMode === 'replace' ? 'replaceState' : 'pushState']({}, '', url);
         }
-        if (scroll) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (focus) requestAnimationFrame(() => header?.focus({ preventScroll: true }));
+        if (scroll) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target.classList.add('spanel-flash');
+        setTimeout(() => target.classList.remove('spanel-flash'), 1400);
         return true;
     }
 
-    function toggleSettingsSection(header) {
-        const section = header.closest('.section');
-        if (!section || settingsLevel === 'essentials') return;
-        const sectionKey = section.id.replace('section-', '');
-        const shouldOpen = !section.classList.contains('open');
-        if (shouldOpen) {
-            settingsLastSectionViewport = window.scrollY;
-            openSettingsSection(sectionKey, { focus: true, scroll: true, historyMode: 'push' });
-            return;
-        }
-        section.classList.remove('open');
-        header.setAttribute('aria-expanded', 'false');
-        const url = new URL(window.location.href);
-        url.hash = '';
-        history.pushState({}, '', url);
-        if (Number.isFinite(settingsLastSectionViewport)) {
-            const restoreTop = settingsLastSectionViewport;
-            settingsLastSectionViewport = null;
-            window.scrollTo({ top: restoreTop, behavior: 'smooth' });
-        }
-    }
 
-    function handleSettingsSectionKeydown(event, header) {
-        if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        toggleSettingsSection(header);
-    }
 
     function normalizeSettingsForSave(settings) {
         if (!settings || typeof settings !== 'object') return settings;
@@ -14454,14 +13960,12 @@ function safeProfileColor(c, fallback) {
     });
     window.addEventListener('hashchange', () => {
         const hash = window.location.hash.substring(1);
-        if (hash && schema[hash]) {
-            if (settingsLevel === 'essentials' && !watchEssentialSections.has(hash)) {
-                settingsLevel = 'advanced';
-                localStorage.setItem('mediastorm-settings-level', settingsLevel);
-            }
-            activeSettingsGroup = settingsOverviewGroupForSection(hash, schema[hash]);
+        const category = hash ? settingsCategoryForAnchor(hash) : '';
+        if (category && category !== activeSettingsGroup) {
+            activeSettingsGroup = category;
             renderSettings();
-            requestAnimationFrame(() => openSettingsSection(hash, { focus: true, scroll: true, historyMode: 'none' }));
+        } else if (category) {
+            openSettingsSection(hash, { historyMode: 'none' });
         }
     });
     window.addEventListener('popstate', () => {

@@ -445,43 +445,13 @@ func TestAdminSettingsUsesCategoryAndDetailProgressiveDisclosure(t *testing.T) {
 		`const friendlySettingsCopy = [`,
 		`'Streaming Method'`,
 		`'Adapt to Each Device'`,
-		`const settingsOverviewGroups = [`,
-		`{ id: 'sources', label: 'Sources' }`,
-		`{ id: 'search', label: 'Search & Quality' }`,
-		`{ id: 'server', label: 'Server & Network' }`,
-		`function toggleSettingsSection(header)`,
-		`container.querySelectorAll('.section.open')`,
-		`function handleSettingsSectionKeydown(event, header)`,
-		`const firstMatch = filteredSections.values().next().value;`,
 		`if (settingsLevel === 'basic') return !advancedSections.has(sectionKey);`,
+		"const settingsLayout = {{json .SettingsLayout}} || [];",
+		`function renderSettingsPanel(panel)`,
+		`function renderSettingsField(sectionKey, fieldKey, fieldDef)`,
 	} {
 		if !strings.Contains(source, marker) {
 			t.Fatalf("settings template missing progressive-disclosure marker %q", marker)
-		}
-	}
-}
-
-func TestAdminSettingsPreservesNestedDisclosureStateAcrossFieldChanges(t *testing.T) {
-	templateBytes, err := adminTemplates.ReadFile("admin_templates/settings.html")
-	if err != nil {
-		t.Fatalf("read settings template: %v", err)
-	}
-	source := string(templateBytes)
-
-	for _, marker := range []string{
-		`data-settings-disclosure="playback.`,
-		`data-settings-disclosure="display.`,
-		`function captureSettingsDisclosureState(container)`,
-		`details.dataset.settingsDisclosure,`,
-		`function restoreSettingsDisclosureState(container, disclosureState)`,
-		`if (disclosureState.has(disclosureKey)) details.open = disclosureState.get(disclosureKey);`,
-		`function settingsDisclosureContext()`,
-		`container.dataset.settingsDisclosureContext === disclosureContext`,
-		`? captureSettingsDisclosureState(container)`,
-		`restoreSettingsDisclosureState(container, disclosureState);`,
-	} {
-		if !strings.Contains(source, marker) {
-			t.Fatalf("settings template missing nested-disclosure preservation marker %q", marker)
 		}
 	}
 }
@@ -689,7 +659,7 @@ func TestAdminSettingsConditionalRerendersPreserveViewportAndMenusStayOnScreen(t
 		`window.scrollBy(0, topDelta);`,
 		`replacement.focus({ preventScroll: true });`,
 		`window.scrollTo({ top: scrollTopBeforeRender, behavior: 'auto' });`,
-		`if (window.location.hash && !isEssentials && !openSection)`,
+		`if (anchor && settingsScrolledAnchor !== anchor)`,
 		`.live-source-action-menu-panel {`,
 		`right: auto;`,
 		`left: 0;`,
@@ -697,23 +667,6 @@ func TestAdminSettingsConditionalRerendersPreserveViewportAndMenusStayOnScreen(t
 	} {
 		if !strings.Contains(source, marker) {
 			t.Fatalf("settings template missing stable conditional-render marker %q", marker)
-		}
-	}
-}
-
-func TestAdminSettingsAccordionUsesVisibleKeyboardFocus(t *testing.T) {
-	templateBytes, err := adminTemplates.ReadFile("admin_templates/settings.html")
-	if err != nil {
-		t.Fatalf("read settings template: %v", err)
-	}
-	source := string(templateBytes)
-
-	for _, marker := range []string{
-		`#settingsContainer .section-header:focus-visible {`,
-		`outline: 2px solid var(--accent-hover);`,
-	} {
-		if !strings.Contains(source, marker) {
-			t.Fatalf("settings template missing accordion focus marker %q", marker)
 		}
 	}
 }

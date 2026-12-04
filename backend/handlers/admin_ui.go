@@ -1039,32 +1039,32 @@ var SettingsSchema = map[string]interface{}{
 		"order":       3,
 		"description": "Defaults for native app UI preferences. Each person inherits these unless they change them; devices can still override locally. Leave blank to use the app default.",
 		"fields": map[string]interface{}{
-			"navigationTabOrder":     map[string]interface{}{"type": "tags", "label": "Navigation Tab Order", "description": "Tab ids in display order. Empty uses the app's default order.", "order": 0},
-			"menuStyle":              map[string]interface{}{"type": "text", "label": "Menu Style", "description": "Client menu style id (for example rail, drawer, side).", "order": 1, "maxLength": 64},
+			"navigationTabOrder":     map[string]interface{}{"type": "tags", "label": "Navigation Tab Order", "description": "Menu items in the order shown. Leave empty for the app's default order.", "order": 0},
+			"menuStyle":              map[string]interface{}{"type": "select", "label": "Menu Style", "description": "Where the main menu sits in the apps.", "order": 1, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "top", "label": "Top bar"}, {"value": "side", "label": "Side menu"}}},
 			"autoSwitchSources":      map[string]interface{}{"type": "boolean", "label": "Auto-Switch Sources", "description": "Automatically switch to another source when playback fails.", "order": 2},
-			"sportsSpoilerMode":      map[string]interface{}{"type": "text", "label": "Sports Spoiler Mode", "description": "Client spoiler mode id (for example show or hide).", "order": 3, "maxLength": 64},
+			"sportsSpoilerMode":      map[string]interface{}{"type": "select", "label": "Sports Spoiler Mode", "description": "Whether sports scores are shown before you watch.", "order": 3, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "show", "label": "Show scores"}, {"value": "hide", "label": "Hide scores"}}},
 			"homeLogoScale":          map[string]interface{}{"type": "number", "label": "Home Logo Scale", "description": "Scale of title logos on the home hero (0.5-1.5, default 1.0).", "order": 4, "step": 0.05, "min": 0.5, "max": 1.5},
 			"detailsLogoScale":       map[string]interface{}{"type": "number", "label": "Details Logo Scale", "description": "Scale of title logos on details pages (0.5-1.5, default 1.0).", "order": 5, "step": 0.05, "min": 0.5, "max": 1.5},
-			"cardText":               map[string]interface{}{"type": "text", "label": "Card Text", "description": "Client card text mode id.", "order": 6, "maxLength": 64},
-			"heroTextSize":           map[string]interface{}{"type": "text", "label": "Hero Text Size", "description": "Client hero text size id.", "order": 7, "maxLength": 64},
+			"cardText":               map[string]interface{}{"type": "select", "label": "Card Text", "description": "Where titles are shown on poster and landscape cards.", "order": 6, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "below", "label": "Below the card"}, {"value": "overlay", "label": "On the card"}, {"value": "overlayWide", "label": "On the card (wide)"}, {"value": "off", "label": "Off"}}},
+			"heroTextSize":           map[string]interface{}{"type": "select", "label": "Hero Text Size", "description": "Size of the title and details in the home hero.", "order": 7, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "small", "label": "Small"}, {"value": "medium", "label": "Medium"}, {"value": "large", "label": "Large"}}},
 			"expandedCardInfo":       map[string]interface{}{"type": "boolean", "label": "Expanded Card Info", "description": "Show extra info on expanded cards.", "order": 8},
 			"animateExpansion":       map[string]interface{}{"type": "boolean", "label": "Animate Expansion", "description": "Animate card expansion on focus.", "order": 9},
 			"viewSwitcher":           map[string]interface{}{"type": "boolean", "label": "View Switcher", "description": "Show the home view switcher.", "order": 10},
 			"focusedInfo":            map[string]interface{}{"type": "boolean", "label": "Focused Info", "description": "Show info for the focused card.", "order": 11},
-			"shelfTransition":        map[string]interface{}{"type": "text", "label": "Shelf Transition", "description": "Client shelf transition id.", "order": 12, "maxLength": 64},
+			"shelfTransition":        map[string]interface{}{"type": "select", "label": "Shelf Transition", "description": "How the home hero changes as you move between shelves.", "order": 12, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "slide", "label": "Slide"}, {"value": "swap", "label": "Swap"}}},
 			"peekNextRow":            map[string]interface{}{"type": "boolean", "label": "Peek Next Row", "description": "Show a glimpse of the next shelf row.", "order": 13},
-			"defaultHomeViewId":      map[string]interface{}{"type": "text", "label": "Default Home View", "description": "Home view id opened at launch.", "order": 14, "maxLength": 64},
-			"gridCardSize":           map[string]interface{}{"type": "text", "label": "Grid Card Size", "description": "Client grid card size id.", "order": 15, "maxLength": 64},
-			"detailsButtonsInMore":   map[string]interface{}{"type": "tags", "label": "Details Buttons in More", "description": "Details button ids moved into the More menu.", "order": 16},
+			"defaultHomeViewId":      map[string]interface{}{"type": "text", "label": "Default Home View", "description": "The home view the apps open on. Leave blank for the app default.", "order": 14, "maxLength": 64},
+			"gridCardSize":           map[string]interface{}{"type": "select", "label": "Grid Card Size", "description": "Card size in grid views such as lists and search.", "order": 15, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "small", "label": "Small"}, {"value": "medium", "label": "Medium"}, {"value": "large", "label": "Large"}, {"value": "extraLarge", "label": "Extra large"}}},
+			"detailsButtonsInMore":   map[string]interface{}{"type": "tags", "label": "Details Buttons in More", "description": "Details page buttons moved into the More menu.", "order": 16},
 			"detailsQualityToRow":    map[string]interface{}{"type": "boolean", "label": "Details Quality in Row", "description": "Show quality info in the details button row.", "order": 17},
 			"liveGuidePreview":       map[string]interface{}{"type": "select", "label": "Live Guide Preview", "description": "Preview size in the live TV guide.", "order": 18, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "off", "label": "Off"}, {"value": "small", "label": "Small"}, {"value": "large", "label": "Large"}, {"value": "largest", "label": "Largest"}}},
-			"liveGuideModeTV":        map[string]interface{}{"type": "text", "label": "Live Guide Mode (TV)", "description": "Client live guide mode id on TV.", "order": 19, "maxLength": 64},
-			"liveGuideModeMobile":    map[string]interface{}{"type": "text", "label": "Live Guide Mode (Mobile)", "description": "Client live guide mode id on mobile.", "order": 20, "maxLength": 64},
+			"liveGuideModeTV":        map[string]interface{}{"type": "select", "label": "Live Guide Mode (TV)", "description": "Whether Live TV opens on the guide or the channel list on TV.", "order": 19, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "guide", "label": "Guide"}, {"value": "channels", "label": "Channels"}}},
+			"liveGuideModeMobile":    map[string]interface{}{"type": "select", "label": "Live Guide Mode (Mobile)", "description": "Whether Live TV opens on the guide or the channel list on phones.", "order": 20, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "guide", "label": "Guide"}, {"value": "channels", "label": "Channels"}}},
 			"showClock":              map[string]interface{}{"type": "boolean", "label": "Show Clock", "description": "Show a clock in the app chrome.", "order": 21},
 			"downloadsDeleteWatched": map[string]interface{}{"type": "boolean", "label": "Delete Watched Downloads", "description": "Delete downloads after they are watched.", "order": 22},
 			"playerBackgroundAudio":  map[string]interface{}{"type": "boolean", "label": "Background Audio", "description": "Keep playing audio when the app is in the background.", "order": 23},
-			"mobileListsKind":        map[string]interface{}{"type": "text", "label": "Mobile Lists Kind", "description": "Client lists view id on mobile.", "order": 24, "maxLength": 64},
-			"mobileFilmographySort":  map[string]interface{}{"type": "text", "label": "Mobile Filmography Sort", "description": "Client filmography sort id on mobile.", "order": 25, "maxLength": 64},
+			"mobileListsKind":        map[string]interface{}{"type": "text", "label": "Mobile Lists Kind", "description": "Which lists view phones open on. Leave blank for the app default.", "order": 24, "maxLength": 64},
+			"mobileFilmographySort":  map[string]interface{}{"type": "select", "label": "Mobile Filmography Sort", "description": "Order of a person's films and shows on phones.", "order": 25, "options": []map[string]string{{"value": "", "label": "App default"}, {"value": "popular", "label": "Most popular"}, {"value": "chronological", "label": "Newest first"}}},
 		},
 	},
 	"display": map[string]interface{}{
@@ -2215,6 +2215,7 @@ type AdminPageData struct {
 	Settings       config.Settings
 	Schema         map[string]interface{}
 	Groups         []map[string]string
+	SettingsLayout []SettingsLayoutCategory
 	Status         AdminStatus
 	Users          []models.User
 	UserOverrides  map[string]bool // Map of userID -> hasOverrides for showing indicators
@@ -2273,6 +2274,7 @@ func (h *AdminUIHandler) SettingsPage(w http.ResponseWriter, r *http.Request) {
 		Settings:       settings,
 		Schema:         SettingsSchema,
 		Groups:         SettingsGroups,
+		SettingsLayout: SettingsLayout,
 		Users:          usersList,
 		UserOverrides:  userOverrides,
 		Version:        GetBackendVersion(),

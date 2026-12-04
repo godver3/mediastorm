@@ -212,7 +212,7 @@ func TestAdminSettingsSurfacesAndReviewsScopedCustomizations(t *testing.T) {
 		`delete targetSettings[sectionKey]`,
 		`'liveTV', 'display', 'network', 'ranking', 'calendar'`,
 		`class="settings-customization-count`,
-		`renderCustomizationCount(customizationCount, 'section-customization-count')`,
+		`renderCustomizationCount(customized, 'section-customization-count')`,
 		`['debrid.criteria', 'Debrid Ranking Criteria']`,
 		`['usenet.criteria', 'Usenet Ranking Criteria']`,
 		`rankingCriteria: 'Overall Ranking Criteria'`,
