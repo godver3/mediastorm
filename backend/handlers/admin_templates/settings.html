@@ -664,30 +664,6 @@
     opacity: 1;
 }
 .user-editable-setting-toggle svg { width: 13px; height: 13px; }
-.settings-scope-guide {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    margin: 0 0 1rem;
-    padding: 0.85rem 1rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
-    border-radius: 9px;
-    background: var(--bg-secondary);
-    color: var(--text-secondary);
-    font-size: 0.8rem;
-    line-height: 1.5;
-}
-.settings-scope-guide > svg {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 18px;
-    margin-top: 0.08rem;
-    color: var(--accent);
-}
-.settings-scope-guide strong { color: var(--text-primary); }
-.settings-scope-guide p { margin: 0; }
-.settings-scope-guide p + p { margin-top: 0.3rem; }
 
 .nested-settings-panel {
     margin-top: 1rem;
@@ -815,72 +791,7 @@
     border-radius: 10px;
     background: var(--bg-secondary);
 }
-.settings-scope-section {
-    padding-bottom: 0.7rem;
-    border-bottom: 1px solid var(--border);
-}
-.settings-scope-tree {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-}
-.settings-scope-row {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    width: 100%;
-    min-width: 0;
-    padding: 0.45rem 0.5rem;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--text-secondary);
-    text-align: left;
-    cursor: pointer;
-}
-.settings-scope-row:hover { color: var(--text-primary); background: var(--bg-tertiary); }
-.settings-scope-row.active { color: var(--text-primary); background: rgba(99, 102, 241, 0.15); border-color: var(--accent); }
-.settings-scope-server-line { display: flex; align-items: stretch; }
-.settings-scope-server-line .settings-scope-row { flex: 1; width: auto; padding-left: 0.15rem; }
-.settings-scope-row.household { color: var(--text-primary); font-weight: 600; }
-.settings-scope-person-line { display: flex; align-items: stretch; padding-left: 0.85rem; }
-.settings-scope-person-line .settings-scope-row.person { flex: 1; width: auto; padding-left: 0.15rem; }
-.settings-scope-toggle {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    flex: 0 0 24px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-.settings-scope-toggle:hover { color: var(--text-primary); }
-.settings-scope-row.device { padding-left: 2.2rem; }
-.settings-scope-chevron,
-.settings-scope-icon {
-    width: 15px;
-    height: 15px;
-    flex: 0 0 15px;
-}
-.settings-scope-chevron { transition: transform 0.15s ease; }
-.settings-scope-row.collapsed .settings-scope-chevron,
-.settings-scope-toggle.collapsed .settings-scope-chevron { transform: rotate(-90deg); }
-.settings-scope-copy { min-width: 0; flex: 1; }
-.settings-scope-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.78rem; }
-.settings-scope-meta { display: block; margin-top: 0.08rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 0.65rem; font-weight: 400; }
-.settings-scope-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--accent); }
-.settings-scope-custom {
-    flex: 0 0 auto;
-    padding: 0.12rem 0.38rem;
-    border-radius: 999px;
-    background: var(--bg-tertiary);
-    color: var(--text-muted);
-    font-size: 0.58rem;
-    font-weight: 650;
-    line-height: 1.2;
-}
+
 .settings-impact-banner {
     display: flex;
     align-items: center;
@@ -893,18 +804,7 @@
     background: var(--bg-secondary);
 }
 .settings-impact-banner p { margin: 0.2rem 0 0; color: var(--text-muted); font-size: 0.75rem; }
-.settings-stale-toggle {
-    align-self: flex-start;
-    margin: 0.1rem 0 0.25rem 2.2rem;
-    padding: 0.25rem 0.4rem;
-    border: 0;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 0.66rem;
-    cursor: pointer;
-}
-.settings-stale-toggle:hover { color: var(--text-primary); }
-.settings-scope-empty { padding: 0.35rem 0.5rem 0.35rem 1.35rem; color: var(--text-muted); font-size: 0.68rem; }
+
 .settings-navigation-section { padding-top: 0.7rem; }
 #userSelector,
 #clientSelector { display: block; }
@@ -1124,86 +1024,7 @@
     font-weight: 600;
     white-space: nowrap;
 }
-.settings-scope-panel {
-    margin-bottom: 1rem;
-}
-.settings-scope-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-height: 40px;
-    padding: 0.35rem 0;
-}
-.settings-scope-label {
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-.settings-scope-server-btn,
-.settings-scope-select-wrap {
-    min-height: 30px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-secondary);
-    color: var(--text-muted);
-}
-.settings-scope-server-btn {
-    padding: 0.35rem 0.65rem;
-    font: inherit;
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-.settings-scope-select-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-}
-.settings-scope-control-label { display: none; }
-.settings-scope-select-wrap::before {
-    content: '\2192';
-    margin: 0 0.35rem 0 0.05rem;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-}
-.settings-scope-select-wrap select {
-    min-height: 30px;
-    max-width: 220px;
-    padding: 0.3rem 1.75rem 0.3rem 0.6rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    color-scheme: dark;
-}
-.settings-scope-select-wrap option {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-}
-.settings-scope-server-btn.active,
-.settings-scope-select-wrap.active {
-    border-color: var(--accent);
-    background: rgba(99, 102, 241, 0.12);
-    box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.18);
-}
-.settings-scope-server-btn.active,
-.settings-scope-select-wrap.active,
-.settings-scope-select-wrap.active select {
-    color: var(--accent-hover);
-}
-.settings-scope-server-btn:focus-visible,
-.settings-scope-select-wrap select:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-.settings-scope-select-wrap select:disabled {
-    cursor: not-allowed;
-    opacity: 0.45;
-}
-.settings-scope-spacer { flex: 1; }
+
 .settings-view-compact {
     display: flex;
     align-items: center;
@@ -1218,12 +1039,6 @@
     padding: 0.35rem 0.6rem;
     font-size: 0.75rem;
 }
-.settings-cascade-copy {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-}
-.settings-scope-tree-storage { display: none; }
 
 .settings-page-shell {
     position: relative;
@@ -1330,14 +1145,6 @@
     white-space: nowrap;
 }
 
-.settings-command-bar .settings-context-trigger-desktop {
-    min-width: 0;
-    min-height: 48px;
-    flex: 1 1 160px;
-}
-
-.settings-command-bar .settings-context-trigger-desktop > span { min-width: 0; }
-
 .settings-save-state {
     display: inline-flex;
     flex: 0 0 auto;
@@ -1357,59 +1164,6 @@
     border-color: rgba(245, 158, 11, 0.45);
     background: rgba(245, 158, 11, 0.08);
     color: #fbbf24;
-}
-
-.settings-scope-panel {
-    position: fixed;
-    z-index: 310;
-    display: none;
-    width: min(520px, calc(100vw - 2rem));
-    max-height: min(680px, calc(100vh - 2rem));
-    overflow-y: auto;
-    padding: 0.85rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--bg-secondary);
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.42);
-}
-
-.settings-scope-panel.open { display: block; }
-
-.settings-scope-heading {
-    display: block;
-    margin-bottom: 0.4rem;
-    color: var(--text-muted);
-    font-size: 0.625rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.settings-scope-panel .settings-scope-bar {
-    display: none;
-}
-
-.settings-scope-panel .settings-scope-server-btn,
-.settings-scope-panel .settings-scope-select-wrap,
-.settings-scope-panel .settings-scope-select-wrap select {
-    min-height: 44px;
-}
-
-.settings-scope-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-}
-
-.settings-scope-actions .btn {
-    min-height: 40px;
-}
-
-.settings-scope-panel > .settings-scope-actions {
-    margin-top: 0.85rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid var(--border);
 }
 
 .settings-home[hidden],
@@ -1462,20 +1216,6 @@
     color: var(--text-secondary);
     font-size: 0.875rem;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 .settings-workspace {
     display: block;
@@ -1755,33 +1495,8 @@
 }
 .settings-related-card p { margin: 0.2rem 0 0; color: var(--text-muted); font-size: 0.75rem; }
 .settings-mobile-heading-row { display: block; }
-.settings-mobile-search-button,
-.settings-context-trigger,
-.settings-context-scrim,
-.settings-scope-sheet-close,
-.settings-scope-sheet-kicker,
-.settings-mobile-level-section { display: none; }
-.settings-scope-sheet-header { display: contents; }
-.settings-context-trigger-desktop {
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    padding: 0.45rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    text-align: left;
-    cursor: pointer;
-}
-.settings-context-trigger-desktop svg { width: 16px; height: 16px; flex: 0 0 16px; color: var(--text-muted); }
-.settings-context-trigger-desktop .settings-context-label { display: block; color: var(--text-muted); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.settings-context-trigger-desktop .settings-context-summary { display: block; overflow: hidden; max-width: 220px; margin-top: 0.1rem; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; font-weight: 650; }
-.settings-context-trigger-desktop:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
-.settings-scope-tree-storage { display: flex; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
-.settings-context-scrim.open { display: block; position: fixed; inset: 0; z-index: 309; border: 0; background: rgba(0, 0, 0, 0.35); }
+.settings-mobile-search-button { display: none; }
+
 #settingsContainer .section { scroll-margin-top: 7rem; }
 #settingsContainer.settings-essentials-view .section {
     border-color: var(--border);
@@ -1815,58 +1530,9 @@
     .settings-level-help { margin: 0; }
 }
 @media (max-width: 640px) {
-    .settings-scope-panel {
-        padding: 0.75rem;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        background: rgba(255, 255, 255, 0.025);
-    }
-    .settings-scope-bar { align-items: stretch; flex-direction: column; gap: 0.55rem; }
-    .settings-scope-label { padding: 0; font-size: 0.6875rem; letter-spacing: 0.07em; text-transform: uppercase; }
-    .settings-scope-server-btn,
-    .settings-scope-select-wrap { width: 100%; max-width: none; min-height: 48px; }
-    .settings-scope-server-btn { padding: 0.65rem 0.75rem; text-align: left; font-size: 0.875rem; }
-    .settings-scope-select-wrap {
-        display: grid;
-        grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr) 18px;
-        gap: 0.6rem;
-        padding: 0.45rem 0.65rem;
-    }
-    .settings-scope-control-label {
-        display: block;
-        color: var(--text-muted);
-        font-size: 0.6875rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-    }
-    .settings-scope-select-wrap select {
-        width: 100%;
-        max-width: none;
-        min-height: 32px;
-        padding: 0;
-        border: 0;
-        appearance: none;
-        background: transparent;
-        color: var(--text-primary);
-        font-size: 0.875rem;
-        text-align: right;
-    }
-    .settings-scope-select-wrap::after {
-        content: '';
-        width: 8px;
-        height: 8px;
-        border-right: 2px solid currentColor;
-        border-bottom: 2px solid currentColor;
-        transform: rotate(45deg) translateY(-2px);
-        color: var(--text-muted);
-        pointer-events: none;
-    }
-    .settings-scope-select-wrap.active::after { color: var(--accent-hover); }
-    .settings-scope-select-wrap::before { display: none; }
-    .settings-scope-spacer { display: none; }
+
     .settings-view-compact { align-self: flex-start; justify-content: flex-start; padding-top: 0.6rem; border-top: 1px solid var(--border); }
-    .settings-cascade-copy { margin-top: 0.65rem; line-height: 1.45; }
+
     .settings-section-description { white-space: normal; }
     #settingsContainer .section-header { align-items: flex-start; }
     #settingsContainer .section-header-actions { padding-top: 0.15rem; }
@@ -1942,137 +1608,6 @@
     }
 }
 
-@media (min-width: 761px) and (max-width: 1024px),
-       (min-width: 761px) and (max-width: 1366px) and (any-pointer: coarse) {
-    .settings-context-scrim {
-        position: fixed;
-        inset: 0;
-        z-index: 309;
-        border: 0;
-        background: rgba(0, 0, 0, 0.62);
-        opacity: 0;
-        visibility: hidden;
-        transition: opacity 0.18s ease, visibility 0.18s ease;
-    }
-
-    .settings-context-scrim.open {
-        display: block;
-        opacity: 1;
-        visibility: visible;
-    }
-
-    .settings-scope-panel {
-        position: fixed;
-        top: auto !important;
-        right: 0;
-        bottom: 0;
-        left: 0 !important;
-        z-index: 310;
-        display: block;
-        width: auto;
-        max-height: min(82vh, 720px);
-        margin: 0;
-        padding: 0.9rem 0.9rem calc(0.9rem + env(safe-area-inset-bottom));
-        overflow-y: auto;
-        border: 1px solid var(--border);
-        border-bottom: 0;
-        border-radius: 18px 18px 0 0;
-        background: var(--bg-secondary);
-        box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.45);
-        transform: translateY(105%);
-        visibility: hidden;
-        transition: transform 0.2s ease, visibility 0.2s ease;
-    }
-
-    .settings-scope-panel.open {
-        transform: translateY(0);
-        visibility: visible;
-    }
-
-    .settings-scope-sheet-header {
-        position: sticky;
-        top: -0.9rem;
-        z-index: 1;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        margin: -0.9rem -0.9rem 0.75rem;
-        padding: 1rem 0.9rem 0.75rem;
-        border-bottom: 1px solid var(--border);
-        background: var(--bg-secondary);
-    }
-
-    .settings-scope-sheet-kicker {
-        display: block;
-        margin-bottom: 0.15rem;
-        color: var(--text-muted);
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.07em;
-        text-transform: uppercase;
-    }
-
-    .settings-scope-heading {
-        display: block;
-        font-size: 0.875rem;
-    }
-
-    .settings-scope-sheet-close {
-        display: grid;
-        place-items: center;
-        width: 44px;
-        height: 44px;
-        flex: 0 0 44px;
-        padding: 0;
-        border: 1px solid var(--border);
-        border-radius: 50%;
-        background: var(--bg-tertiary);
-        color: var(--text-primary);
-        font-size: 1.4rem;
-    }
-
-    .settings-scope-tree-storage {
-        display: flex;
-        margin-top: 0.75rem;
-        padding-top: 0.75rem;
-        border-top: 1px solid var(--border);
-    }
-
-    .settings-scope-tree-storage[aria-hidden="true"] {
-        visibility: visible;
-    }
-
-    .settings-scope-row {
-        min-height: 44px;
-    }
-
-    .settings-mobile-level-section {
-        display: block;
-        margin-top: 0.9rem;
-        padding-top: 0.9rem;
-        border-top: 1px solid var(--border);
-    }
-
-    .settings-mobile-level-label {
-        display: block;
-        margin-bottom: 0.45rem;
-        color: var(--text-muted);
-        font-size: 0.68rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-
-    .settings-mobile-level-section .settings-level-btn {
-        min-height: 44px;
-    }
-
-    .settings-scope-actions {
-        display: none !important;
-    }
-}
-
 @media (max-width: 760px) {
     .settings-page-shell {
         padding-bottom: 5rem;
@@ -2123,9 +1658,7 @@
         height: 20px;
     }
 
-    .settings-mobile-search-button:focus-visible,
-    .settings-context-trigger:focus-visible,
-    .settings-scope-sheet-close:focus-visible {
+    .settings-mobile-search-button:focus-visible {
         outline: 2px solid var(--accent-hover);
         outline-offset: 2px;
     }
@@ -2144,184 +1677,6 @@
     .settings-command-bar .settings-save-state {
         display: none;
     }
-
-    .settings-context-trigger {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        width: 100%;
-        min-height: 48px;
-        margin: 0.75rem 0;
-        padding: 0.55rem 0.75rem;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        background: var(--bg-secondary);
-        color: var(--text-primary);
-        text-align: left;
-    }
-
-    .settings-context-trigger-desktop { display: none; }
-    .settings-context-trigger-mobile { display: flex; }
-
-    .settings-context-trigger svg {
-        width: 18px;
-        height: 18px;
-        flex: 0 0 18px;
-        color: var(--text-muted);
-    }
-
-    .settings-context-label {
-        display: block;
-        margin-bottom: 0.08rem;
-        color: var(--text-muted);
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-
-    .settings-context-summary {
-        display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: 0.82rem;
-        font-weight: 650;
-    }
-
-    .settings-context-scrim {
-        position: fixed;
-        inset: 0;
-        z-index: 309;
-        border: 0;
-        background: rgba(0, 0, 0, 0.62);
-        opacity: 0;
-        visibility: hidden;
-        transition: opacity 0.18s ease, visibility 0.18s ease;
-    }
-
-    .settings-context-scrim.open {
-        display: block;
-        opacity: 1;
-        visibility: visible;
-    }
-
-    .settings-scope-panel {
-        position: fixed;
-        right: 0;
-        bottom: 0;
-        left: 0;
-        z-index: 310;
-        display: block;
-        max-height: min(82vh, 720px);
-        margin: 0;
-        padding: 0.9rem 0.9rem calc(0.9rem + env(safe-area-inset-bottom));
-        overflow-y: auto;
-        border: 1px solid var(--border);
-        border-bottom: 0;
-        border-radius: 18px 18px 0 0;
-        background: var(--bg-secondary);
-        box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.45);
-        transform: translateY(105%);
-        visibility: hidden;
-        transition: transform 0.2s ease, visibility 0.2s ease;
-    }
-
-    .settings-scope-panel.open {
-        transform: translateY(0);
-        visibility: visible;
-    }
-
-    .settings-scope-sheet-header {
-        position: sticky;
-        top: -0.9rem;
-        z-index: 1;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        margin: -0.9rem -0.9rem 0.75rem;
-        padding: 1rem 0.9rem 0.75rem;
-        border-bottom: 1px solid var(--border);
-        background: var(--bg-secondary);
-    }
-
-    .settings-scope-sheet-kicker {
-        display: block;
-        margin-bottom: 0.15rem;
-        color: var(--text-muted);
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.07em;
-        text-transform: uppercase;
-    }
-
-    .settings-scope-heading {
-        display: block;
-        font-size: 0.875rem;
-    }
-
-    .settings-scope-sheet-close {
-        display: grid;
-        place-items: center;
-        width: 44px;
-        height: 44px;
-        flex: 0 0 44px;
-        padding: 0;
-        border: 1px solid var(--border);
-        border-radius: 50%;
-        background: var(--bg-tertiary);
-        color: var(--text-primary);
-        font-size: 1.4rem;
-    }
-
-    .settings-scope-panel .settings-scope-bar {
-        display: none;
-    }
-
-    .settings-scope-tree-storage {
-        display: flex;
-        margin-top: 0.75rem;
-        padding-top: 0.75rem;
-        border-top: 1px solid var(--border);
-    }
-
-    .settings-scope-tree-storage[aria-hidden="true"] {
-        visibility: visible;
-    }
-
-    .settings-scope-row {
-        min-height: 44px;
-    }
-
-    .settings-mobile-level-section {
-        display: block;
-        margin-top: 0.9rem;
-        padding-top: 0.9rem;
-        border-top: 1px solid var(--border);
-    }
-
-    .settings-mobile-level-label {
-        display: block;
-        margin-bottom: 0.45rem;
-        color: var(--text-muted);
-        font-size: 0.68rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-
-    .settings-mobile-level-section .settings-level-btn {
-        min-height: 44px;
-    }
-
-    .settings-scope-actions {
-        display: none !important;
-    }
-
-
-
 
     .settings-category-header {
         grid-template-columns: 1fr;
@@ -2350,6 +1705,27 @@
 .quality-preset-override .qpo-muted { color: var(--text-muted); margin: 0.35rem 0; font-size: 0.82rem; }
 .quality-preset-override a { font-weight: 600; color: #f0d020; }
 .qpo-tag { display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 600; color: #f0d020; border: 1px solid rgba(240, 208, 32, 0.55); vertical-align: middle; }
+
+/* Scope card: which level is being edited and where it inherits from (mirrors the Live TV lineup header). */
+.ss-card { margin-bottom: 1rem; padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); display: grid; gap: 0.6rem; }
+.ss-top { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: flex-end; justify-content: space-between; }
+.ss-pick { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; }
+.ss-pick label { display: grid; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+.ss-pick select { min-width: 13rem; max-width: 100%; text-transform: none; letter-spacing: normal; }
+.ss-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.ss-muted { color: var(--text-muted); font-size: 0.8rem; }
+.ss-explain { margin: 0; line-height: 1.45; }
+.ss-explain b { color: var(--text-primary); }
+.ss-trail { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; color: var(--text-muted); font-size: 0.78rem; }
+.ss-step { padding: 0.15rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; }
+button.ss-step { cursor: pointer; }
+button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); }
+.ss-step.current { color: var(--text-primary); border-color: var(--accent); background: rgba(99, 102, 241, 0.15); font-weight: 600; }
+.ss-mobile-level { display: none; }
+@media (max-width: 760px) {
+    .ss-pick, .ss-pick label, .ss-pick select { width: 100%; }
+    .ss-mobile-level { display: grid; gap: 0.35rem; }
+}
 </style>
 {{end}}
 
@@ -2390,10 +1766,6 @@
             <button id="settingsBasicBtn" class="settings-level-btn" type="button" onclick="setSettingsLevel('basic')">Basic</button>
             <button id="settingsAdvancedBtn" class="settings-level-btn" type="button" onclick="setSettingsLevel('advanced')">Advanced</button>
         </div>
-        <button class="settings-context-trigger settings-context-trigger-desktop" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settingsScopePanel" onclick="openSettingsContextSheet(this)">
-            <span><span class="settings-context-label">Current scope</span><span class="settings-context-summary" data-settings-context-summary>Server defaults</span></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-        </button>
         <div id="settingsSaveState" class="settings-save-state" role="status" aria-live="polite">
             <span aria-hidden="true">✓</span>
             <span id="settingsSaveStateText">All changes saved</span>
@@ -2401,53 +1773,30 @@
     </div>
 </header>
 
-<button id="settingsContextTrigger" class="settings-context-trigger settings-context-trigger-mobile" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settingsScopePanel" onclick="openSettingsContextSheet(this)">
-    <span>
-        <span class="settings-context-label">Editing</span>
-        <span id="settingsContextSummary" class="settings-context-summary" data-settings-context-summary>Server defaults</span>
-    </span>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-</button>
-<button id="settingsContextScrim" class="settings-context-scrim" type="button" aria-label="Close settings context" onclick="closeSettingsContextSheet()"></button>
-
-<section id="settingsScopePanel" class="settings-scope-panel settings-scope-popover" aria-label="Settings scope">
-    <div class="settings-scope-sheet-header">
-        <div>
-            <span class="settings-scope-sheet-kicker">Editing context</span>
-            <span class="settings-scope-heading">Current scope · <span id="settingsScopeName">Server defaults</span></span>
+<section class="ss-card" id="settingsScope" aria-label="Which settings you are editing">
+    <div class="ss-top">
+        <div class="ss-pick">
+            <label>Settings for
+                <select class="form-input" id="userSelector" onchange="selectSettingsScope(this.value ? 'person' : 'server', this.value)">
+                    {{if .IsAdmin}}<option value="">Everyone (server defaults)</option>{{end}}
+                    {{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+                </select>
+            </label>
+            <label id="settingsDevicePick" hidden>Applies to
+                <select class="form-input" id="clientSelector" onchange="selectSettingsScope(this.value ? 'device' : 'person', selectedUserId, this.value)"></select>
+            </label>
         </div>
-        <button class="settings-scope-sheet-close" type="button" aria-label="Close settings context" onclick="closeSettingsContextSheet()">×</button>
+        <div class="ss-actions">
+            <span class="ss-muted" id="settingsScopeCount"></span>
+            <button id="identifyClientBtn" class="btn btn-secondary btn-sm" hidden onclick="identifyClient()" title="Make this device flash if it has Settings open">Identify device</button>
+            <button id="propagateBtn" class="btn btn-secondary btn-sm" hidden onclick="propagateSettings()">Review customisations</button>
+            <button id="revertBtn" class="btn btn-secondary btn-sm" hidden onclick="revertToGlobal()">Reset this level…</button>
+        </div>
     </div>
-    <div class="settings-scope-bar">
-        {{if .IsAdmin}}<button id="settingsServerScopeBtn" class="settings-scope-server-btn active" type="button" onclick="selectSettingsScope('server', '')">Server defaults</button>{{end}}
-        {{if .IsAdmin}}<label class="settings-scope-select-wrap" id="settingsHouseholdScopeWrap">
-            <span class="settings-scope-control-label">Household</span>
-            <select id="settingsHouseholdSelector" aria-label="Household access filter" onchange="handleSettingsHouseholdFilter(this.value)"><option value="">All households</option></select>
-        </label>{{end}}
-        <label class="settings-scope-select-wrap" id="settingsPersonScopeWrap">
-            <span class="settings-scope-control-label">Person</span>
-            <select id="userSelector" aria-label="Person" onchange="selectSettingsScope(this.value ? 'person' : 'server', this.value)">
-                {{if .IsAdmin}}<option value="">Choose a person</option>{{end}}
-                {{range .Users}}
-                <option value="{{.ID}}">{{.Name}}</option>
-                {{end}}
-            </select>
-        </label>
-        <label class="settings-scope-select-wrap" id="settingsDeviceScopeWrap">
-            <span class="settings-scope-control-label">Device</span>
-            <select id="clientSelector" aria-label="Device" onchange="selectSettingsScope(this.value ? 'device' : 'person', selectedUserId, this.value)"><option value="">Choose a device</option></select>
-        </label>
-        <span class="settings-scope-spacer"></span>
-    </div>
-    <p id="settingsCascadeCopy" class="settings-cascade-copy">Settings cascade: Server defaults → Person overrides → Device overrides. Applies to all people and devices unless overridden.</p>
-    <div id="settingsScopeTree" class="settings-scope-tree settings-scope-tree-storage" aria-hidden="true"></div>
-    <div class="settings-scope-actions">
-        <button id="identifyClientBtn" class="btn btn-secondary" style="display: none;" onclick="identifyClient()" title="Send ping to identify this device">Identify device</button>
-        <button id="revertBtn" class="btn btn-secondary" style="display: none;" onclick="revertToGlobal()" title="Reset all settings to inherit from parent defaults">Use Parent Defaults</button>
-        <button id="propagateBtn" class="btn btn-secondary" style="display: none;" onclick="propagateSettings()" title="Review child scopes with custom settings"><span id="propagateBtnLabel">Review Customizations</span></button>
-    </div>
-    <div class="settings-mobile-level-section">
-        <span class="settings-mobile-level-label">Settings view</span>
+    <div class="ss-trail" id="settingsScopeTrail" aria-label="Where these settings come from"></div>
+    <p class="ss-muted ss-explain" id="settingsScopeExplain"></p>
+    <div class="ss-mobile-level">
+        <span class="ss-muted">Settings view</span>
         <div class="settings-level-switch" aria-label="Mobile settings detail level">
             <button id="settingsMobileEssentialBtn" class="settings-level-btn" type="button" disabled aria-disabled="true">Essential</button>
             <button id="settingsMobileBasicBtn" class="settings-level-btn" type="button" onclick="setSettingsLevel('basic')">Basic</button>
@@ -2720,7 +2069,6 @@
         if (profileId) url += '?userId=' + encodeURIComponent(profileId);
         return url;
     }
-    let settingsScopeClients = []; // All visible clients used by the scope tree
     let profilesData = []; // Profiles with PIN status
     let accountsData = []; // User accounts with profiles
     let traktAccountsData = []; // Available Trakt accounts for the current admin/account scope
@@ -2734,10 +2082,6 @@
     const isAdmin = {{json .IsAdmin}};
     const settingsScopeUsername = {{json .Username}};
     const STALE_SETTINGS_DEVICE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-    const expandedSettingsHouseholds = new Set();
-    const expandedSettingsPeople = new Set();
-    const expandedSettingsStaleDevices = new Set();
-    let settingsScopeServerExpanded = false;
     const settingsDebugSessionId = 'settings-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
     let editShelfEscapeHandler = null;
     let activeSettingsGroup = '';
@@ -2747,9 +2091,7 @@
     const settingsLevels = new Set(['basic', 'advanced']);
     const storedSettingsLevel = localStorage.getItem('mediastorm-settings-level');
     let settingsLevel = settingsLevels.has(storedSettingsLevel) ? storedSettingsLevel : 'basic';
-    let settingsContextReturnFocus = null;
     let settingsLastSectionViewport = null;
-    let selectedSettingsHouseholdId = '';
     let expandedIndexerEditIndex = -1;
     const liveSourceGroupOpenState = new Map();
     const expandedProviderEditIndexes = {
@@ -2924,7 +2266,6 @@
         }
         history.pushState({}, '', url);
         renderSettings();
-        closeSettingsContextSheet();
     }
 
     function setSettingsGroup(groupId) {
@@ -2966,70 +2307,13 @@
         }
     }
 
-    function settingsUsesSheetContext() {
-        return window.matchMedia('(max-width: 1024px)').matches ||
-            window.matchMedia('(max-width: 1366px) and (any-pointer: coarse)').matches;
-    }
 
-    function positionSettingsScopePanel(panel, trigger = settingsContextReturnFocus) {
-        if (!panel) return;
-        if (settingsUsesSheetContext()) {
-            panel.style.left = '';
-            panel.style.top = '';
-            return;
-        }
-        const triggerRect = trigger?.getBoundingClientRect?.();
-        const panelWidth = Math.min(520, window.innerWidth - 32);
-        const preferredLeft = triggerRect ? triggerRect.right - panelWidth : window.innerWidth - panelWidth - 16;
-        panel.style.left = Math.max(16, Math.min(preferredLeft, window.innerWidth - panelWidth - 16)) + 'px';
-        panel.style.top = Math.min((triggerRect?.bottom || 80) + 8, window.innerHeight - 240) + 'px';
-    }
 
-    function openSettingsContextSheet(trigger) {
-        const panel = document.getElementById('settingsScopePanel');
-        const scrim = document.getElementById('settingsContextScrim');
-        if (!panel) return;
-        if (scrim?.parentElement !== document.body) document.body.appendChild(scrim);
-        if (panel.parentElement !== document.body) document.body.appendChild(panel);
-        settingsContextReturnFocus = trigger || document.activeElement;
-        settingsScopeServerExpanded = true;
-        const households = settingsScopeHouseholds();
-        if (!isAdmin || households.length === 1) expandedSettingsHouseholds.add(households[0]?.id || '__household__');
-        if (selectedUserId) expandedSettingsPeople.add(selectedUserId);
-        renderSettingsScopeTree();
-        const isMobileContext = settingsUsesSheetContext();
-        positionSettingsScopePanel(panel);
-        panel.classList.add('open');
-        scrim?.classList.add('open');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-modal', 'true');
-        document.getElementById('settingsScopeTree')?.setAttribute('aria-hidden', 'false');
-        document.querySelectorAll('.settings-context-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'true'));
-        document.body.style.overflow = 'hidden';
-        requestAnimationFrame(() => (isMobileContext ? panel.querySelector('.settings-scope-sheet-close') : panel.querySelector('.settings-scope-row button'))?.focus());
-    }
 
-    function closeSettingsContextSheet() {
-        const panel = document.getElementById('settingsScopePanel');
-        const scrim = document.getElementById('settingsContextScrim');
-        if (!panel?.classList.contains('open')) return;
-        panel.classList.remove('open');
-        scrim?.classList.remove('open');
-        panel.removeAttribute('role');
-        panel.removeAttribute('aria-modal');
-        document.getElementById('settingsScopeTree')?.setAttribute('aria-hidden', 'true');
-        document.querySelectorAll('.settings-context-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
-        document.body.style.overflow = '';
-        panel.style.left = '';
-        panel.style.top = '';
-        const returnFocus = settingsContextReturnFocus;
-        settingsContextReturnFocus = null;
-        requestAnimationFrame(() => returnFocus?.focus?.());
-    }
 
     function renderSettingsWorkspaceNavigation() {
-        renderSettingsScopeTree();
-        updateSettingsScopeBarState();
+        renderSettingsScope();
+        renderSettingsScope();
         const nav = document.getElementById('settingsCategoryNav');
         const availableGroups = settingsLandingGroups.filter(group => Object.entries(schema).some(([key, def]) => {
             if (!def.group || settingsOverviewGroupForSection(key, def) !== group.id || def.hidden) return false;
@@ -3080,38 +2364,106 @@
                 : 'Showing all settings.');
     }
 
-    function updateSettingsScopeBarState() {
-        const serverButton = document.getElementById('settingsServerScopeBtn');
-        const personWrap = document.getElementById('settingsPersonScopeWrap');
-        const deviceWrap = document.getElementById('settingsDeviceScopeWrap');
+    // The scope card: pickers, the inheritance trail, a plain-language
+    // explanation, how much this level changes, and the level's actions.
+    function settingsProfileName(id) {
+        return profilesData.find(candidate => candidate.id === id)?.name || 'Selected person';
+    }
+    function settingsClientName(client) {
+        return client?.nickname || client?.name || client?.deviceName || 'Selected device';
+    }
+    function settingsLevelCustomizationCount() {
+        return Object.entries(schema)
+            .filter(([, def]) => def.group && !def.hidden)
+            .reduce((total, [key]) => total + settingsSectionCustomizationCount(key), 0);
+    }
+
+    function renderSettingsScope() {
         const userSelector = document.getElementById('userSelector');
         const clientSelector = document.getElementById('clientSelector');
-        renderSettingsHouseholdFilter();
-        const isServer = !selectedUserId;
-        const isPerson = !!selectedUserId && !selectedClientId;
-        const isDevice = !!selectedClientId;
-        serverButton?.classList.toggle('active', isServer);
-        personWrap?.classList.toggle('active', isPerson);
-        deviceWrap?.classList.toggle('active', isDevice);
-        if (userSelector && userSelector.value !== selectedUserId) userSelector.value = selectedUserId;
-        if (clientSelector) {
-            clientSelector.disabled = !selectedUserId || clientsForUser.length === 0;
-            if (clientSelector.value !== selectedClientId) clientSelector.value = selectedClientId;
+        const devicePick = document.getElementById('settingsDevicePick');
+        if (!userSelector) return;
+        const mark = on => on ? ' •' : '';
+        const personOption = profile => '<option value="'+escapeHtml(profile.id)+'">'+escapeHtml(profile.name || 'Unnamed person')+mark(userOverrides?.[profile.id])+'</option>';
+
+        if (profilesData.length > 0) {
+            let html = '';
+            if (isAdmin) {
+                html += '<option value="">Everyone (server defaults)</option>';
+                const households = settingsScopeHouseholds();
+                for (const household of households) {
+                    const id = household.id || '__household__';
+                    const people = profilesData.filter(profile => id === '__household__' || profile.accountId === id);
+                    if (people.length === 0) continue;
+                    const label = households.length > 1 ? (household.username || household.name || 'Household') : 'One person';
+                    html += '<optgroup label="'+escapeHtml(label)+'">'+people.map(personOption).join('')+'</optgroup>';
+                }
+            } else {
+                html = profilesData.map(personOption).join('');
+            }
+            userSelector.innerHTML = html;
         }
-        const scopeName = document.getElementById('settingsScopeName');
-        const cascadeCopy = document.getElementById('settingsCascadeCopy');
-        if (scopeName) scopeName.textContent = settingsScopeDisplayName();
-        document.querySelectorAll('[data-settings-context-summary]').forEach(summary => {
-            summary.textContent = settingsContextDisplayName();
-        });
-        if (cascadeCopy) {
-            cascadeCopy.textContent = isDevice
-                ? 'Overrides this device only · inherits from the selected person, then Server defaults.'
-                : (isPerson
-                    ? 'Applies to this person and their devices unless a device overrides it.'
-                    : 'Settings cascade: Server defaults → Person overrides → Device overrides. Applies to all people and devices unless overridden.');
+        userSelector.value = selectedUserId;
+
+        if (devicePick && clientSelector) {
+            devicePick.hidden = !selectedUserId;
+            const devices = clientsForUser.map(client => '<option value="'+escapeHtml(client.id)+'">'+escapeHtml(settingsClientName(client))+(isSettingsDeviceStale(client) ? ' (not seen in 7+ days)' : '')+mark(client.hasOverrides)+'</option>').join('');
+            clientSelector.innerHTML = '<option value="">All their devices</option>' + (devices ? '<optgroup label="One device">'+devices+'</optgroup>' : '');
+            clientSelector.disabled = clientsForUser.length === 0;
+            clientSelector.value = selectedClientId;
+        }
+
+        // Trail: where this level gets its values from.
+        const steps = [{ label: isAdmin ? 'Server defaults' : 'Server admin', kind: isAdmin ? 'server' : null, current: !selectedUserId }];
+        if (selectedUserId) steps.push({ label: settingsProfileName(selectedUserId), kind: 'person', current: !selectedClientId });
+        if (selectedClientId) steps.push({ label: settingsClientName(clientsForUser.find(c => c.id === selectedClientId)), current: true });
+        const trail = document.getElementById('settingsScopeTrail');
+        if (trail) {
+            trail.innerHTML = steps.map((step, i) => {
+                const arrow = i ? '<span aria-hidden="true">→</span>' : '';
+                if (step.current) return arrow + '<span class="ss-step current" aria-current="true">'+escapeHtml(step.label)+'</span>';
+                if (step.kind) return arrow + '<button type="button" class="ss-step" data-kind="'+step.kind+'">'+escapeHtml(step.label)+'</button>';
+                return arrow + '<span class="ss-step" title="Set up by whoever runs this server">'+escapeHtml(step.label)+'</span>';
+            }).join('');
+            trail.querySelectorAll('button[data-kind]').forEach(button => button.onclick = () => selectSettingsScope(button.dataset.kind, selectedUserId));
+        }
+
+        const person = selectedUserId ? '<b>'+escapeHtml(settingsProfileName(selectedUserId))+'</b>' : '';
+        const explain = document.getElementById('settingsScopeExplain');
+        if (explain) explain.innerHTML = selectedClientId
+            ? 'This applies to the device <b>'+escapeHtml(settingsClientName(clientsForUser.find(c => c.id === selectedClientId)))+'</b> only. Anything not changed here follows '+person+'’s settings; the ↩ button puts a setting back to that.'
+            : (selectedUserId
+                ? 'This applies to '+person+' on every device. Anything not changed here follows the '+(isAdmin ? 'server defaults' : 'server admin’s settings')+'; the ↩ button puts a setting back to that. A device can still change it for itself.'
+                : 'These are the <b>server defaults</b>: the starting point for every person and device. Anyone can change a setting for themselves or one of their devices.');
+
+        const count = document.getElementById('settingsScopeCount');
+        if (count) {
+            if (selectedUserId) {
+                const n = settingsLevelCustomizationCount();
+                count.textContent = n ? n + (n === 1 ? ' setting' : ' settings') + ' changed at this level' : 'Nothing changed at this level';
+            } else {
+                const n = Object.values(userOverrides || {}).filter(Boolean).length;
+                count.textContent = n ? n + (n === 1 ? ' person has' : ' people have') + ' their own settings' : 'No one has changed their own settings';
+            }
+        }
+
+        const revertBtn = document.getElementById('revertBtn');
+        if (revertBtn) revertBtn.hidden = selectedClientId
+            ? !(clientSettings && Object.values(clientSettings).some(v => v !== undefined && v !== null))
+            : !(selectedUserId && userOverrides?.[selectedUserId]);
+        const identifyBtn = document.getElementById('identifyClientBtn');
+        if (identifyBtn) identifyBtn.hidden = !selectedClientId;
+        const propagateBtn = document.getElementById('propagateBtn');
+        if (propagateBtn) {
+            propagateBtn.hidden = !isAdmin || !!selectedClientId || !(selectedUserId
+                ? clientsForUser.some(client => client.hasOverrides)
+                : Object.values(userOverrides || {}).some(Boolean));
+            propagateBtn.title = selectedUserId
+                ? 'Review devices with settings that differ from this person'
+                : 'Review people with settings that differ from the server defaults';
         }
     }
+
 
     function settingsOverviewGroupForSection(sectionKey, sectionDef) {
         if (/^(live|liveTV)(\.|$)/.test(sectionKey)) return 'live';
@@ -3156,62 +2508,9 @@
         return 'Server defaults';
     }
 
-    function renderSettingsHouseholdFilter() {
-        const householdSelector = document.getElementById('settingsHouseholdSelector');
-        const personSelector = document.getElementById('userSelector');
-        if (!householdSelector || !personSelector || !isAdmin) return;
-        const households = settingsScopeHouseholds();
-        const selectedProfile = profilesData.find(candidate => candidate.id === selectedUserId);
-        if (selectedProfile?.accountId) selectedSettingsHouseholdId = selectedProfile.accountId;
-        if (selectedSettingsHouseholdId && !households.some(household => household.id === selectedSettingsHouseholdId)) {
-            selectedSettingsHouseholdId = '';
-        }
-        householdSelector.innerHTML = '<option value="">All households</option>' + households.map(household => {
-            const id = household.id || '__household__';
-            const name = household.username || household.name || 'Household';
-            return '<option value="'+escapeHtml(id)+'">'+escapeHtml(/household$/i.test(name) ? name : name + '’s Household')+'</option>';
-        }).join('');
-        householdSelector.value = selectedSettingsHouseholdId;
-        const visibleProfiles = selectedSettingsHouseholdId
-            ? profilesData.filter(profile => profile.accountId === selectedSettingsHouseholdId)
-            : profilesData;
-        personSelector.innerHTML = '<option value="">Choose a person</option>' + visibleProfiles.map(profile =>
-            '<option value="'+escapeHtml(profile.id)+'">'+escapeHtml(profile.name || 'Unnamed person')+'</option>'
-        ).join('');
-        personSelector.value = visibleProfiles.some(profile => profile.id === selectedUserId) ? selectedUserId : '';
-    }
 
-    async function handleSettingsHouseholdFilter(householdId) {
-        selectedSettingsHouseholdId = householdId || '';
-        const selectedProfile = profilesData.find(candidate => candidate.id === selectedUserId);
-        if (selectedUserId && selectedSettingsHouseholdId && selectedProfile?.accountId !== selectedSettingsHouseholdId) {
-            await selectSettingsScope('server', '');
-        }
-        renderSettingsHouseholdFilter();
-    }
 
-    function settingsHouseholdDisplayName() {
-        if (!selectedUserId) return 'All households';
-        const profile = profilesData.find(candidate => candidate.id === selectedUserId);
-        const household = settingsScopeHouseholds().find(candidate => candidate.id === profile?.accountId);
-        const name = household?.username || household?.name || settingsScopeUsername || 'Household';
-        return /household$/i.test(name) ? name : name + '’s Household';
-    }
 
-    function settingsContextDisplayName() {
-        const parts = [settingsHouseholdDisplayName()];
-        if (selectedUserId) {
-            const profile = profilesData.find(candidate => candidate.id === selectedUserId);
-            parts.push(profile?.name || 'Selected person');
-        } else {
-            parts.push('Server defaults');
-        }
-        if (selectedClientId) {
-            const client = clientsForUser.find(candidate => candidate.id === selectedClientId);
-            parts.push(client?.nickname || client?.name || 'Selected device');
-        }
-        return parts.join(' · ');
-    }
 
     function settingsSectionVisibleAtCurrentLevel(sectionKey) {
         if (searchTerm) return true;
@@ -3420,16 +2719,7 @@
         return count > 0 ? '<span class="settings-section-badge">' + count + ' configured</span>' : '';
     }
 
-    function settingsScopeIcon(kind) {
-        if (kind === 'server') return '<svg class="settings-scope-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01"/></svg>';
-        if (kind === 'household') return '<svg class="settings-scope-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg>';
-        if (kind === 'person') return '<svg class="settings-scope-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
-        return '<svg class="settings-scope-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
-    }
 
-    function settingsScopeChevron() {
-        return '<svg class="settings-scope-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
-    }
 
     function isSettingsDeviceStale(client) {
         if (!client.lastSeenAt) return true;
@@ -3447,44 +2737,8 @@
         return [{ id: '__household__', username: settingsScopeUsername || 'Household' }];
     }
 
-    function renderSettingsScopeTree() {
-        const tree = document.getElementById('settingsScopeTree');
-        if (!tree) return;
-        const households = settingsScopeHouseholds();
-        let html = '';
-        if (isAdmin) {
-            html += `<div class="settings-scope-server-line"><button type="button" class="settings-scope-toggle ${settingsScopeServerExpanded ? '' : 'collapsed'}" onclick="toggleSettingsServer(event)" aria-expanded="${settingsScopeServerExpanded}" aria-label="${settingsScopeServerExpanded ? 'Collapse' : 'Expand'} households">${settingsScopeChevron()}</button><button type="button" class="settings-scope-row ${!selectedUserId ? 'active' : ''}" onclick="selectSettingsScope('server', '')">${settingsScopeIcon('server')}<span class="settings-scope-copy"><span class="settings-scope-name">Server defaults</span><span class="settings-scope-meta">All households</span></span>${!selectedUserId ? '<span class="settings-scope-dot"></span>' : ''}</button></div>`;
-            if (!settingsScopeServerExpanded) {
-                tree.innerHTML = html;
-                return;
-            }
-        }
 
-        for (const household of households) {
-            const householdId = household.id || '__household__';
-            const people = profilesData.filter(profile => householdId === '__household__' || profile.accountId === householdId);
-            const isExpanded = expandedSettingsHouseholds.has(householdId);
-            html += `<button type="button" class="settings-scope-row household ${isExpanded ? '' : 'collapsed'}" onclick="toggleSettingsHousehold(decodeURIComponent('${encodeURIComponent(householdId)}'))" aria-expanded="${isExpanded}">${settingsScopeChevron()}${settingsScopeIcon('household')}<span class="settings-scope-copy"><span class="settings-scope-name">${escapeHtml(household.username || household.name || 'Household')}</span><span class="settings-scope-meta">${people.length} ${people.length === 1 ? 'person' : 'people'}</span></span></button>`;
-            if (!isExpanded) continue;
-            if (people.length === 0) {
-                html += '<div class="settings-scope-empty">No people in this household</div>';
-                continue;
-            }
-            for (const profile of people) html += renderSettingsPersonScope(profile);
-        }
-        tree.innerHTML = html;
-    }
 
-    function profileCustomizationCount(profileId) {
-        const details = userOverrideDetails[profileId] || {};
-        return Object.values(details).reduce((total, fields) => total + (Array.isArray(fields) ? fields.length : 0), 0);
-    }
-
-    function settingsScopeCustomizationBadge(count, label = 'custom') {
-        if (!count) return '';
-        const text = typeof count === 'number' && count > 1 ? `${count} ${label}` : label.charAt(0).toUpperCase() + label.slice(1);
-        return `<span class="settings-scope-custom" title="This scope has settings that differ from its parent">${escapeHtml(text)}</span>`;
-    }
 
     function renderCustomizationCount(count, extraClass = '') {
         if (!count) return '';
@@ -3541,12 +2795,6 @@
         return paths.size;
     }
 
-    function settingsGroupCustomizationCount(groupId) {
-        if (!selectedUserId && !selectedClientId) return 0;
-        return Object.entries(schema)
-            .filter(([, def]) => def.group === groupId && !def.hidden)
-            .reduce((total, [sectionKey]) => total + settingsSectionCustomizationCount(sectionKey), 0);
-    }
 
     function settingsOverviewCustomizationCount(groupId) {
         if (!selectedUserId && !selectedClientId) return 0;
@@ -3555,89 +2803,32 @@
             .reduce((total, [sectionKey]) => total + settingsSectionCustomizationCount(sectionKey), 0);
     }
 
-    function renderSettingsPersonScope(profile) {
-        const profileClients = settingsScopeClients.filter(client => client.userId === profile.id);
-        const activeClients = profileClients.filter(client => !isSettingsDeviceStale(client));
-        const staleClients = profileClients.filter(isSettingsDeviceStale);
-        const showStale = expandedSettingsStaleDevices.has(profile.id);
-        const visibleClients = showStale ? [...activeClients, ...staleClients] : activeClients;
-        const isExpanded = expandedSettingsPeople.has(profile.id);
-        const isActive = selectedUserId === profile.id && !selectedClientId;
-        const customizationCount = profileCustomizationCount(profile.id);
-        let html = `<div class="settings-scope-person-line"><button type="button" class="settings-scope-toggle ${isExpanded ? '' : 'collapsed'}" onclick="toggleSettingsPerson(event, decodeURIComponent('${encodeURIComponent(profile.id)}'))" aria-expanded="${isExpanded}" aria-label="${isExpanded ? 'Collapse' : 'Expand'} devices for ${escapeHtml(profile.name || 'person')}">${settingsScopeChevron()}</button><button type="button" class="settings-scope-row person ${isActive ? 'active' : ''}" onclick="selectSettingsScope('person', decodeURIComponent('${encodeURIComponent(profile.id)}'))">${settingsScopeIcon('person')}<span class="settings-scope-copy"><span class="settings-scope-name">${escapeHtml(profile.name || 'Unnamed person')}</span><span class="settings-scope-meta">Profile defaults · ${profileClients.length} ${profileClients.length === 1 ? 'device' : 'devices'}</span></span>${settingsScopeCustomizationBadge(customizationCount)}${isActive ? '<span class="settings-scope-dot"></span>' : ''}</button></div>`;
-        if (!isExpanded) return html;
-        for (const client of visibleClients) {
-            const deviceActive = selectedClientId === client.id;
-            const loadedClient = clientsForUser.find(candidate => candidate.id === client.id);
-            const detail = [client.deviceType, client.os, isSettingsDeviceStale(client) ? 'Not seen in 7+ days' : 'Active'].filter(Boolean).join(' · ');
-            const hasOverrides = loadedClient ? loadedClient.hasOverrides : client.hasOverrides;
-            html += `<button type="button" class="settings-scope-row device ${deviceActive ? 'active' : ''}" onclick="selectSettingsScope('device', decodeURIComponent('${encodeURIComponent(profile.id)}'), decodeURIComponent('${encodeURIComponent(client.id)}'))">${settingsScopeIcon('device')}<span class="settings-scope-copy"><span class="settings-scope-name">${escapeHtml(client.nickname || client.name || client.deviceName || 'Unknown device')}</span><span class="settings-scope-meta">${escapeHtml(detail)}</span></span>${settingsScopeCustomizationBadge(hasOverrides ? 1 : 0)}${deviceActive ? '<span class="settings-scope-dot"></span>' : ''}</button>`;
-        }
-        if (profileClients.length === 0) html += '<div class="settings-scope-empty" style="padding-left:2.2rem;">No devices yet</div>';
-        if (staleClients.length > 0) html += `<button type="button" class="settings-stale-toggle" onclick="toggleSettingsStaleDevices(event, decodeURIComponent('${encodeURIComponent(profile.id)}'))">${showStale ? 'Hide' : 'Show'} ${staleClients.length} device${staleClients.length === 1 ? '' : 's'} not seen in 7+ days</button>`;
-        return html;
-    }
 
-    function toggleSettingsHousehold(householdId) {
-        if (expandedSettingsHouseholds.has(householdId)) expandedSettingsHouseholds.delete(householdId);
-        else {
-            expandedSettingsHouseholds.clear();
-            expandedSettingsHouseholds.add(householdId);
-        }
-        renderSettingsScopeTree();
-    }
 
     function settingsLandingIcon(groupId) {
         const group = settingsLandingGroups.find(candidate => candidate.id === groupId);
         return group ? '<svg viewBox="0 0 24 24" aria-hidden="true">'+group.icon+'</svg>' : '';
     }
 
-    function toggleSettingsServer(event) {
-        event.stopPropagation();
-        settingsScopeServerExpanded = !settingsScopeServerExpanded;
-        renderSettingsScopeTree();
-    }
 
-    function toggleSettingsStaleDevices(event, profileId) {
-        event.stopPropagation();
-        if (expandedSettingsStaleDevices.has(profileId)) expandedSettingsStaleDevices.delete(profileId);
-        else expandedSettingsStaleDevices.add(profileId);
-        renderSettingsScopeTree();
-    }
 
-    function toggleSettingsPerson(event, profileId) {
-        event.stopPropagation();
-        if (expandedSettingsPeople.has(profileId)) expandedSettingsPeople.delete(profileId);
-        else expandedSettingsPeople.add(profileId);
-        renderSettingsScopeTree();
-    }
 
-    function expandSettingsScopeToProfile(profileId) {
-        const profile = profilesData.find(candidate => candidate.id === profileId);
-        if (!profile) return;
-        settingsScopeServerExpanded = true;
-        const householdId = profile.accountId || '__household__';
-        expandedSettingsHouseholds.add(householdId);
-        expandedSettingsPeople.add(profileId);
-    }
 
     async function selectSettingsScope(kind, profileId, clientId = '') {
-        if (kind === 'server') {
-            const selector = document.getElementById('userSelector');
-            if (selector) selector.value = '';
-            await handleUserChange('');
-            closeSettingsContextSheet();
+        const nextUser = kind === 'server' ? '' : profileId;
+        const nextClient = kind === 'device' ? clientId : '';
+        if (nextUser === selectedUserId && nextClient === selectedClientId) return;
+        if (settingsHasUnsavedChanges() && !confirm('Discard unsaved changes? Switching to another level throws them away.')) {
+            renderSettingsScope();
             return;
         }
-        const selector = document.getElementById('userSelector');
-        if (selector) selector.value = profileId;
-        await handleUserChange(profileId);
-        if (kind === 'device' && clientId) {
-            const clientSelector = document.getElementById('clientSelector');
-            if (clientSelector) clientSelector.value = clientId;
-            await handleClientChange(clientId);
-        }
-        closeSettingsContextSheet();
+        if (nextUser !== selectedUserId || !nextClient) await handleUserChange(nextUser);
+        if (nextClient) await handleClientChange(nextClient);
+        // Keep the level in the address so a reload or a shared link returns to it.
+        const url = new URL(window.location.href);
+        if (selectedUserId) url.searchParams.set('profileId', selectedUserId); else url.searchParams.delete('profileId');
+        if (selectedClientId) url.searchParams.set('clientId', selectedClientId); else url.searchParams.delete('clientId');
+        history.replaceState(history.state, '', url);
     }
 
     function stringifyDebugArg(arg) {
@@ -4168,12 +3359,6 @@
         originalClientSettings = null;
         clientsForUser = [];
 
-        const clientSelector = document.getElementById('clientSelector');
-        const identifyBtn = document.getElementById('identifyClientBtn');
-
-        // Always hide identify button when user changes (no client selected yet)
-        if (identifyBtn) identifyBtn.style.display = 'none';
-
         if (userId) {
             // Load user-specific settings
             try {
@@ -4197,24 +3382,13 @@
 
             // Recalculate whether profile has actual overrides (compare values, not just record existence)
             recalculateUserOverrides(userId);
-            updateUserDropdownIndicators();
 
-            // Show client selector if there are clients
-            if (clientsForUser.length > 0) {
-                clientSelector.innerHTML = `<option value="">No device (person defaults)</option>` +
-                    clientsForUser.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-            } else {
-                clientSelector.innerHTML = '<option value="">No devices</option>';
-            }
-            clientSelector.style.display = 'block';
         } else {
             userSettings = null;
             originalUserSettings = null;
-            clientSelector.innerHTML = '<option value="">Choose a person first</option>';
-            clientSelector.style.display = 'block';
         }
         renderSettings();
-        updateRevertButtonVisibility();
+        renderSettingsScope();
     }
 
     async function loadClientsForUser(userId) {
@@ -4572,8 +3746,8 @@
 
             userOverrides = nextUserOverrides;
             userOverrideDetails = nextUserOverrideDetails;
-            renderSettingsScopeTree();
-            updateRevertButtonVisibility();
+            renderSettingsScope();
+            renderSettingsScope();
         })();
         userOverrideRefreshPromise = refresh;
         try {
@@ -4586,7 +3760,6 @@
     async function handleClientChange(clientId) {
         overrideImpactNotice = null;
         selectedClientId = clientId;
-        const identifyBtn = document.getElementById('identifyClientBtn');
         if (clientId) {
             // Load client-specific settings
             try {
@@ -4607,17 +3780,12 @@
             }
             // Recalculate whether client has actual overrides (compare values, not just record existence)
             recalculateClientOverrides(clientId);
-            updateClientDropdownIndicators();
-            // Show identify button when a client is selected
-            if (identifyBtn) identifyBtn.style.display = 'inline-flex';
         } else {
             clientSettings = null;
             originalClientSettings = null;
-            // Hide identify button when no client selected
-            if (identifyBtn) identifyBtn.style.display = 'none';
         }
         renderSettings();
-        updateRevertButtonVisibility();
+        renderSettingsScope();
     }
 
     async function identifyClient() {
@@ -4644,57 +3812,14 @@
         }
     }
 
-    // Update revert button visibility based on selection and overrides
-    function updateRevertButtonVisibility() {
-        const revertBtn = document.getElementById('revertBtn');
-        const propagateBtn = document.getElementById('propagateBtn');
-        const propagateBtnLabel = document.getElementById('propagateBtnLabel');
-
-        let showRevert = false;
-        let hasOverrides = false;
-
-        if (selectedClientId && clientSettings) {
-            // Check if client has any overrides
-            hasOverrides = Object.keys(clientSettings).some(k => clientSettings[k] !== undefined && clientSettings[k] !== null);
-            showRevert = hasOverrides;
-        } else if (selectedUserId) {
-            // Check if user/profile has overrides
-            hasOverrides = userOverrides && userOverrides[selectedUserId];
-            showRevert = hasOverrides;
-        }
-
-        if (revertBtn) {
-            revertBtn.style.display = showRevert ? 'inline-flex' : 'none';
-            revertBtn.title = selectedClientId
-                ? 'Reset all device settings to profile defaults'
-                : 'Reset all profile settings to global defaults';
-        }
-
-        // Review button: show when child scopes have custom settings.
-        if (propagateBtn && isAdmin) {
-            let showPropagate = false;
-            if (!selectedClientId) {
-                if (!selectedUserId) {
-                    showPropagate = Object.values(userOverrides || {}).some(Boolean);
-                } else {
-                    showPropagate = clientsForUser.some(client => client.hasOverrides);
-                }
-            }
-            propagateBtn.style.display = showPropagate ? 'inline-flex' : 'none';
-            if (propagateBtnLabel) propagateBtnLabel.textContent = 'Review Customizations';
-            propagateBtn.title = selectedUserId
-                ? 'Review devices with settings that differ from this profile'
-                : 'Review profiles with settings that differ from server defaults';
-        }
-    }
 
     // Revert all settings to parent defaults (global for profile, profile for client)
     async function revertToGlobal() {
         const isClient = !!selectedClientId;
-        const target = isClient ? 'device' : 'profile';
-        const parentName = isClient ? 'profile' : 'global';
+        const target = isClient ? 'this device' : settingsProfileName(selectedUserId);
+        const parentName = isClient ? settingsProfileName(selectedUserId) + '’s settings' : 'the server defaults';
 
-        if (!confirm(`Are you sure you want to reset all ${target} settings to ${parentName} defaults? This cannot be undone.`)) {
+        if (!confirm(`Reset every setting changed for ${target}? It will follow ${parentName} again. This cannot be undone.`)) {
             return;
         }
 
@@ -4720,7 +3845,7 @@
             }
 
             if (response.ok) {
-                showToast(`${isClient ? 'Device' : 'Profile'} settings reset to ${parentName} defaults`);
+                showToast(`${isClient ? 'Device' : 'Person'} now follows ${parentName}`);
 
                 // Update local state
                 if (isClient) {
@@ -4729,17 +3854,14 @@
                     // Update client in the list
                     const clientInList = clientsForUser.find(c => c.id === selectedClientId);
                     if (clientInList) clientInList.hasOverrides = false;
-                    updateClientDropdownIndicators();
                 } else {
                     userSettings = null;
                     originalUserSettings = null;
                     // Update user overrides tracking
                     if (userOverrides) userOverrides[selectedUserId] = false;
-                    updateUserDropdownIndicators();
-                    updateClientDropdownIndicators(); // Update "Profile Defaults" indicator
                 }
 
-                updateRevertButtonVisibility();
+                renderSettingsScope();
                 renderSettings();
             } else {
                 const err = await response.text();
@@ -4755,7 +3877,6 @@
 
     // Open the explicit review flow for child scopes with custom settings.
     async function propagateSettings() {
-        closeSettingsContextSheet();
         if (selectedUserId) await openClientOverrideReview();
         else await openProfileOverrideReview();
     }
@@ -5481,7 +4602,6 @@
     }
 
     function reviewOverrideImpact() {
-        closeSettingsContextSheet();
         if (overrideImpactNotice?.level === 'profile') openClientOverrideReview();
         else openProfileOverrideReview();
     }
@@ -5625,17 +4745,15 @@
 
             if (propagateLevel === 'global') {
                 await recalculateAllUserOverrides();
-                updateUserDropdownIndicators();
             } else if (propagateLevel === 'profile') {
                 await recalculateAllClientOverrides();
-                updateClientDropdownIndicators();
             }
             if (shouldRenderAfterPropagation) {
                 renderSettings();
             }
-            updateRevertButtonVisibility();
+            renderSettingsScope();
             overrideImpactNotice = null;
-            renderSettingsScopeTree();
+            renderSettingsScope();
         } catch (e) {
             showToast('Failed to update parent defaults: ' + e.message, 'error');
         } finally {
@@ -5647,8 +4765,6 @@
 
     // Update the user dropdown to show/hide override indicators
     // No-ops: pip indicators removed from dropdowns
-    function updateUserDropdownIndicators() {}
-    function updateClientDropdownIndicators() {}
 
     // Check if user settings have any actual differences from global settings
     // This recalculates userOverrides based on actual value comparison, not just record existence
@@ -8066,7 +7182,6 @@
     // Close modal on Escape key
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
-            closeSettingsContextSheet();
             closeTestModal();
         }
     });
@@ -8784,9 +7899,7 @@ function safeProfileColor(c, fallback) {
 
             showToast(hiddenChannelsManager.mode === 'global' ? 'Hidden channels saved for all profiles' : 'Hidden channels saved successfully');
             closeHiddenChannelsManager();
-            updateUserDropdownIndicators();
-            updateClientDropdownIndicators();
-            updateRevertButtonVisibility();
+            renderSettingsScope();
             renderSettings();
             renderHiddenChannelsScopeManager();
         } catch (e) {
@@ -9097,8 +8210,8 @@ function safeProfileColor(c, fallback) {
                     recalculateClientOverrides(selectedClientId);
                     btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>';
                     showToast('Device settings saved successfully');
-                    updateRevertButtonVisibility();
-                    renderSettingsScopeTree();
+                    renderSettingsScope();
+                    renderSettingsScope();
                     updateSettingsSaveStatus();
                     announceSettingsSaved();
                     setTimeout(() => renderSettings(), 500);
@@ -9126,9 +8239,7 @@ function safeProfileColor(c, fallback) {
                     showToast('Settings saved successfully');
                     // Recalculate override status from actual values to ensure consistency
                     recalculateUserOverrides(selectedUserId);
-                    updateUserDropdownIndicators();
-                    updateClientDropdownIndicators();
-                    updateRevertButtonVisibility();
+                    renderSettingsScope();
                     setTimeout(() => renderSettings(), 500);
                     await updateClientSaveImpact();
                     renderSettings();
@@ -14267,15 +13378,6 @@ function safeProfileColor(c, fallback) {
         }
     }
 
-    async function loadSettingsScopeClients() {
-        try {
-            const response = await fetch(basePath + '/api/clients', { credentials: 'same-origin' });
-            settingsScopeClients = response.ok ? (await response.json() || []) : [];
-        } catch (e) {
-            console.warn('Failed to load devices for settings scope tree:', e);
-            settingsScopeClients = [];
-        }
-    }
 
     // Account management functions
     async function loadAccounts() {
@@ -15316,9 +14418,8 @@ function safeProfileColor(c, fallback) {
                     const hasOverrides = Object.keys(clientSettings).some(k => clientSettings[k] !== undefined && clientSettings[k] !== null);
                     const clientInList = clientsForUser.find(c => c.id === selectedClientId);
                     if (clientInList) clientInList.hasOverrides = hasOverrides;
-                    updateClientDropdownIndicators();
-                    updateRevertButtonVisibility();
-                    renderSettingsScopeTree();
+                    renderSettingsScope();
+                    renderSettingsScope();
                     updateSettingsSaveStatus();
                     announceSettingsSaved();
                 } else {
@@ -15340,9 +14441,7 @@ function safeProfileColor(c, fallback) {
                     showToast('User settings saved successfully');
                     // Recalculate override status from actual values to ensure consistency
                     recalculateUserOverrides(selectedUserId);
-                    updateUserDropdownIndicators();
-                    updateClientDropdownIndicators(); // Update "Profile Defaults" indicator
-                    updateRevertButtonVisibility();
+                    renderSettingsScope();
                     renderSettings(); // Re-render to update inherited field styling
                     await updateClientSaveImpact();
                     renderSettings();
@@ -15394,52 +14493,23 @@ function safeProfileColor(c, fallback) {
     }
     document.addEventListener('DOMContentLoaded', async () => {
         loadQualityPresetNames();
-        // Check for ?profileId= query param to pre-select a profile
-        const urlProfileId = new URLSearchParams(window.location.search).get('profileId');
-
+        // ?profileId= and ?clientId= open that level (selectSettingsScope keeps them current).
+        const params = new URLSearchParams(window.location.search);
+        const urlProfileId = params.get('profileId');
+        const urlClientId = params.get('clientId');
         if (isAdmin) {
             void loadHardwareAccelerationStatus();
-            await Promise.all([loadProfiles(), loadAccounts(), loadSettingsScopeClients(), loadTraktAccounts(), loadSimklAccounts(), loadLetterboxdLists(), loadMediaLibraries(), checkDefaultPassword()]);
-            const selector = document.getElementById('userSelector');
-            // Pre-select from query param if provided
-            if (urlProfileId && selector) {
-                const opt = Array.from(selector.options).find(o => o.value === urlProfileId);
-                if (opt) {
-                    expandSettingsScopeToProfile(urlProfileId);
-                    selector.value = urlProfileId;
-                    await handleUserChange(urlProfileId);
-                    return;
-                }
-            }
-            // Check if browser restored a selected user (form state restoration)
-            if (selector && selector.value) {
-                await handleUserChange(selector.value);
-                return; // handleUserChange will call renderSettings
-            }
-            // Recalculate all user overrides on initial load (compare actual values to global)
-            // This fixes the indicator showing for profiles with saved settings that match global
+            await Promise.all([loadProfiles(), loadAccounts(), loadTraktAccounts(), loadSimklAccounts(), loadLetterboxdLists(), loadMediaLibraries(), checkDefaultPassword()]);
+            // Compare actual values to the server defaults so the • marks are right.
             await recalculateAllUserOverrides();
         } else {
-            await Promise.all([loadProfiles(), loadSettingsScopeClients(), loadTraktAccounts(), loadMediaLibraries()]);
-            const selector = document.getElementById('userSelector');
-            // Pre-select from query param if provided
-            if (urlProfileId && selector) {
-                const opt = Array.from(selector.options).find(o => o.value === urlProfileId);
-                if (opt) {
-                    expandSettingsScopeToProfile(urlProfileId);
-                    selector.value = urlProfileId;
-                    selectedUserId = urlProfileId;
-                    await handleUserChange(urlProfileId);
-                    return;
-                }
-            }
-            // For non-admin, auto-select the first profile
-            if (selector && selector.options.length > 0) {
-                selectedUserId = selector.options[0].value;
-                selector.value = selectedUserId;
-                await handleUserChange(selectedUserId);
-                return; // handleUserChange will call renderSettings
-            }
+            await Promise.all([loadProfiles(), loadTraktAccounts(), loadMediaLibraries()]);
+        }
+        const startProfile = profilesData.find(profile => profile.id === urlProfileId)?.id || (isAdmin ? '' : profilesData[0]?.id || document.getElementById('userSelector')?.options[0]?.value || '');
+        if (startProfile) {
+            await handleUserChange(startProfile);
+            if (urlClientId && clientsForUser.some(client => client.id === urlClientId)) await handleClientChange(urlClientId);
+            return; // both render the page
         }
         renderSettings();
     });
@@ -15463,30 +14533,6 @@ function safeProfileColor(c, fallback) {
         settingsLevel = storedLevel;
         activeSettingsGroup = view === 'all' ? 'all' : (settingsLandingGroups.some(group => group.id === category) ? category : '');
         renderSettings();
-    });
-    document.addEventListener('keydown', event => {
-        const panel = document.getElementById('settingsScopePanel');
-        if (event.key === 'Escape') {
-            closeSettingsContextSheet();
-            return;
-        }
-        if (event.key !== 'Tab' || !panel?.classList.contains('open')) return;
-        const focusable = Array.from(panel.querySelectorAll('button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-            .filter(element => element.getClientRects().length > 0);
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-        }
-    });
-    window.addEventListener('resize', () => {
-        const panel = document.getElementById('settingsScopePanel');
-        if (panel?.classList.contains('open')) positionSettingsScopePanel(panel);
     });
     window.addEventListener('beforeunload', event => {
         if (!settingsHasUnsavedChanges()) return;

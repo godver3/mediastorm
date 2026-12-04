@@ -67,7 +67,7 @@ func TestLibraryTemplateDirectsRemoteAccountsToIntegrations(t *testing.T) {
 		t.Fatalf("read library template: %v", err)
 	}
 	source := string(templateBytes)
-	if !strings.Contains(source, `Accounts are managed on the <a href="{{.BasePath}}/integrations">Integrations page</a>.`) {
+	if !strings.Contains(source, `Accounts are managed on the <a class="library-page-link" href="{{.BasePath}}/integrations">Integrations page</a>.`) {
 		t.Fatal("library template does not direct remote account management to Integrations")
 	}
 	if strings.Contains(source, "Accounts are managed on the Tools page.") {
@@ -453,7 +453,6 @@ func TestAdminSettingsUsesCategoryAndDetailProgressiveDisclosure(t *testing.T) {
 		`container.querySelectorAll('.section.open')`,
 		`function handleSettingsSectionKeydown(event, header)`,
 		`const firstMatch = filteredSections.values().next().value;`,
-		`propagateBtnLabel.textContent = 'Review Customizations'`,
 		`if (settingsLevel === 'basic') return !advancedSections.has(sectionKey);`,
 	} {
 		if !strings.Contains(source, marker) {
@@ -536,8 +535,6 @@ func TestAdminSettingsDesktopCommandBarKeepsAllDetailLabelsVisible(t *testing.T)
 		`width: max-content;`,
 		`min-width: max-content;`,
 		`white-space: nowrap;`,
-		`flex: 1 1 160px;`,
-		`.settings-command-bar .settings-context-trigger-desktop > span { min-width: 0; }`,
 		`id="settingsEssentialBtn"`,
 		`id="settingsBasicBtn"`,
 		`id="settingsAdvancedBtn"`,
@@ -548,7 +545,7 @@ func TestAdminSettingsDesktopCommandBarKeepsAllDetailLabelsVisible(t *testing.T)
 	}
 }
 
-func TestAdminSettingsSupportsAllViewAndClosesScopeBeforeCustomizationReview(t *testing.T) {
+func TestAdminSettingsSupportsAllView(t *testing.T) {
 	settingsBytes, err := adminTemplates.ReadFile("admin_templates/settings.html")
 	if err != nil {
 		t.Fatalf("read settings template: %v", err)
@@ -565,17 +562,6 @@ func TestAdminSettingsSupportsAllViewAndClosesScopeBeforeCustomizationReview(t *
 			t.Fatalf("settings template missing all-settings marker %q", marker)
 		}
 	}
-	for _, functionName := range []string{"propagateSettings", "reviewOverrideImpact"} {
-		start := strings.Index(settingsSource, "function "+functionName+"(")
-		if start < 0 {
-			t.Fatalf("settings template missing %s", functionName)
-		}
-		end := strings.Index(settingsSource[start:], "\n    }")
-		if end < 0 || !strings.Contains(settingsSource[start:start+end], "closeSettingsContextSheet();") {
-			t.Fatalf("%s does not close the current-scope menu before opening customization review", functionName)
-		}
-	}
-
 	baseBytes, err := adminTemplates.ReadFile("admin_templates/base.html")
 	if err != nil {
 		t.Fatalf("read base template: %v", err)
@@ -592,31 +578,6 @@ func TestAdminSettingsSupportsAllViewAndClosesScopeBeforeCustomizationReview(t *
 	} {
 		if !strings.Contains(settingsSource, marker) {
 			t.Fatalf("settings page missing in-page category navigation marker %q", marker)
-		}
-	}
-}
-
-func TestAdminSettingsMobileScopeControlsShowClearState(t *testing.T) {
-	templateBytes, err := adminTemplates.ReadFile("admin_templates/settings.html")
-	if err != nil {
-		t.Fatalf("read settings template: %v", err)
-	}
-	source := string(templateBytes)
-
-	for _, marker := range []string{
-		`class="settings-scope-control-label">Person</span>`,
-		`class="settings-scope-control-label">Device</span>`,
-		`<option value="">Choose a person</option>`,
-		`<option value="">Choose a device</option>`,
-		`clientSelector.innerHTML = '<option value="">Choose a person first</option>';`,
-		`clientSelector.innerHTML = '<option value="">No devices</option>';`,
-		`.settings-scope-select-wrap.active {`,
-		`grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr) 18px;`,
-		`.settings-scope-select-wrap::after {`,
-		`.settings-view-compact { align-self: flex-start; justify-content: flex-start;`,
-	} {
-		if !strings.Contains(source, marker) {
-			t.Fatalf("settings template missing clear mobile-scope marker %q", marker)
 		}
 	}
 }
@@ -1399,24 +1360,6 @@ func TestAdminDashboardStylesOnlyActiveStreamScrollbar(t *testing.T) {
 	} {
 		if !strings.Contains(source, marker) {
 			t.Fatalf("status template missing scoped active-stream scrollbar marker %q", marker)
-		}
-	}
-}
-
-func TestAdminSettingsScopeOptionsKeepDarkThemeContrast(t *testing.T) {
-	templateBytes, err := adminTemplates.ReadFile("admin_templates/settings.html")
-	if err != nil {
-		t.Fatalf("read settings template: %v", err)
-	}
-	source := string(templateBytes)
-
-	for _, marker := range []string{
-		`.settings-scope-select-wrap option {`,
-		`background: var(--bg-secondary);`,
-		`color: var(--text-primary);`,
-	} {
-		if !strings.Contains(source, marker) {
-			t.Fatalf("settings template missing scope-option contrast marker %q", marker)
 		}
 	}
 }

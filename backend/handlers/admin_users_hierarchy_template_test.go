@@ -126,7 +126,10 @@ func TestToolsPageOmitsObsoleteDeviceManagementNotice(t *testing.T) {
 	}
 }
 
-func TestAdminSettingsUsesHierarchyScopeTree(t *testing.T) {
+// The scope card mirrors the Live TV lineup header: pickers, a clickable
+// inheritance trail, a plain-language explanation and the level's actions,
+// always on screen rather than behind a popover.
+func TestAdminSettingsUsesInlineScopeCard(t *testing.T) {
 	templateBytes, err := adminTemplates.ReadFile("admin_templates/settings.html")
 	if err != nil {
 		t.Fatalf("read settings template: %v", err)
@@ -134,56 +137,39 @@ func TestAdminSettingsUsesHierarchyScopeTree(t *testing.T) {
 	source := string(templateBytes)
 
 	for _, marker := range []string{
-		`id="settingsScopeTree" class="settings-scope-tree settings-scope-tree-storage"`,
-		`class="settings-scope-bar"`,
-		`id="settingsServerScopeBtn"`,
-		`id="userSelector" aria-label="Person"`,
-		`id="clientSelector" aria-label="Device"`,
-		`function updateSettingsScopeBarState()`,
-		`function renderSettingsScopeTree()`,
-		`function renderSettingsPersonScope(profile)`,
+		`<section class="ss-card" id="settingsScope"`,
+		`id="userSelector"`,
+		`id="settingsDevicePick" hidden`,
+		`id="clientSelector"`,
+		`id="settingsScopeTrail"`,
+		`id="settingsScopeExplain"`,
+		`id="settingsScopeCount"`,
+		`Reset this level…`,
+		`function renderSettingsScope()`,
 		`function selectSettingsScope(kind, profileId, clientId = '')`,
-		`function toggleSettingsServer(event)`,
-		`function toggleSettingsPerson(event, profileId)`,
-		`function expandSettingsScopeToProfile(profileId)`,
-		`settingsScopeServerExpanded = true;`,
-		`expandedSettingsHouseholds.add(householdId);`,
-		`expandSettingsScopeToProfile(urlProfileId);`,
-		`let settingsScopeServerExpanded = false;`,
-		`class="settings-scope-server-line"`,
-		`client.nickname || client.name || client.deviceName || 'Unknown device'`,
+		`if (settingsHasUnsavedChanges() && !confirm(`,
+		`url.searchParams.set('clientId', selectedClientId)`,
+		`const urlClientId = params.get('clientId');`,
 		`const STALE_SETTINGS_DEVICE_AGE_MS = 7 * 24 * 60 * 60 * 1000`,
 		`function isSettingsDeviceStale(client)`,
 		`not seen in 7+ days`,
-		`loadSettingsScopeClients()`,
 		`id="settingsSearch" class="form-input" placeholder="Search settings..." autocomplete="off"`,
 		`readonly aria-autocomplete="none"`,
 		`function handleSettingsSearchInput(input)`,
 		`data-bwignore="true" data-protonpass-ignore="true" data-form-type="other"`,
-		`clientSelector.disabled = !selectedUserId || clientsForUser.length === 0;`,
 	} {
 		if !strings.Contains(source, marker) {
-			t.Fatalf("settings template missing hierarchy scope marker %q", marker)
+			t.Fatalf("settings template missing scope-card marker %q", marker)
 		}
 	}
 
-	if strings.Contains(source, `<select id="userSelector" hidden`) ||
-		strings.Contains(source, `<select id="clientSelector" hidden`) {
-		t.Fatal("settings page hides the approved horizontal scope selectors")
+	for _, gone := range []string{`settingsScopePanel`, `openSettingsContextSheet`, `renderSettingsScopeTree`, `settingsHouseholdSelector`} {
+		if strings.Contains(source, gone) {
+			t.Fatalf("settings template still has the old scope popover/tree (%q)", gone)
+		}
 	}
 	if strings.Contains(source, `name="mediastorm-settings-filter"`) {
 		t.Fatal("settings search retains a stable field name that autofill can target")
-	}
-	if strings.Contains(source, `const selectingCurrentPerson =`) {
-		t.Fatal("selecting a person still toggles that person's device branch")
-	}
-	if strings.Contains(source, `households.forEach(account => expandedSettingsHouseholds.add(account.id))`) {
-		t.Fatal("settings households are still expanded on initial render")
-	}
-	if strings.Contains(source, `.settings-scope-tree::-webkit-scrollbar`) ||
-		strings.Contains(source, `max-height: calc(100vh - 92px)`) ||
-		strings.Contains(source, `.settings-scope-tree { max-height:`) {
-		t.Fatal("settings scope hierarchy still creates an internal scroll container")
 	}
 }
 
@@ -195,13 +181,8 @@ func TestAdminSettingsSurfacesAndReviewsScopedCustomizations(t *testing.T) {
 	source := string(templateBytes)
 
 	for _, marker := range []string{
-		`class="settings-scope-custom"`,
-		`function profileCustomizationCount(profileId)`,
-		`function settingsScopeCustomizationBadge(count, label = 'custom')`,
-		`Review Customizations`,
 		`Review profile customizations`,
 		`Review device customizations`,
-		`Use Parent Defaults`,
 		`function updateProfileSaveImpact(changedGroupKeys)`,
 		`function updateClientSaveImpact()`,
 		`class="settings-impact-banner"`,
@@ -211,7 +192,6 @@ func TestAdminSettingsSurfacesAndReviewsScopedCustomizations(t *testing.T) {
 		`function clientSettingsUrl(clientId, userId)`,
 		`showToast('Device settings saved successfully')`,
 		`function settingsSectionCustomizationCount(sectionKey)`,
-		`function settingsGroupCustomizationCount(groupId)`,
 		`function buildProfileOverrideDetails(settings)`,
 		`function hasOwnAtPath(obj, path)`,
 		`{ key: 'ranking', groupKey: 'ranking' }`,
