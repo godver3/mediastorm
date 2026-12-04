@@ -2,17 +2,14 @@
 {{define "title"}}Sports Hub - mediastorm{{end}}
 {{define "styles"}}
 <style>
-.sports-settings { max-width: 1100px; margin: 0 auto; }
-.sports-settings h1 { margin-bottom: .5rem; }
-.sports-intro, .sports-panel p, .sports-status { color: var(--text-secondary); }
-.sports-intro { margin-bottom: 1.5rem; }
-.sports-panel { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 1.5rem; padding: 1.5rem; }
+.sports-panel p, .sports-status { color: var(--text-secondary); }
+.sports-panel { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); margin-bottom: 1rem; padding: 0.9rem 1rem; }
 .sports-panel h2 { font-size: 1.2rem; margin: 0 0 .5rem; }
 .sports-panel h3 { font-size: 1rem; margin: 1.25rem 0 .75rem; }
 .sports-profile-head, .sports-toolbar, .sports-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .sports-profile-head { justify-content: space-between; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
 .sports-profile-head p { max-width: 58ch; }
-.sports-settings select, .sports-settings input[type=search] { min-height: 44px; padding: .65rem .8rem; color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px; width: 100%; }
+.sports-settings select, .sports-settings input[type=search] { width: 100%; }
 .sports-profile-select { min-width: 220px; }
 .sports-settings label { font-size: .9rem; }
 .sports-profile-select label, .sports-toolbar > label { display: grid; gap: .4rem; }
@@ -53,12 +50,6 @@
 .sports-availability-tools p { margin: 0; margin-right: auto; }
 #sports-availability { max-height: 540px; }
 @media(max-width:600px) { .sports-sport-heading { padding: .25rem .65rem; gap: .5rem; } .sports-sport-children { padding-left: 2rem; } }
-html { scrollbar-color: var(--text-muted) var(--bg-primary); scrollbar-width: thin; }
-.sports-settings * { scrollbar-color: var(--text-muted) var(--bg-secondary); scrollbar-width: thin; }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: var(--bg-primary); }
-::-webkit-scrollbar-thumb { background: var(--text-muted); border: 2px solid var(--bg-primary); border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
 .sports-server { scroll-margin-top: 80px; }
 .sports-sport-icon { width: 22px; height: 22px; flex: 0 0 22px; color: var(--text-secondary); }
 .sports-sport-toggle { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; }
@@ -77,12 +68,17 @@ html { scrollbar-color: var(--text-muted) var(--bg-primary); scrollbar-width: th
 {{end}}
 {{define "content"}}
 <div class="sports-settings">
+<div class="page-header" data-page-group="Settings">
+<div class="page-header-copy">
+<div class="page-kicker">Live TV &amp; sports</div>
 <h1>Sports Hub</h1>
-<p class="sports-intro">{{if .IsAdmin}}Favorites apply to the selected profile. Sport availability applies server-wide to every profile.{{else}}Choose what appears in each profile’s Following view.{{end}}</p>
+<p>{{if .IsAdmin}}Favorites apply to the selected profile. Sport availability applies server-wide to every profile.{{else}}Choose what appears in each profile’s Following view.{{end}}</p>
+</div>
+</div>
 <details class="sports-panel sports-section" id="sports-profile-section" open><summary id="sports-profile-title">Profile favorites <span>Per profile · only the selected profile</span></summary>
 <div class="sports-profile-head">
 <div><p>Choose a profile, then follow sports, leagues, or teams. Saving favorites changes only that profile’s Following view.</p></div>
-<div class="sports-profile-select"><label for="sports-profile">Editing profile<select id="sports-profile" disabled><option value="">Choose a profile</option>{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label></div>
+<div class="sports-profile-select"><label for="sports-profile">Editing profile<select class="form-select" id="sports-profile" disabled><option value="">Choose a profile</option>{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label></div>
 </div>
 <fieldset id="sports-profile-fields" disabled>
 <div class="sports-tabs" role="group" aria-label="Favorite type">
@@ -90,17 +86,17 @@ html { scrollbar-color: var(--text-muted) var(--bg-primary); scrollbar-width: th
 <button type="button" id="sports-tab-leagues" aria-pressed="true" aria-controls="sports-panel-leagues">Leagues</button>
 <button type="button" id="sports-tab-teams" aria-pressed="false" aria-controls="sports-panel-teams">Teams</button>
 </div>
-<div class="sports-toolbar"><label>Browse sport<select id="sports-filter"><option value="">All sports</option></select></label><label><span>Show favorites</span><span><input id="sports-selected-only" type="checkbox"> Selected only</span></label></div>
+<div class="sports-toolbar"><label>Browse sport<select class="form-select" id="sports-filter"><option value="">All sports</option></select></label><label><span>Show favorites</span><span><input id="sports-selected-only" type="checkbox"> Selected only</span></label></div>
 <div id="sports-panel-sports" hidden><p>Follow all events in a sport.</p><div id="sports-pins" class="sports-options sports-list"></div></div>
-<div id="sports-panel-leagues"><label for="sports-league-search">Find a league</label><input id="sports-league-search" type="search" placeholder="Search leagues" autocomplete="off"><div id="sports-follows" class="sports-options sports-list"></div></div>
-<div id="sports-panel-teams" hidden><h3>Favorite teams</h3><div class="sports-toolbar"><label>League<select id="sports-team-league"><option value="">All leagues</option></select></label><label for="sports-team-search">Find a team<input id="sports-team-search" type="search" placeholder="Search teams or leagues" autocomplete="off"></label></div><p id="sports-team-status" class="sports-status" role="status" aria-live="polite"></p><div id="sports-teams" class="sports-options sports-list"></div><div class="sports-actions"><button type="button" class="btn btn-secondary" id="sports-reload-teams">Retry team lists</button></div><p class="sports-status">Team lists are available for team-based leagues. Other sports can be followed by sport or competition.</p></div>
+<div id="sports-panel-leagues"><label for="sports-league-search">Find a league</label><input class="form-input" id="sports-league-search" type="search" placeholder="Search leagues" autocomplete="off"><div id="sports-follows" class="sports-options sports-list"></div></div>
+<div id="sports-panel-teams" hidden><h3>Favorite teams</h3><div class="sports-toolbar"><label>League<select class="form-select" id="sports-team-league"><option value="">All leagues</option></select></label><label for="sports-team-search">Find a team<input class="form-input" id="sports-team-search" type="search" placeholder="Search teams or leagues" autocomplete="off"></label></div><p id="sports-team-status" class="sports-status" role="status" aria-live="polite"></p><div id="sports-teams" class="sports-options sports-list"></div><div class="sports-actions"><button type="button" class="btn btn-secondary" id="sports-reload-teams">Retry team lists</button></div><p class="sports-status">Team lists are available for team-based leagues. Other sports can be followed by sport or competition.</p></div>
 </fieldset>
 <div class="sports-savebar"><div id="sports-summary" class="sports-summary" aria-live="polite">Choose a profile to begin.</div><div class="sports-actions"><button type="button" class="btn btn-primary" id="sports-save-profile" disabled>Save favorites</button><button type="button" class="btn btn-secondary" id="sports-reload-profile" disabled>Reload favorites</button></div><p id="sports-profile-status" class="sports-status" role="status" aria-live="polite">Loading sports…</p></div>
 </details>
 {{if .IsAdmin}}
 <details class="sports-panel sports-server sports-section" id="sports-server"><summary>Server league availability <span>Server-wide · affects every profile</span></summary>
 <p>Select a sport to enable or disable all its leagues, or choose leagues individually. All leagues are enabled by default.</p>
-<label for="sports-server-search">Find a league</label><input type="search" id="sports-server-search" placeholder="Search server leagues">
+<label for="sports-server-search">Find a league</label><input class="form-input" type="search" id="sports-server-search" placeholder="Search server leagues">
 <fieldset id="sports-server-fields" disabled><label><input type="checkbox" id="sports-server-enabled"> Enable background sports updates</label><p>Server-wide: turn off to stop automatic score polling and team syncing. Your league selections are kept. Hiding Sports Hub in a device menu does not change this setting.</p><div class="sports-availability-tools"><p id="sports-availability-count" aria-live="polite"></p><button type="button" class="btn btn-secondary" id="sports-enable-all">Select all</button><button type="button" class="btn btn-secondary" id="sports-disable-all">Deselect all</button></div><div id="sports-availability" class="sports-list"></div></fieldset>
 <div class="sports-actions"><button type="button" class="btn btn-primary" id="sports-save-server" disabled>Save availability</button><button type="button" class="btn btn-secondary" id="sports-reload-server">Reload</button></div>
 <p id="sports-server-status" class="sports-status" role="status" aria-live="polite">Loading league availability…</p>
