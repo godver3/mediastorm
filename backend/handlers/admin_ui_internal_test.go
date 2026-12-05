@@ -501,11 +501,10 @@ func TestAdminSettingsDesktopCommandBarKeepsAllDetailLabelsVisible(t *testing.T)
 	for _, marker := range []string{
 		`.settings-command-bar {`,
 		`display: flex;`,
-		`grid-template-columns: repeat(3, max-content);`,
+		`grid-template-columns: repeat(2, max-content);`,
 		`width: max-content;`,
 		`min-width: max-content;`,
 		`white-space: nowrap;`,
-		`id="settingsEssentialBtn"`,
 		`id="settingsBasicBtn"`,
 		`id="settingsAdvancedBtn"`,
 	} {

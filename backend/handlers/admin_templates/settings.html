@@ -825,7 +825,7 @@
     outline-offset: 2px;
 }
 
-.settings-level-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; padding: 0.2rem; border-radius: 8px; background: var(--bg-tertiary); }
+.settings-level-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; padding: 0.2rem; border-radius: 8px; background: var(--bg-tertiary); }
 .settings-level-btn:disabled {
     cursor: not-allowed;
     opacity: 0.42;
@@ -940,7 +940,7 @@
 
 .settings-command-bar .settings-level-switch {
     display: grid;
-    grid-template-columns: repeat(3, max-content);
+    grid-template-columns: repeat(2, max-content);
     flex: 0 0 auto;
     width: max-content;
     height: 48px;
@@ -1505,7 +1505,6 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
             <input type="search" id="settingsSearch" class="form-input" placeholder="Search settings..." autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Search every setting" readonly aria-autocomplete="none" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" onpointerdown="activateSettingsSearch(this)" onkeydown="activateSettingsSearch(this)" onbeforeinput="activateSettingsSearch(this)" oninput="handleSettingsSearchInput(this)">
         </label>
         <div class="settings-level-switch" aria-label="Settings detail level">
-            <button id="settingsEssentialBtn" class="settings-level-btn" type="button" disabled aria-disabled="true">Essential</button>
             <button id="settingsBasicBtn" class="settings-level-btn" type="button" onclick="setSettingsLevel('basic')">Basic</button>
             <button id="settingsAdvancedBtn" class="settings-level-btn" type="button" onclick="setSettingsLevel('advanced')">Advanced</button>
         </div>
@@ -1541,7 +1540,6 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     <div class="ss-mobile-level">
         <span class="ss-muted">Settings view</span>
         <div class="settings-level-switch" aria-label="Mobile settings detail level">
-            <button id="settingsMobileEssentialBtn" class="settings-level-btn" type="button" disabled aria-disabled="true">Essential</button>
             <button id="settingsMobileBasicBtn" class="settings-level-btn" type="button" onclick="setSettingsLevel('basic')">Basic</button>
             <button id="settingsMobileAdvancedBtn" class="settings-level-btn" type="button" onclick="setSettingsLevel('advanced')">Advanced</button>
         </div>
@@ -2015,22 +2013,16 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
                 return '<button type="button" class="settings-category-btn '+(isActive ? 'active' : '')+'"'+(isActive ? ' aria-current="page"' : '')+' onclick="setSettingsGroup(\''+group.id+'\')"><span class="settings-category-btn-copy"><span>'+group.label+'</span>'+renderCustomizationCount(customizationCount)+'</span></button>';
             }).join('') + allButton;
         }
-        const essentialButton = document.getElementById('settingsEssentialBtn');
         const basicButton = document.getElementById('settingsBasicBtn');
         const advancedButton = document.getElementById('settingsAdvancedBtn');
-        const mobileEssentialButton = document.getElementById('settingsMobileEssentialBtn');
         const mobileBasicButton = document.getElementById('settingsMobileBasicBtn');
         const mobileAdvancedButton = document.getElementById('settingsMobileAdvancedBtn');
-        essentialButton?.classList.toggle('active', settingsLevel === 'essentials');
         basicButton?.classList.toggle('active', settingsLevel === 'basic');
         advancedButton?.classList.toggle('active', settingsLevel === 'advanced');
-        mobileEssentialButton?.classList.toggle('active', settingsLevel === 'essentials');
         mobileBasicButton?.classList.toggle('active', settingsLevel === 'basic');
         mobileAdvancedButton?.classList.toggle('active', settingsLevel === 'advanced');
-        essentialButton?.setAttribute('aria-pressed', String(settingsLevel === 'essentials'));
         basicButton?.setAttribute('aria-pressed', String(settingsLevel === 'basic'));
         advancedButton?.setAttribute('aria-pressed', String(settingsLevel === 'advanced'));
-        mobileEssentialButton?.setAttribute('aria-pressed', String(settingsLevel === 'essentials'));
         mobileBasicButton?.setAttribute('aria-pressed', String(settingsLevel === 'basic'));
         mobileAdvancedButton?.setAttribute('aria-pressed', String(settingsLevel === 'advanced'));
         const help = document.getElementById('settingsLevelHelp');
