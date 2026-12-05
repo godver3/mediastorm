@@ -2149,3 +2149,89 @@ func TestStrongTitleIdentityKeepsYearInReleaseTitle(t *testing.T) {
 		t.Fatal("catalog year suffix should still be ignored")
 	}
 }
+
+// German titles from metadata carry umlauts that release names spell out.
+func TestResults_GermanUmlautTitle(t *testing.T) {
+	results := []models.NZBResult{
+		{Title: "Harry.Potter.und.der.Orden.des.Phoenix.2007.German.DD51.DL.1080p.BluRay.VC1.REMUX-JJ"},
+		{Title: "Harry.Potter.und.der.Orden.des.Phonix.2007.German.1080p.BluRay.x264-GRP"},
+		{Title: "Harry.Potter.und.der.Halbblutprinz.2009.German.1080p.BluRay.x264-GRP"},
+	}
+	opts := Options{
+		ExpectedTitle:   "Harry Potter and the Order of the Phoenix",
+		ExpectedYear:    2007,
+		IsMovie:         true,
+		AlternateTitles: []string{"Harry Potter und der Orden des Phönix"},
+	}
+	filtered := Results(results, opts)
+	if len(filtered) != 2 || filtered[0].Title != results[0].Title || filtered[1].Title != results[1].Title {
+		t.Fatalf("filtered = %v", filtered)
+	}
+}
+
+func TestGermanTransliteration(t *testing.T) {
+	for in, want := range map[string]string{
+		"Harry Potter und der Orden des Phönix": "Harry Potter und der Orden des Phoenix",
+		"Ärger über Straße":                     "Aerger ueber Strasse",
+		"Phönix":                               "Phoenix", // decomposed ö
+		"Amélie":                                "Amélie",
+	} {
+		if got := GermanTransliteration(in); got != want {
+			t.Errorf("GermanTransliteration(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// German film series releases often carry the language tag before the year or
+// the installment number inside the title.
+func TestResults_GermanSeriesReleaseNames(t *testing.T) {
+	results := []models.NZBResult{
+		{Title: "Harry.Potter.und.der.Orden.des.Phoenix.GERMAN.2007.AC3.DVDRiP.x264-STARDUST"},
+		{Title: "Harry.Potter.5.und.der.Orden.des.Phoenix.2007.German.DL.1080p.BluRay.x264-oWn"},
+		{Title: "Harry.Potter.5.und.der.Orden.des.Phoenix.German.DL.2007.1080p.BluRay.x264-WARNER"},
+	}
+	opts := Options{
+		ExpectedTitle:   "Harry Potter and the Order of the Phoenix",
+		ExpectedYear:    2007,
+		IsMovie:         true,
+		AlternateTitles: []string{"Harry Potter 5", "Harry Potter Year 5", "Harry Potter und der Orden des Phönix"},
+	}
+	if filtered := Results(results, opts); len(filtered) != len(results) {
+		t.Fatalf("filtered = %v", filtered)
+	}
+}
+
+func TestHasInsertedSequelNumber(t *testing.T) {
+	for _, tc := range []struct {
+		parsed, expected string
+		want             bool
+	}{
+		{"harry potter 5 und der orden des phoenix", "harry potter und der orden des phoenix", true},
+		{"mission impossible 4 phantom protokoll", "mission impossible phantom protokoll", true},
+		{"rocky 2", "rocky", false},                   // a trailing number is another film
+		{"2 fast 2 furious", "fast 2 furious", false}, // the number leads the title
+		{"ocean 12 heist", "ocean 12 heist", false},
+		{"harry potter 5 und der orden des phoenix", "harry potter und der halbblutprinz", false},
+	} {
+		if got := hasInsertedSequelNumber(tc.parsed, tc.expected); got != tc.want {
+			t.Errorf("hasInsertedSequelNumber(%q, %q) = %v, want %v", tc.parsed, tc.expected, got, tc.want)
+		}
+	}
+}
+
+// Language words in the title itself are not a language tag.
+func TestResults_LanguageWordInTitle(t *testing.T) {
+	for _, tc := range []struct {
+		title, expected string
+		year            int
+	}{
+		{"The.French.Dispatch.GERMAN.2021.1080p.BluRay.x264-GRP", "The French Dispatch", 2021},
+		{"French.Kiss.GERMAN.1995.1080p.BluRay.x264-GRP", "French Kiss", 1995},
+		{"The.French.Connection.1971.German.DL.1080p.BluRay.x264-GRP", "The French Connection", 1971},
+	} {
+		filtered := Results([]models.NZBResult{{Title: tc.title}}, Options{ExpectedTitle: tc.expected, ExpectedYear: tc.year, IsMovie: true})
+		if len(filtered) != 1 {
+			t.Errorf("%s rejected for %q", tc.title, tc.expected)
+		}
+	}
+}

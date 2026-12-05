@@ -38,7 +38,7 @@ func TestPolishReproductionHydratedAliasPriority(t *testing.T) {
 			opts.AlternateTitles = []string{"Moana", "Moana Alternate", "VAIANA"}
 		}
 		t.Run(name, func(t *testing.T) {
-			search, identities, _ := svc.resolveSearchTitles(t.Context(), opts, "pol", 1)
+			search, identities, _ := svc.resolveSearchTitles(t.Context(), opts, "pol", nil, 1)
 			t.Logf("pol preference, one alternate slot: queries=%v; filter identities=%v", search, identities)
 			if !slices.Contains(search, "VAIANA") {
 				t.Error("Polish alias is missing from outbound queries despite being available")
@@ -139,7 +139,7 @@ func TestPreferredMetadataTitleReservesSearchBudget(t *testing.T) {
 			svc := &Service{metadata: &preferredTitleMetadata{preferred: tc.preferred, fail: tc.fail}}
 			opts := SearchOptions{Query: tc.query, MediaType: "movie", IsAnime: tc.anime,
 				AlternateTitles: []string{"Moana", "Unrelated Alias", "Vaiana"}}
-			got, identities, _ := svc.resolveSearchTitles(t.Context(), opts, "pol", tc.limit)
+			got, identities, _ := svc.resolveSearchTitles(t.Context(), opts, "pol", nil, tc.limit)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("queries=%v, want %v", got, tc.want)
 			}

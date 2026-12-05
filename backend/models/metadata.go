@@ -50,13 +50,16 @@ type Rating struct {
 }
 
 type Title struct {
-	ID                string      `json:"id"`
-	Name              string      `json:"name"`
-	OriginalName      string      `json:"originalName,omitempty"`
-	AlternateTitles   []string    `json:"alternateTitles,omitempty"`
-	Overview          string      `json:"overview"`
-	Year              int         `json:"year"`
-	Language          string      `json:"language"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	OriginalName    string   `json:"originalName,omitempty"`
+	AlternateTitles []string `json:"alternateTitles,omitempty"`
+	Overview        string   `json:"overview"`
+	Year            int      `json:"year"`
+	Language        string   `json:"language"`
+	// OriginalLanguage is the title's original spoken language (ISO 639).
+	// Language is the metadata language for TVDB titles, so it is not that.
+	OriginalLanguage  string      `json:"originalLanguage,omitempty"`
 	CountryCode       string      `json:"countryCode,omitempty"` // Original production country (ISO 3166 where available)
 	Poster            *Image      `json:"poster,omitempty"`
 	TextPoster        *Image      `json:"textPoster,omitempty"` // Original poster with text (preserved when Poster is overridden with textless)

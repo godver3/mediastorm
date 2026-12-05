@@ -6750,6 +6750,71 @@ func (s *Service) MovieDetails(ctx context.Context, req models.MovieDetailsQuery
 	return s.movieDetailsInternal(ctx, req, true)
 }
 
+// OriginalLanguage returns the language a title was originally made in
+// (ISO 639; "" when unknown). TVDB titles carry the metadata language in
+// Language, not this. It comes from TMDB's original_language by the title's
+// TMDB ID, else from TVDB's own record, and is cached either way, misses
+// included, so callers that need it (release ranking, anime detection) can
+// ask for every search.
+func (s *Service) OriginalLanguage(ctx context.Context, title *models.Title) string {
+	if title == nil {
+		return ""
+	}
+	if lang := strings.TrimSpace(title.OriginalLanguage); lang != "" {
+		return lang
+	}
+	if strings.HasPrefix(title.ID, "tmdb:") {
+		// TMDB titles keep the original language in Language.
+		return strings.TrimSpace(title.Language)
+	}
+	kind := "movie"
+	if title.MediaType == "series" {
+		kind = "tv"
+	}
+	cacheID := cacheKey("original-language", "v1", kind, strconv.FormatInt(title.TMDBID, 10), strconv.FormatInt(title.TVDBID, 10))
+	var cached struct{ Language string }
+	if s.cache != nil {
+		if ok, _ := s.cache.get(cacheID, &cached); ok {
+			return cached.Language
+		}
+	}
+	lang := s.lookupOriginalLanguage(ctx, title, kind)
+	if s.cache != nil && ctx.Err() == nil {
+		cached.Language = lang
+		_ = s.cache.set(cacheID, cached)
+	}
+	return lang
+}
+
+func (s *Service) lookupOriginalLanguage(ctx context.Context, title *models.Title, kind string) string {
+	if title.TMDBID > 0 && s.tmdb != nil && s.tmdb.isConfigured() {
+		var tmdbTitle *models.Title
+		var err error
+		if kind == "tv" {
+			tmdbTitle, err = s.tmdb.seriesDetails(ctx, title.TMDBID)
+		} else {
+			tmdbTitle, err = s.tmdb.movieDetails(ctx, title.TMDBID)
+		}
+		if err == nil && tmdbTitle != nil {
+			// Cache entries from before OriginalLanguage existed have it in
+			// Language only.
+			if lang := strings.TrimSpace(firstNonEmpty(tmdbTitle.OriginalLanguage, tmdbTitle.Language)); lang != "" {
+				return lang
+			}
+		}
+	}
+	if title.TVDBID > 0 && s.client != nil && s.client.isConfigured() {
+		if kind == "tv" {
+			if ext, err := s.cachedSeriesExtended(title.TVDBID, nil); err == nil {
+				return strings.TrimSpace(ext.OriginalLanguage)
+			}
+		} else if ext, err := s.cachedMovieExtended(title.TVDBID, nil); err == nil {
+			return strings.TrimSpace(ext.OriginalLanguage)
+		}
+	}
+	return ""
+}
+
 // CollectionDetails fetches details for a movie collection from TMDB.
 func (s *Service) CollectionDetails(ctx context.Context, collectionID int64) (*models.CollectionDetails, error) {
 	if s.tmdb == nil || !s.tmdb.isConfigured() {

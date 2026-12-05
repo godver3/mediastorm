@@ -75,6 +75,13 @@ var (
 	// ptt-go then includes the release group in ParsedTitle, so retain a title
 	// variant without the known prefix for identity matching.
 	flattenedAnimeReleaseGroupPrefixes = []string{"subsplease"}
+	// releaseLanguageTags end the title when some groups put them between
+	// the title and the year ("Title.GERMAN.2007.DVDRip"). They are ordinary
+	// words too ("The French Dispatch"), so only directly before a year, a
+	// release boundary or a dual-language tag.
+	releaseLanguageTags = map[string]struct{}{
+		"german": {}, "deutsch": {}, "multi": {}, "french": {}, "truefrench": {}, "nordic": {},
+	}
 )
 
 // HDRDVPolicy determines what HDR/DV content to exclude from search results.
@@ -1154,6 +1161,11 @@ func normalizeCandidateTitles(primary string, alternates []string) []string {
 		if romanized := romanizeJapanese(value); romanized != "" {
 			add(romanized)
 		}
+		// Release names spell German umlauts out ("Phönix" -> "Phoenix");
+		// stripping the marks ("Phonix") would not match them.
+		if german := GermanTransliteration(value); german != value {
+			add(german)
+		}
 	}
 	addFormulaOneAlias := func(value string) {
 		normalized := normalizeFormulaOneTitle(value)
@@ -1180,6 +1192,17 @@ func normalizeCandidateTitles(primary string, alternates []string) []string {
 		addFormulaOneAlias(alt)
 	}
 	return titles
+}
+
+var germanTransliterator = strings.NewReplacer(
+	"ä", "ae", "ö", "oe", "ü", "ue", "Ä", "Ae", "Ö", "Oe", "Ü", "Ue", "ß", "ss", "ẞ", "SS",
+)
+
+// GermanTransliteration spells out German umlauts and ß the way release
+// names do ("Orden des Phönix" -> "Orden des Phoenix"). Other characters are
+// left alone.
+func GermanTransliteration(value string) string {
+	return germanTransliterator.Replace(norm.NFC.String(value))
 }
 
 func romanizeJapanese(value string) string {
@@ -1307,6 +1330,12 @@ func isReleaseBoundaryToken(fields []string, idx int) bool {
 	}
 	if _, skip := releaseBoundaryTokens[token]; skip {
 		return true
+	}
+	if _, tag := releaseLanguageTags[token]; tag && idx > 0 && idx+1 < len(fields) {
+		next := fields[idx+1]
+		_, boundary := releaseBoundaryTokens[next]
+		_, language := releaseLanguageTags[next]
+		return boundary || language || next == "dl" || next == "ml" || yearTokenPattern.MatchString(next)
 	}
 	return false
 }
@@ -1739,7 +1768,42 @@ func isStrongTitleIdentity(parsedTitle, matchedTitle string, titleSimilarity flo
 	if formulaOneTitleIdentity(parsed) != "" && formulaOneTitleIdentity(parsed) == formulaOneTitleIdentity(expected) {
 		return true
 	}
+	if hasInsertedSequelNumber(parsed, expected) {
+		return true
+	}
 	return titleSimilarity >= 0.99
+}
+
+// hasInsertedSequelNumber reports whether parsed is expected with a sequel
+// number inserted inside it, as release names of film series do
+// ("Harry Potter 5 und der Orden des Phoenix" for "Harry Potter und der
+// Orden des Phoenix"). A trailing number ("Rocky 2") names a different film
+// and does not count. Both titles are normalized.
+func hasInsertedSequelNumber(parsed, expected string) bool {
+	fields := strings.Fields(parsed)
+	expectedFields := strings.Fields(expected)
+	if len(fields) != len(expectedFields)+1 {
+		return false
+	}
+	for i := 1; i < len(fields)-1; i++ {
+		if len(fields[i]) > 2 || !containsOnlyDigits(fields[i]) || slices.Contains(expectedFields, fields[i]) {
+			continue
+		}
+		rest := strings.Join(append(append([]string(nil), fields[:i]...), fields[i+1:]...), " ")
+		if rest == expected || stripLeadingTitleArticle(rest) == stripLeadingTitleArticle(expected) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsOnlyDigits(value string) bool {
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return value != ""
 }
 
 func rawTitleHasStrongIdentity(rawTitle, matchedTitle string) bool {

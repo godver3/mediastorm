@@ -42,8 +42,12 @@ func animeDecision(title *models.Title) (bool, string) {
 		return false, "no Anime or Animation genre"
 	}
 
-	if isEastAsianLanguageCode(title.Language) {
-		return true, "genre Animation, original language " + title.Language
+	original := title.OriginalLanguage
+	if original == "" {
+		original = title.Language
+	}
+	if isEastAsianLanguageCode(original) {
+		return true, "genre Animation, original language " + original
 	}
 	if hasEastAsianScript(title.OriginalName) {
 		return true, "genre Animation, original title " + title.OriginalName

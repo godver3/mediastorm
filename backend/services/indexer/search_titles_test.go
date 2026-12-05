@@ -21,7 +21,7 @@ func TestDevilInSilverSearchTitlesScopeParentAlias(t *testing.T) {
 	opts := SearchOptions{TitleID: "tmdb:tv:323903", Query: "The Terror: Devil in Silver S01E06", MediaType: "series", Year: 2026,
 		AlternateTitles: []string{"The Terror", "Devil in Silver"},
 		Numbering:       &models.EpisodeNumbering{SeriesID: "tmdb:tv:323903", Ordering: "official"}}
-	search, identities, _ := (&Service{}).resolveSearchTitles(t.Context(), opts, "eng", 1)
+	search, identities, _ := (&Service{}).resolveSearchTitles(t.Context(), opts, "eng", nil, 1)
 	if !reflect.DeepEqual(search, []string{"Devil in Silver"}) || !reflect.DeepEqual(identities, []string{"Devil in Silver"}) {
 		t.Fatalf("parent alias escaped scope or consumed query budget: search=%v identities=%v", search, identities)
 	}
@@ -199,7 +199,7 @@ func TestResolveSearchTitlesHydratedAliases(t *testing.T) {
 	opts := SearchOptions{Query: "Catalog Title S01E01", MediaType: "series",
 		AlternateTitles: []string{"First Alias", "Different Release Name", "First Alias", " "}}
 	for _, limit := range []int{1, 0} {
-		search, identities, _ := (&Service{}).resolveSearchTitles(t.Context(), opts, "eng", limit)
+		search, identities, _ := (&Service{}).resolveSearchTitles(t.Context(), opts, "eng", nil, limit)
 		wantIdentities := []string{"First Alias", "Different Release Name"}
 		if !reflect.DeepEqual(identities, wantIdentities) {
 			t.Fatalf("identities = %v", identities)
@@ -220,7 +220,7 @@ func TestAlternateTitleSearchesAreCapped(t *testing.T) {
 	aliases := []string{"Alias One", "Alias Two", "Alias Three", "Alias Four", "Alias Five", "Alias Six"}
 	opts := SearchOptions{Query: "Some Movie", MediaType: "movie", Year: 2024, AlternateTitles: aliases}
 	for _, tc := range []struct{ configured, want int }{{0, 3}, {-1, 3}, {1, 1}, {2, 2}, {3, 3}, {10, 3}} {
-		search, filterTitles, _ := (&Service{}).resolveSearchTitles(t.Context(), opts, "", tc.configured)
+		search, filterTitles, _ := (&Service{}).resolveSearchTitles(t.Context(), opts, "", nil, tc.configured)
 		if len(search) != tc.want {
 			t.Errorf("configured %d: searched %d titles %v, want %d", tc.configured, len(search), search, tc.want)
 		}

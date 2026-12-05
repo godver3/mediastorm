@@ -151,7 +151,8 @@ func (h *IndexerHandler) Search(w http.ResponseWriter, r *http.Request) {
 		}
 		if movieTitle, err := h.MovieMetadataSvc.MovieInfo(r.Context(), movieQuery); err == nil && movieTitle != nil {
 			countryCode = strings.TrimSpace(movieTitle.CountryCode)
-			originalLanguage = strings.TrimSpace(movieTitle.Language)
+			movieTitle = withOriginalLanguage(r.Context(), h.MovieMetadataSvc, movieTitle)
+			originalLanguage = movieTitle.OriginalLanguage
 			runtimeMinutes = movieTitle.RuntimeMinutes
 			// Keep the hydrated canonical title in the filter identity set because
 			// the incoming query may itself be an alternate title. Outbound alias
@@ -163,7 +164,7 @@ func (h *IndexerHandler) Search(w http.ResponseWriter, r *http.Request) {
 			if logAnimeDecision("", movieTitle) {
 				isAnime = true
 				log.Printf("[indexer] Movie %q is anime (genres=%v originalName=%q language=%q) - applying anime language preferences",
-					query, movieTitle.Genres, movieTitle.OriginalName, movieTitle.Language)
+					query, movieTitle.Genres, movieTitle.OriginalName, movieTitle.OriginalLanguage)
 			}
 		}
 	}
@@ -471,7 +472,8 @@ func (h *IndexerHandler) SearchTest(w http.ResponseWriter, r *http.Request) {
 		}
 		if movieTitle, err := h.MovieMetadataSvc.MovieInfo(r.Context(), movieQuery); err == nil && movieTitle != nil {
 			countryCode = strings.TrimSpace(movieTitle.CountryCode)
-			originalLanguage = strings.TrimSpace(movieTitle.Language)
+			movieTitle = withOriginalLanguage(r.Context(), h.MovieMetadataSvc, movieTitle)
+			originalLanguage = movieTitle.OriginalLanguage
 			testRuntime = movieTitle.RuntimeMinutes
 			alternateTitles = hydratedMovieSearchTitles(movieTitle)
 			if titleID == "" {
@@ -480,7 +482,7 @@ func (h *IndexerHandler) SearchTest(w http.ResponseWriter, r *http.Request) {
 			if logAnimeDecision("", movieTitle) {
 				isAnime = true
 				log.Printf("[indexer] Movie %q is anime (genres=%v originalName=%q language=%q) - applying anime language preferences",
-					query, movieTitle.Genres, movieTitle.OriginalName, movieTitle.Language)
+					query, movieTitle.Genres, movieTitle.OriginalName, movieTitle.OriginalLanguage)
 			}
 		}
 	}
@@ -701,17 +703,18 @@ func (h *IndexerHandler) getSeriesSearchMetadata(ctx context.Context, query stri
 		return nil
 	}
 
+	seriesTitle := withOriginalLanguage(ctx, h.MetadataSvc, &details.Title)
 	result := &seriesSearchMetadata{
 		Numbering:        details.Numbering,
 		TitleID:          details.Title.ID,
 		IsDaily:          details.Title.IsDaily,
 		Year:             details.Title.Year,
 		CountryCode:      details.Title.CountryCode,
-		OriginalLanguage: strings.TrimSpace(details.Title.Language),
+		OriginalLanguage: seriesTitle.OriginalLanguage,
 		TVDBID:           details.Title.TVDBID,
 	}
 
-	result.IsAnime = logAnimeDecision("", &details.Title)
+	result.IsAnime = logAnimeDecision("", seriesTitle)
 	if numbering != nil && !models.SameEpisodeNumbering(numbering, details.Numbering) {
 		result.Numbering = numbering
 		return result

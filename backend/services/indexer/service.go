@@ -1699,7 +1699,7 @@ func (s *Service) Search(ctx context.Context, opts SearchOptions) ([]models.NZBR
 	includeDebrid := shouldUseDebrid(settings.Streaming.ServiceMode)
 
 	metadataLanguage := s.getEffectiveMetadataLanguage(opts.UserID, settings)
-	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, settings.Streaming.MaxAlternateTitleSearches)
+	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, s.presetTitleLanguages(ctx, opts, settings), settings.Streaming.MaxAlternateTitleSearches)
 	opts.requiredSearchTitles = requiredTitles
 	if len(alternateTitles) > 0 {
 		log.Printf("[indexer] resolved %d alternate title(s) for %q: %v", len(alternateTitles), opts.Query, alternateTitles)
@@ -1975,7 +1975,7 @@ func (s *Service) SearchWithScoring(ctx context.Context, opts SearchOptions) ([]
 
 	rankingBundle := s.getEffectiveRankingBundle(opts.UserID, opts.ClientID, settings)
 	metadataLanguage := s.getEffectiveMetadataLanguage(opts.UserID, settings)
-	_, filterTitles, _ := s.resolveSearchTitles(ctx, opts, metadataLanguage, settings.Streaming.MaxAlternateTitleSearches)
+	_, filterTitles, _ := s.resolveSearchTitles(ctx, opts, metadataLanguage, s.presetTitleLanguages(ctx, opts, settings), settings.Streaming.MaxAlternateTitleSearches)
 	if opts.activePreset == nil && shouldBypassAIOStreamsRanking(settings, filterOverrides, shouldUseUsenet(settings.Streaming.ServiceMode)) {
 		if opts.AdaptiveSummary != nil {
 			opts.AdaptiveSummary.Bypassed = true
@@ -2252,7 +2252,7 @@ func (s *Service) SearchWithScoringSplit(ctx context.Context, opts SearchOptions
 	}
 
 	metadataLanguage := s.getEffectiveMetadataLanguage(opts.UserID, settings)
-	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, settings.Streaming.MaxAlternateTitleSearches)
+	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, s.presetTitleLanguages(ctx, opts, settings), settings.Streaming.MaxAlternateTitleSearches)
 	opts.requiredSearchTitles = requiredTitles
 	if len(alternateTitles) > 0 {
 		log.Printf("[indexer] resolved %d alternate title(s) for %q: %v", len(alternateTitles), opts.Query, alternateTitles)
@@ -2760,7 +2760,7 @@ func (s *Service) searchRawResults(ctx context.Context, opts SearchOptions) ([]m
 	}
 
 	metadataLanguage := s.getEffectiveMetadataLanguage(opts.UserID, settings)
-	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, settings.Streaming.MaxAlternateTitleSearches)
+	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, s.presetTitleLanguages(ctx, opts, settings), settings.Streaming.MaxAlternateTitleSearches)
 	opts.requiredSearchTitles = requiredTitles
 	parsedQuery := debrid.ParseQueryWithYear(opts.Query, opts.Year)
 	searchQueries := buildSearchQueries(opts, parsedQuery, alternateTitles)
@@ -3094,7 +3094,7 @@ func (s *Service) SearchSplit(ctx context.Context, opts SearchOptions) (debridCh
 	}
 
 	metadataLanguage := s.getEffectiveMetadataLanguage(opts.UserID, settings)
-	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, settings.Streaming.MaxAlternateTitleSearches)
+	alternateTitles, filterTitles, requiredTitles := s.resolveSearchTitles(ctx, opts, metadataLanguage, s.presetTitleLanguages(ctx, opts, settings), settings.Streaming.MaxAlternateTitleSearches)
 	opts.requiredSearchTitles = requiredTitles
 	parsedQuery := debrid.ParseQueryWithYear(opts.Query, opts.Year)
 	searchQueries := buildSearchQueries(opts, parsedQuery, alternateTitles)
