@@ -138,9 +138,9 @@ func videoPlayableAsCopy(probe *models.VideoFullResult, policy copyVideoPolicy) 
 		return fmt.Errorf("video %s %s needs transcoding", codec, probe.VideoPixFmt)
 	}
 	switch {
-	case probe.HasDolbyVision && !probe.HasHDR10:
-		return fmt.Errorf("Dolby Vision without an HDR10 base layer needs transcoding")
-	case (probe.HasHDR10 || probe.HasDolbyVision) && (!policy.hdr || codec == "h264"):
+	case probe.HasDolbyVision && !probe.HasHDR10 && !probe.HasHLG:
+		return fmt.Errorf("Dolby Vision without an HDR10 or HLG base layer needs transcoding")
+	case (probe.HasHDR10 || probe.HasHLG || probe.HasDolbyVision) && (!policy.hdr || codec == "h264"):
 		return fmt.Errorf("HDR video needs tone mapping for this client")
 	}
 	return nil
@@ -162,7 +162,7 @@ func (h *PrequeueHandler) readyEntryPlaysAsCopy(titleID, userID, scope string, t
 	}
 	probe := &models.VideoFullResult{
 		VideoCodec: entry.VideoCodec, VideoPixFmt: entry.VideoPixFmt, VideoProfile: entry.VideoProfile,
-		HasDolbyVision: entry.HasDolbyVision, HasHDR10: entry.HasHDR10,
+		HasDolbyVision: entry.HasDolbyVision, HasHDR10: entry.HasHDR10, HasHLG: entry.HasHLG,
 	}
 	return videoPlayableAsCopy(probe, policy) == nil
 }

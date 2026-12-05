@@ -6535,6 +6535,7 @@ func (h *VideoHandler) ProbeVideoFull(ctx context.Context, path string) (*VideoF
 		if colorTransfer == "smpte2084" && colorPrimaries == "bt2020" {
 			result.HasHDR10 = true
 		}
+		result.HasHLG = colorTransfer == "arib-std-b67"
 	}
 
 	// Extract audio and subtitle stream info
@@ -6633,6 +6634,7 @@ func (h *VideoHandler) unifiedProbeToVideoFull(cached *UnifiedProbeResult) *Vide
 		VideoParamSetsMissing:    cached.VideoParamSetsMissing,
 		HasDolbyVision:           cached.HasDolbyVision,
 		HasHDR10:                 cached.HasHDR10,
+		HasHLG:                   cached.HasHLG,
 		DolbyVisionProfile:       cached.DolbyVisionProfile,
 		DolbyVisionConfiguration: cached.DolbyVisionConfiguration,
 		HasTrueHD:                cached.HasTrueHD,
@@ -6682,6 +6684,7 @@ func (h *VideoHandler) videoFullToUnifiedProbe(result *VideoFullResult) *Unified
 		VideoParamSetsMissing:    result.VideoParamSetsMissing,
 		HasDolbyVision:           result.HasDolbyVision,
 		HasHDR10:                 result.HasHDR10,
+		HasHLG:                   result.HasHLG,
 		DolbyVisionProfile:       result.DolbyVisionProfile,
 		DolbyVisionConfiguration: result.DolbyVisionConfiguration,
 		HasTrueHD:                result.HasTrueHD,

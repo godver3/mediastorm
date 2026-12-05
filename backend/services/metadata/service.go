@@ -6767,6 +6767,9 @@ func (s *Service) OriginalLanguage(ctx context.Context, title *models.Title) str
 		// TMDB titles keep the original language in Language.
 		return strings.TrimSpace(title.Language)
 	}
+	if title.TMDBID <= 0 && title.TVDBID <= 0 {
+		return ""
+	}
 	kind := "movie"
 	if title.MediaType == "series" {
 		kind = "tv"
@@ -6778,15 +6781,21 @@ func (s *Service) OriginalLanguage(ctx context.Context, title *models.Title) str
 			return cached.Language
 		}
 	}
-	lang := s.lookupOriginalLanguage(ctx, title, kind)
-	if s.cache != nil && ctx.Err() == nil {
+	lang, definite := s.lookupOriginalLanguage(ctx, title, kind)
+	// A miss is cached only when every source answered that it has none; a
+	// failed request (timeout, rate limit, 5xx) or TVDB data cached before
+	// originalLanguage was decoded is asked again next time.
+	if s.cache != nil && ctx.Err() == nil && (lang != "" || definite) {
 		cached.Language = lang
 		_ = s.cache.set(cacheID, cached)
 	}
 	return lang
 }
 
-func (s *Service) lookupOriginalLanguage(ctx context.Context, title *models.Title, kind string) string {
+// lookupOriginalLanguage reports the language and whether an empty result is
+// a definite miss rather than a failed or inconclusive lookup.
+func (s *Service) lookupOriginalLanguage(ctx context.Context, title *models.Title, kind string) (string, bool) {
+	definite := true
 	if title.TMDBID > 0 && s.tmdb != nil && s.tmdb.isConfigured() {
 		var tmdbTitle *models.Title
 		var err error
@@ -6795,24 +6804,39 @@ func (s *Service) lookupOriginalLanguage(ctx context.Context, title *models.Titl
 		} else {
 			tmdbTitle, err = s.tmdb.movieDetails(ctx, title.TMDBID)
 		}
-		if err == nil && tmdbTitle != nil {
+		switch {
+		case err == nil && tmdbTitle != nil:
 			// Cache entries from before OriginalLanguage existed have it in
 			// Language only.
 			if lang := strings.TrimSpace(firstNonEmpty(tmdbTitle.OriginalLanguage, tmdbTitle.Language)); lang != "" {
-				return lang
+				return lang, true
 			}
+		case err != nil && !isTMDBNotFound(err):
+			definite = false
 		}
 	}
 	if title.TVDBID > 0 && s.client != nil && s.client.isConfigured() {
+		var lang string
+		var err error
 		if kind == "tv" {
-			if ext, err := s.cachedSeriesExtended(title.TVDBID, nil); err == nil {
-				return strings.TrimSpace(ext.OriginalLanguage)
+			var ext tvdbSeriesExtendedData
+			if ext, err = s.cachedSeriesExtended(title.TVDBID, nil); err == nil {
+				lang = ext.OriginalLanguage
 			}
-		} else if ext, err := s.cachedMovieExtended(title.TVDBID, nil); err == nil {
-			return strings.TrimSpace(ext.OriginalLanguage)
+		} else {
+			var ext tvdbMovieExtendedData
+			if ext, err = s.cachedMovieExtended(title.TVDBID, nil); err == nil {
+				lang = ext.OriginalLanguage
+			}
 		}
+		if lang = strings.TrimSpace(lang); lang != "" {
+			return lang, true
+		}
+		// TVDB extended data cached before originalLanguage was decoded reads
+		// as empty, so an empty TVDB answer is never a definite miss.
+		definite = false
 	}
-	return ""
+	return "", definite
 }
 
 // CollectionDetails fetches details for a movie collection from TMDB.

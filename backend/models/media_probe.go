@@ -36,8 +36,10 @@ func IsInterlacedFieldOrder(fieldOrder string) bool {
 
 // VideoFullResult contains the reusable result of a full playback metadata probe.
 type VideoFullResult struct {
-	HasDolbyVision           bool
-	HasHDR10                 bool
+	HasDolbyVision bool
+	HasHDR10       bool
+	// HasHLG: HLG transfer (arib-std-b67). HDR, though not HDR10.
+	HasHLG                   bool
 	DolbyVisionProfile       string
 	DolbyVisionConfiguration *DolbyVisionConfiguration
 	VideoCodec               string

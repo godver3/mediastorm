@@ -94,6 +94,7 @@ type UnifiedProbeResult struct {
 	// Extended fields for VideoFullResult compatibility
 	HasDolbyVision           bool
 	HasHDR10                 bool
+	HasHLG                   bool
 	DolbyVisionProfile       string
 	DolbyVisionConfiguration *models.DolbyVisionConfiguration
 }

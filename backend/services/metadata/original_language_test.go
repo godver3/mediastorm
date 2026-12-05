@@ -42,20 +42,28 @@ func TestOriginalLanguage(t *testing.T) {
 		t.Fatalf("%d TMDB requests for cached details", transport.requests.Load())
 	}
 
-	// A TMDB ID TMDB cannot resolve is asked once, then the miss is cached.
+	// A failed request (here: offline) is not cached: it is asked again.
+	failing := &models.Title{ID: "tvdb:movie:9", MediaType: "movie", TMDBID: 404404, Language: "deu"}
+	if got := s.OriginalLanguage(t.Context(), failing); got != "" {
+		t.Fatalf("failing = %q, want unknown", got)
+	}
+	before := transport.requests.Load()
+	s.OriginalLanguage(t.Context(), failing)
+	if transport.requests.Load() == before {
+		t.Fatal("a failed lookup was cached")
+	}
+
+	// A title TMDB says does not exist is asked once, then the miss is cached.
+	notFound := &notFoundTransport{}
+	s404 := &Service{cache: newFileCache(t.TempDir(), 24), tmdb: newTMDBClient("test-key", "de", &http.Client{Transport: notFound}, nil)}
 	missing := &models.Title{ID: "tvdb:movie:9", MediaType: "movie", TMDBID: 404404, Language: "deu"}
 	for i := 0; i < 3; i++ {
-		if got := s.OriginalLanguage(t.Context(), missing); got != "" {
+		if got := s404.OriginalLanguage(t.Context(), missing); got != "" {
 			t.Fatalf("missing = %q, want unknown", got)
 		}
 	}
-	if n := transport.requests.Load(); n == 0 || n > 3 { // one lookup (with its retries)
-		t.Fatalf("TMDB requests for a missing title = %d", n)
-	}
-	before := transport.requests.Load()
-	s.OriginalLanguage(t.Context(), missing)
-	if transport.requests.Load() != before {
-		t.Fatal("a cached miss was looked up again")
+	if n := notFound.requests.Load(); n != 1 {
+		t.Fatalf("TMDB requests for a missing title = %d, want 1", n)
 	}
 
 	// No TMDB ID and no TVDB client: unknown, not the metadata language.
@@ -72,4 +80,11 @@ type countingTransport struct{ requests atomic.Int32 }
 func (c *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	c.requests.Add(1)
 	return nil, errors.New("offline")
+}
+
+type notFoundTransport struct{ requests atomic.Int32 }
+
+func (c *notFoundTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.requests.Add(1)
+	return &http.Response{StatusCode: http.StatusNotFound, Status: "404 Not Found", Body: http.NoBody, Header: http.Header{}, Request: r}, nil
 }

@@ -2245,13 +2245,14 @@
     // falls back to an ordinary web session when it cannot (webFallback).
     function webPlayerClientCaps() {
       if (webPlayerClientCapsCache !== undefined) return webPlayerClientCapsCache;
-      const probe = document.createElement('video');
+      let probe = null;
+      try { probe = document.createElement('video'); } catch { probe = null; }
       const supports = (type) => {
         try {
           if (window.MediaSource && typeof window.MediaSource.isTypeSupported === 'function') {
             return window.MediaSource.isTypeSupported(type);
           }
-          return probe.canPlayType(type) === 'probably';
+          return !!probe && typeof probe.canPlayType === 'function' && probe.canPlayType(type) === 'probably';
         } catch {
           return false;
         }

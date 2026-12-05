@@ -229,6 +229,7 @@ type PrequeueEntry struct {
 	VideoCodec   string `json:"videoCodec,omitempty"`
 	VideoPixFmt  string `json:"videoPixFmt,omitempty"`
 	VideoProfile string `json:"videoProfile,omitempty"`
+	HasHLG       bool   `json:"hasHlg,omitempty"`
 
 	// Audio transcoding detection (TrueHD, DTS, etc.)
 	NeedsAudioTranscode bool `json:"needsAudioTranscode,omitempty"`

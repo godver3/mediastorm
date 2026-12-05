@@ -2418,6 +2418,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 		var dvConfiguration *models.DolbyVisionConfiguration
 		var avgFrameRate string
 		var videoCodec, videoPixFmt, videoProfile string
+		var hasHLG bool
 
 		// Reuse cached probe result if we already probed during DV check
 		var duration float64
@@ -2430,6 +2431,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 			dvConfiguration = cachedProbeResult.DolbyVisionConfiguration
 			hasTrueHD = cachedProbeResult.HasTrueHD
 			videoCodec, videoPixFmt, videoProfile = cachedProbeResult.VideoCodec, cachedProbeResult.VideoPixFmt, cachedProbeResult.VideoProfile
+			hasHLG = cachedProbeResult.HasHLG
 			hasCompatibleAudio = cachedProbeResult.HasCompatibleAudio
 			duration = cachedProbeResult.Duration
 			avgFrameRate = cachedProbeResult.AvgFrameRate
@@ -2453,6 +2455,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 				dvConfiguration = fullResult.DolbyVisionConfiguration
 				hasTrueHD = fullResult.HasTrueHD
 				videoCodec, videoPixFmt, videoProfile = fullResult.VideoCodec, fullResult.VideoPixFmt, fullResult.VideoProfile
+				hasHLG = fullResult.HasHLG
 				hasCompatibleAudio = fullResult.HasCompatibleAudio
 				duration = fullResult.Duration
 				avgFrameRate = fullResult.AvgFrameRate
@@ -2534,6 +2537,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 			e.DolbyVisionConfiguration = dvConfiguration
 			e.NeedsAudioTranscode = needsAudioTranscode
 			e.VideoCodec, e.VideoPixFmt, e.VideoProfile = videoCodec, videoPixFmt, videoProfile
+			e.HasHLG = hasHLG
 		})
 
 		if skipHLS {
@@ -3472,6 +3476,13 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 		// needsVideoTranscode: the client would get this candidate's video
 		// transcoded (Avoid Video Transcoding puts it back).
 		var needsVideoTranscode error
+		if probeResult == nil && h.fullProber == nil && opts.copyVideo.active() && opts.copyVideo.strict {
+			// Nothing can tell what the video is: with video transcoding
+			// disabled, accepting it would cache an unchecked stream under the
+			// restricted scope.
+			log.Printf("[prequeue] Skipping %s for this client: no probe to check its video (video transcoding is disabled), trying next result", result.Title)
+			return nil, nil, fmt.Errorf("no video probe to check copy playback")
+		}
 		if probeResult != nil || h.fullProber != nil {
 			var probeErr error
 			if probeResult == nil {
