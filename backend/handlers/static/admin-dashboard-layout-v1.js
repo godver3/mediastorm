@@ -234,14 +234,17 @@
         document.getElementById('dashboardBasicBtn')?.toggleAttribute('disabled', editing);
         document.getElementById('dashboardAdvancedBtn')?.toggleAttribute('disabled', editing);
         state.gridElement.classList.toggle('dashboard-layout-editing', editing);
+        // Every module is visible while editing, so the "show advanced" prompt is moot.
+        const disclosure = document.getElementById('dashboardAdvancedDisclosure');
+        if (disclosure) disclosure.hidden = editing || state.detailLevel === 'advanced';
     }
 
     function finishEditing() {
         state.editing = false;
         state.grid.enableMove(false);
         state.grid.enableResize(false);
-        setEditingControls(false);
         state.detailLevel = state.detailBeforeEdit;
+        setEditingControls(false);
         applyVisibility(false);
     }
 
@@ -432,6 +435,7 @@
 
     window.dashboardLayoutController = {
         isReady: () => state.ready,
+        isEditing: () => state.editing,
         startEditing,
         cancelEditing,
         resetDraft,

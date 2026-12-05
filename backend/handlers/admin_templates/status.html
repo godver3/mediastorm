@@ -2046,18 +2046,13 @@ body.numbers-station-open {
         <div class="dashboard-summary-meta" id="backendStartedAt">Live server runtime</div>
     </section>
     {{if .IsAdmin}}
-    <section id="providerReadinessCard" class="dashboard-summary-card" data-dashboard-module="provider-readiness" data-dashboard-module-label="Provider Readiness"
-        data-usenet-enabled="{{countEnabledProviders .Settings.Usenet}}"
-        data-usenet-total="{{len .Settings.Usenet}}"
-        data-debrid-enabled="{{countEnabledDebrid .Settings.Streaming.DebridProviders}}"
-        data-debrid-total="{{len .Settings.Streaming.DebridProviders}}"
-        data-indexer-enabled="{{countEnabledIndexers .Settings.Indexers}}"
-        data-indexer-total="{{len .Settings.Indexers}}"
-        data-scraper-enabled="{{countEnabledScrapers .Settings.TorrentScrapers}}"
-        data-scraper-total="{{len .Settings.TorrentScrapers}}">
-        <div class="dashboard-summary-label">Provider Readiness</div>
-        <div class="dashboard-summary-value" id="providerReadinessValue">—</div>
-        <div class="dashboard-summary-meta" id="providerReadinessMeta">Configured source groups</div>
+    <section id="providerReadinessCard" class="dashboard-summary-card" data-dashboard-module="provider-readiness" data-dashboard-module-label="Stream Capacity">
+        <div class="dashboard-summary-label">Stream Capacity</div>
+        <div class="dashboard-summary-value dashboard-status-value">
+            <span id="streamCapacityDot" class="dashboard-status-dot" aria-hidden="true"></span>
+            <span id="providerReadinessValue" aria-live="polite">Checking…</span>
+        </div>
+        <div class="dashboard-summary-meta" id="providerReadinessMeta">Usenet, live and VOD limits</div>
     </section>
     {{end}}
 </div>
@@ -2780,11 +2775,12 @@ body.numbers-station-open {
 
 {{define "scripts"}}
 <script src="{{.ServerBasePath}}/api/static/gridstack-13.2.0-all.js?v={{buildDigest}}-layout2"></script>
-<script src="{{.ServerBasePath}}/api/static/admin-dashboard-layout-v1.js?v={{buildDigest}}-layout5"></script>
+<script src="{{.ServerBasePath}}/api/static/admin-dashboard-layout-v1.js?v={{buildDigest}}-layout6"></script>
 <script>
     let dashboardDetail = localStorage.getItem('mediastorm-dashboard-detail') === 'advanced' ? 'advanced' : 'basic';
 
     function setDashboardDetail(level) {
+        if (window.dashboardLayoutController?.isEditing?.()) return;
         dashboardDetail = level === 'advanced' ? 'advanced' : 'basic';
         localStorage.setItem('mediastorm-dashboard-detail', dashboardDetail);
         document.querySelectorAll('.dashboard-advanced-detail').forEach(element => {
@@ -2802,29 +2798,38 @@ body.numbers-station-open {
         if (disclosure) disclosure.hidden = dashboardDetail === 'advanced';
     }
 
-    function initializeProviderReadiness() {
-        const card = document.getElementById('providerReadinessCard');
-        if (!card) return;
-        const groups = ['usenet', 'debrid', 'indexer', 'scraper'];
-        const totals = groups.reduce((result, group) => {
-            result.enabled += Number(card.dataset[`${group}Enabled`]) || 0;
-            result.total += Number(card.dataset[`${group}Total`]) || 0;
-            return result;
-        }, { enabled: 0, total: 0 });
+    // Capacity pressure collected from the advanced cards' data so Basic still
+    // surfaces it: keyed by source ('usenet' | 'live' | 'vod') -> list of labels.
+    const capacityIssues = { usenet: [], live: [], vod: [] };
+    function setCapacityIssues(source, labels) {
+        capacityIssues[source] = labels;
+        const all = [...capacityIssues.usenet, ...capacityIssues.live, ...capacityIssues.vod];
         const value = document.getElementById('providerReadinessValue');
         const meta = document.getElementById('providerReadinessMeta');
-        if (value) value.textContent = totals.total > 0 ? `${totals.enabled} / ${totals.total}` : 'Not configured';
-        if (meta) meta.textContent = totals.total > 0 ? 'Enabled provider and source entries' : 'Add providers in Settings';
+        const dot = document.getElementById('streamCapacityDot');
+        if (value) value.textContent = all.length > 0 ? 'At limit' : 'Headroom';
+        if (meta) meta.textContent = all.length > 0 ? all.join(' · ') : 'Usenet, live and VOD below their limits';
+        dot?.classList.toggle('warning', all.length > 0);
+        setDashboardSystemStatus(lastBackendHealthy);
     }
 
     let diagnosticsBlockers = 0;
+    let endpointFailures = 0;
+    let lastBackendHealthy = null;
     function setDashboardSystemStatus(healthy) {
+        lastBackendHealthy = healthy;
+        if (healthy === null) return;
         const label = document.getElementById('dashboardSystemStatus');
         const meta = document.getElementById('dashboardSystemStatusMeta');
         const dot = document.getElementById('dashboardSystemStatusDot');
-        if (healthy && diagnosticsBlockers > 0) {
+        const capacityCount = capacityIssues.usenet.length + capacityIssues.live.length + capacityIssues.vod.length;
+        const reasons = [];
+        if (diagnosticsBlockers > 0) reasons.push(`${diagnosticsBlockers} blocking ${diagnosticsBlockers === 1 ? 'issue' : 'issues'} in Troubleshooter`);
+        if (endpointFailures > 0) reasons.push(`${endpointFailures} ${endpointFailures === 1 ? 'endpoint' : 'endpoints'} failing`);
+        if (capacityCount > 0) reasons.push('stream capacity at limit');
+        if (healthy && reasons.length > 0) {
             if (label) label.textContent = 'Needs attention';
-            if (meta) meta.textContent = `${diagnosticsBlockers} blocking ${diagnosticsBlockers === 1 ? 'issue' : 'issues'} in Troubleshooter`;
+            if (meta) meta.textContent = reasons.join(' · ');
             dot?.classList.add('warning');
             return;
         }
@@ -2945,6 +2950,7 @@ body.numbers-station-open {
     }
 
     async function testEndpoint(url, elementPrefix) {
+        // Resolves true when the endpoint answered OK.
         const statusEl = document.getElementById(elementPrefix+'-status');
         const timeEl = document.getElementById(elementPrefix+'-time');
         statusEl.innerHTML = '<div class="spinner" style="width: 14px; height: 14px;"></div>';
@@ -2956,22 +2962,26 @@ body.numbers-station-open {
             timeEl.textContent = duration + 'ms';
             if (response.ok) {
                 statusEl.innerHTML = '<span class="status-badge online"><span class="status-dot"></span> OK</span>';
-            } else {
-                statusEl.innerHTML = '<span class="status-badge warning"><span class="status-dot"></span> ' + response.status + '</span>';
+                return true;
             }
+            statusEl.innerHTML = '<span class="status-badge warning"><span class="status-dot"></span> ' + response.status + '</span>';
+            return false;
         } catch (e) {
             statusEl.innerHTML = '<span class="status-badge offline"><span class="status-dot"></span> Error</span>';
             timeEl.textContent = '-';
+            return false;
         }
     }
 
     async function testEndpoints() {
-        await Promise.all([
+        const results = await Promise.all([
             testEndpoint('/health', 'health'),
             testEndpoint(basePath + '/api/settings', 'settings'),
             testEndpoint(basePath + '/api/status', 'status'),
             testEndpoint(basePath + '/api/profiles', 'profiles')
         ]);
+        endpointFailures = results.filter(ok => !ok).length;
+        setDashboardSystemStatus(lastBackendHealthy);
     }
 
     function formatBackendUptime(totalSeconds) {
@@ -3045,7 +3055,7 @@ body.numbers-station-open {
             </li>`).join('');
         const hadBlockers = diagnosticsBlockers > 0;
         diagnosticsBlockers = report.blockers || 0;
-        if (diagnosticsBlockers > 0 || hadBlockers) setDashboardSystemStatus(true);
+        if (diagnosticsBlockers > 0 || hadBlockers) setDashboardSystemStatus(lastBackendHealthy);
     }
 
     async function loadBackendUptime() {
@@ -3488,6 +3498,9 @@ body.numbers-station-open {
         if (!body) return;
 
         const providers = Array.isArray(activity?.providers) ? activity.providers : [];
+        setCapacityIssues('usenet', providers
+            .filter(provider => Number(provider.maxConnections || 0) > 0 && Number(provider.acquiredConnections || 0) >= Number(provider.maxConnections))
+            .map(provider => `Usenet ${provider.host || provider.providerId || 'provider'} connections`));
         const usages = Array.isArray(activity?.usages) ? activity.usages : [];
         const activeReaders = Number(activity?.activeReaders || 0);
         const activeSegments = Number(activity?.activeSegments || 0);
@@ -3834,9 +3847,12 @@ body.numbers-station-open {
     });
 
     function renderLiveUsageBuckets(liveUsageBuckets, liveUsageByUser, liveUsage) {
+        const buckets = Array.isArray(liveUsageBuckets) ? liveUsageBuckets : [];
+        setCapacityIssues('live', buckets
+            .filter(entry => entry.atLimit)
+            .map(entry => `Live ${String(entry.label || entry.provider || '').trim() || 'streams'}`));
         const body = document.getElementById('liveUsageBucketsBody');
         if (!body) return;
-        const buckets = Array.isArray(liveUsageBuckets) ? liveUsageBuckets : [];
         if (buckets.length > 0) {
             body.innerHTML = buckets
                 .map((entry) => {
@@ -3945,6 +3961,13 @@ body.numbers-station-open {
     }
 
     function renderVODUsage(vodUsageByAccount, globalVODLimit, globalVODCurrent) {
+        {
+            const vodRows = Array.isArray(vodUsageByAccount) ? vodUsageByAccount : [];
+            const vodIssues = [];
+            if (globalVODLimit > 0 && globalVODCurrent >= globalVODLimit) vodIssues.push('Global VOD limit');
+            vodRows.filter(entry => entry.atLimit).forEach(entry => vodIssues.push(`VOD ${entry.accountName || entry.accountId}`));
+            setCapacityIssues('vod', vodIssues);
+        }
         const card = document.getElementById('vodUsageCard');
         const body = document.getElementById('vodUsageBody');
         const globalEl = document.getElementById('vodGlobalLimit');
@@ -4502,7 +4525,6 @@ body.numbers-station-open {
 
     document.addEventListener('DOMContentLoaded', () => {
         setDashboardDetail(dashboardDetail);
-        initializeProviderReadiness();
         setStreamView(currentStreamView);
         connectSSE();
         startInterpolation();
