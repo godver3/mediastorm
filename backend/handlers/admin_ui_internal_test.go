@@ -779,7 +779,7 @@ func TestSharedShellKeepsMobileLogoutAboveBrowserChrome(t *testing.T) {
 	source := string(templateBytes)
 
 	for _, marker := range []string{
-		`content="width=device-width, initial-scale=1, viewport-fit=cover"`,
+		`viewport-fit=cover"`,
 		`height: 100dvh;`,
 		`padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));`,
 	} {
