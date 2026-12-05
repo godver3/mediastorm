@@ -4368,6 +4368,8 @@
       try {
         const succeeded = await seekWebPlayer(segment.end);
         if (!succeeded) return false;
+        // Skipping the credits counts the item as watched, even short of the 90% threshold.
+        if (segment.type === 'outro') sendWebPlayerProgress({ force: true, isPaused: false, position: currentDuration() });
         webPlayerSkipDismissed.add(webSegmentKey(segment));
         updateWebSegmentPrompts();
         return true;
