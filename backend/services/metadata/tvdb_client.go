@@ -569,24 +569,25 @@ func tvdbGenreNames(genres []tvdbGenre) []string {
 }
 
 type tvdbSeriesExtendedData struct {
-	ID              int64               `json:"id"`
-	Name            string              `json:"name"`
-	Overview        string              `json:"overview"`
-	FirstAired      string              `json:"firstAired"`
-	Year            tvdbYear            `json:"year"`
-	Network         string              `json:"network"`
-	AirsTime        string              `json:"airsTime"`        // e.g. "21:00"
-	AirsDays        json.RawMessage     `json:"airsDays"`        // varies: object or array
-	OriginalNetwork tvdbOriginalNetwork `json:"originalNetwork"` // includes name and country code
-	Image           string              `json:"image"`
-	Poster          string              `json:"poster"`
-	Fanart          string              `json:"fanart"`
-	Seasons         []tvdbSeason        `json:"seasons"`
-	Episodes        []tvdbEpisode       `json:"episodes"`
-	Trailers        []tvdbTrailer       `json:"trailers"`
-	Artworks        []tvdbArtwork       `json:"artworks"`
-	Genres          []tvdbGenre         `json:"genres"`
-	RemoteIDs       []struct {
+	ID               int64               `json:"id"`
+	OriginalLanguage string              `json:"originalLanguage"`
+	Name             string              `json:"name"`
+	Overview         string              `json:"overview"`
+	FirstAired       string              `json:"firstAired"`
+	Year             tvdbYear            `json:"year"`
+	Network          string              `json:"network"`
+	AirsTime         string              `json:"airsTime"`        // e.g. "21:00"
+	AirsDays         json.RawMessage     `json:"airsDays"`        // varies: object or array
+	OriginalNetwork  tvdbOriginalNetwork `json:"originalNetwork"` // includes name and country code
+	Image            string              `json:"image"`
+	Poster           string              `json:"poster"`
+	Fanart           string              `json:"fanart"`
+	Seasons          []tvdbSeason        `json:"seasons"`
+	Episodes         []tvdbEpisode       `json:"episodes"`
+	Trailers         []tvdbTrailer       `json:"trailers"`
+	Artworks         []tvdbArtwork       `json:"artworks"`
+	Genres           []tvdbGenre         `json:"genres"`
+	RemoteIDs        []struct {
 		ID         string `json:"id"`
 		Type       int    `json:"type"`
 		SourceName string `json:"sourceName"`
@@ -662,14 +663,15 @@ func (t tvdbExtendedTranslations) listsLanguage(lang string) bool {
 }
 
 type tvdbMovieExtendedData struct {
-	ID        int64         `json:"id"`
-	Name      string        `json:"name"`
-	Overview  string        `json:"overview"`
-	Year      tvdbYear      `json:"year"`
-	Trailers  []tvdbTrailer `json:"trailers"`
-	Artworks  []tvdbArtwork `json:"artworks"`
-	Genres    []tvdbGenre   `json:"genres"`
-	RemoteIDs []struct {
+	ID               int64         `json:"id"`
+	OriginalLanguage string        `json:"originalLanguage"`
+	Name             string        `json:"name"`
+	Overview         string        `json:"overview"`
+	Year             tvdbYear      `json:"year"`
+	Trailers         []tvdbTrailer `json:"trailers"`
+	Artworks         []tvdbArtwork `json:"artworks"`
+	Genres           []tvdbGenre   `json:"genres"`
+	RemoteIDs        []struct {
 		ID         string `json:"id"`
 		Type       int    `json:"type"`
 		SourceName string `json:"sourceName"`

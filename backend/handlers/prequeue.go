@@ -2053,7 +2053,8 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 		}
 		if movieTitle, err := h.movieMetadataSvc.MovieInfo(ctx, movieQuery); err == nil && movieTitle != nil {
 			countryCode = strings.TrimSpace(movieTitle.CountryCode)
-			originalLanguage = strings.TrimSpace(movieTitle.Language)
+			movieTitle = withOriginalLanguage(ctx, h.movieMetadataSvc, movieTitle)
+			originalLanguage = movieTitle.OriginalLanguage
 			if movieTitle.RuntimeMinutes > 0 {
 				runtimeMinutes = movieTitle.RuntimeMinutes
 			}
@@ -2061,7 +2062,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 			if logAnimeDecision("", movieTitle) {
 				isAnime = true
 				log.Printf("[prequeue] Movie %q is anime (genres=%v originalName=%q language=%q) - applying anime language preferences",
-					titleName, movieTitle.Genres, movieTitle.OriginalName, movieTitle.Language)
+					titleName, movieTitle.Genres, movieTitle.OriginalName, movieTitle.OriginalLanguage)
 			}
 		}
 	}
@@ -4391,7 +4392,8 @@ func (h *PrequeueHandler) createEpisodeResolverAndLookupAbsoluteEp(ctx context.C
 	result.IMDBID = strings.TrimSpace(details.Title.IMDBID)
 	result.TVDBID = details.Title.TVDBID
 	result.CountryCode = strings.TrimSpace(details.Title.CountryCode)
-	result.OriginalLanguage = strings.TrimSpace(details.Title.Language)
+	seriesTitle := withOriginalLanguage(ctx, h.metadataSvc, &details.Title)
+	result.OriginalLanguage = seriesTitle.OriginalLanguage
 	targetSeason := 0
 	if targetEpisode != nil {
 		targetSeason = targetEpisode.SeasonNumber
@@ -4405,10 +4407,10 @@ func (h *PrequeueHandler) createEpisodeResolverAndLookupAbsoluteEp(ctx context.C
 	}
 
 	// Check if this is anime content from the genres
-	if logAnimeDecision("", &details.Title) {
+	if logAnimeDecision("", seriesTitle) {
 		result.IsAnime = true
 		log.Printf("[prequeue] Series %q is anime (genres=%v originalName=%q language=%q timezone=%q) - will wait for all scrapers including Nyaa",
-			details.Title.Name, details.Title.Genres, details.Title.OriginalName, details.Title.Language, details.Title.AirsTimezone)
+			details.Title.Name, details.Title.Genres, details.Title.OriginalName, seriesTitle.OriginalLanguage, details.Title.AirsTimezone)
 	}
 
 	// Never hydrate coordinates from a different provider/order after fallback.

@@ -1460,19 +1460,20 @@ func (c *tmdbClient) seriesDetailsFetch(ctx context.Context, tmdbID int64) (*mod
 	}
 
 	title := &models.Title{
-		ID:              fmt.Sprintf("tmdb:tv:%d", tmdbID),
-		Name:            strings.TrimSpace(payload.Name),
-		OriginalName:    strings.TrimSpace(payload.OriginalName),
-		Overview:        strings.TrimSpace(payload.Overview),
-		Language:        strings.TrimSpace(payload.OriginalLanguage),
-		MediaType:       "series",
-		TMDBID:          tmdbID,
-		IMDBID:          strings.TrimSpace(payload.ExternalIDs.IMDBID),
-		TVDBID:          payload.ExternalIDs.TVDBID,
-		Status:          models.SeriesReleaseStatusFromDate(payload.FirstAirDate),
-		ReleaseDate:     models.NormalizeReleaseDate(payload.FirstAirDate),
-		LifecycleStatus: strings.TrimSpace(payload.Status),
-		Popularity:      scoreFallback(payload.Popularity, payload.VoteAverage),
+		ID:               fmt.Sprintf("tmdb:tv:%d", tmdbID),
+		Name:             strings.TrimSpace(payload.Name),
+		OriginalName:     strings.TrimSpace(payload.OriginalName),
+		Overview:         strings.TrimSpace(payload.Overview),
+		Language:         strings.TrimSpace(payload.OriginalLanguage),
+		OriginalLanguage: strings.TrimSpace(payload.OriginalLanguage),
+		MediaType:        "series",
+		TMDBID:           tmdbID,
+		IMDBID:           strings.TrimSpace(payload.ExternalIDs.IMDBID),
+		TVDBID:           payload.ExternalIDs.TVDBID,
+		Status:           models.SeriesReleaseStatusFromDate(payload.FirstAirDate),
+		ReleaseDate:      models.NormalizeReleaseDate(payload.FirstAirDate),
+		LifecycleStatus:  strings.TrimSpace(payload.Status),
+		Popularity:       scoreFallback(payload.Popularity, payload.VoteAverage),
 	}
 	for _, rating := range payload.ContentRatings.Results {
 		if rating.Country == "US" {
@@ -2378,6 +2379,7 @@ func (c *tmdbClient) movieDetailsFetch(ctx context.Context, tmdbID int64) (*mode
 	}
 	if originalLanguage := strings.TrimSpace(movie.OriginalLanguage); originalLanguage != "" {
 		title.Language = originalLanguage
+		title.OriginalLanguage = originalLanguage
 	}
 	if len(movie.ProductionCountries) > 0 {
 		title.CountryCode = strings.TrimSpace(movie.ProductionCountries[0].Code)
