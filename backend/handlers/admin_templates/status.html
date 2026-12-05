@@ -2777,12 +2777,12 @@ body.numbers-station-open {
 <script src="{{.ServerBasePath}}/api/static/gridstack-13.2.0-all.js?v={{buildDigest}}-layout2"></script>
 <script src="{{.ServerBasePath}}/api/static/admin-dashboard-layout-v1.js?v={{buildDigest}}-layout6"></script>
 <script>
-    let dashboardDetail = localStorage.getItem('mediastorm-dashboard-detail') === 'advanced' ? 'advanced' : 'basic';
+    let dashboardDetail = window.mediastormDetailLevel.get();
 
     function setDashboardDetail(level) {
         if (window.dashboardLayoutController?.isEditing?.()) return;
         dashboardDetail = level === 'advanced' ? 'advanced' : 'basic';
-        localStorage.setItem('mediastorm-dashboard-detail', dashboardDetail);
+        window.mediastormDetailLevel.set(dashboardDetail);
         document.querySelectorAll('.dashboard-advanced-detail').forEach(element => {
             if (element.classList.contains('dashboard-module')) return;
             element.style.display = dashboardDetail === 'advanced' ? '' : 'none';

@@ -398,7 +398,7 @@
         if (!state.gridElement) return;
         state.layoutURL = state.gridElement.dataset.layoutUrl;
         state.canEdit = state.gridElement.dataset.canEdit === 'true';
-        state.detailLevel = localStorage.getItem('mediastorm-dashboard-detail') === 'advanced' ? 'advanced' : 'basic';
+        state.detailLevel = window.mediastormDetailLevel?.get() === 'advanced' ? 'advanced' : 'basic';
         const embedded = document.getElementById('dashboardLayoutData');
         if (embedded) {
             try {
