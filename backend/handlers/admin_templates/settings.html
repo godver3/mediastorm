@@ -8327,6 +8327,7 @@ function safeProfileColor(c, fallback) {
             const fieldEntries = Object.entries(sectionDef.fields)
                 .sort((a, b) => (a[1].order || 0) - (b[1].order || 0))
                 .map(([fieldKey, fieldDef]) => {
+                    if (fieldDef.unused) return null;
                     if (fieldDef.globalOnly && (selectedUserId || selectedClientId)) return null;
                     if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && fieldDef.advanced) return null;
                     if (!providerTableFieldVisible(item, fieldDef)) return null;
@@ -8491,6 +8492,7 @@ function safeProfileColor(c, fallback) {
             const fieldEntries = Object.entries(sectionDef.fields)
                 .sort((a, b) => (a[1].order || 0) - (b[1].order || 0))
                 .map(([fieldKey, fieldDef]) => {
+                if (fieldDef.unused) return null;
                 if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && fieldDef.advanced) {
                     return null;
                 }

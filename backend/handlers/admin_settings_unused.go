@@ -7,9 +7,8 @@ import "strings"
 // The admin page hides them. Stored values and the settings API are unchanged, so removing a
 // path here brings its row back (re-add it to SettingsLayout too). Audited 2026-12-04.
 var nativeUnusedSettings = []string{
-	// Theme: of display.appearance only backgroundColor is read (Android).
+	// Theme: of display.appearance only backgroundColor (Android) and accentColor (/watch) are read.
 	"display.appearance.fontScale",
-	"display.appearance.accentColor",
 	"display.appearance.textColor",
 	"display.appearance.secondaryTextColor",
 	"display.appearance.modalBackgroundColor",
@@ -55,15 +54,23 @@ func init() { hideNativeUnusedSettings(SettingsSchema, SettingsLayout) }
 // the page skips (not "hidden": the settings API drops hidden fields, and clients still get
 // these), and drops it from the layout along with any group or panel left empty.
 func hideNativeUnusedSettings(schema map[string]interface{}, layout []SettingsLayoutCategory) {
-	unused := make(map[string]bool, len(nativeUnusedSettings))
 	for _, path := range nativeUnusedSettings {
-		unused[path] = true
 		section, field, _ := strings.Cut(path, ".")
 		sectionDef, _ := schema[section].(map[string]interface{})
 		fields, _ := sectionDef["fields"].(map[string]interface{})
 		if def, ok := fields[field].(map[string]interface{}); ok {
 			def["unused"] = true
 		}
+	}
+	removeLayoutFields(layout, nativeUnusedSettings)
+}
+
+// removeLayoutFields drops the given field paths from the layout, along with any group or panel
+// left empty.
+func removeLayoutFields(layout []SettingsLayoutCategory, paths []string) {
+	unused := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		unused[path] = true
 	}
 	for c := range layout {
 		panels := layout[c].Panels[:0]

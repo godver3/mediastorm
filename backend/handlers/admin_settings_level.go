@@ -44,14 +44,14 @@ var basicSettingPaths = []string{
 	"filtering.hdrDvPolicy", "filtering.filterOutTerms", "filtering.preferredTerms",
 
 	// Playback.
-	"playback.preferredPlayer", "playback.preferredAudioLanguage",
+	"playback.preferredAudioLanguage",
 	"playback.preferredSubtitleLanguage", "playback.preferredSubtitleMode", "playback.subtitleSize",
 	"playback.matchFrameRate", "playback.creditsDetectionEnabled", "playback.creditsAutoSkip",
 	"playback.autoPlayTrailersTV",
 
 	// Apps and home screen.
-	"display.appLanguage", "display.appearance.accentColor", "display.hideWatched",
-	"display.navigationTabVisibility", "display.simpleMode", "clientUI.showClock",
+	"display.appearance.accentColor", "display.hideWatched",
+	"display.navigationTabVisibility", "clientUI.showClock",
 	"homeShelves.shelves",
 
 	// Access and connectivity.

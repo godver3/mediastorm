@@ -1182,8 +1182,8 @@ var SettingsSchema = map[string]interface{}{
 			},
 			"appearance.accentColor": map[string]interface{}{
 				"type":        "color",
-				"label":       "Accent Color",
-				"description": "Primary app accent color as #RRGGBB.",
+				"label":       "Accent Color (web app)",
+				"description": "Accent color for the /watch web app, as #RRGGBB. The native apps don't use it.",
 				"order":       10,
 			},
 			"appearance.textColor": map[string]interface{}{
