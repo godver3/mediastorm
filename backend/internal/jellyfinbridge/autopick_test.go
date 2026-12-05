@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"novastream/config"
 	"novastream/internal/jellyfinbridge/dto"
@@ -57,7 +58,7 @@ func TestTitleMayCopy(t *testing.T) {
 // The automatic version skips mediastorm's HEVC pick for an H.264-only
 // client and plays the best H.264 release instead.
 func TestAutoAvoidsVideoTranscoding(t *testing.T) {
-	h := newHarness(t, config.JellyfinBridgeSettings{AutoAvoidVideoTranscoding: true, CopyHEVC: true, CopyHDR: true, CopyDolbyVision: true})
+	h := newHarness(t, config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceOn, CopyHEVC: true, CopyHDR: true, CopyDolbyVision: true})
 	installFakePlayback(t, h)
 	h.srv.deps.Handlers.IndexerSearch = func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []map[string]any{
@@ -105,7 +106,7 @@ func TestAutoAvoidsVideoTranscoding(t *testing.T) {
 
 // Without declared caps, or with the setting off, Auto stays mediastorm's pick.
 func TestAutoKeepsPickWithoutCaps(t *testing.T) {
-	h := newHarness(t, config.JellyfinBridgeSettings{AutoAvoidVideoTranscoding: true, CopyHEVC: true})
+	h := newHarness(t, config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceOn, CopyHEVC: true})
 	installFakePlayback(t, h)
 	h.srv.deps.Handlers.IndexerSearch = func(w http.ResponseWriter, r *http.Request) {
 		t.Error("searched releases without client caps")
@@ -145,7 +146,7 @@ func TestChaptersFromProbedStream(t *testing.T) {
 // With video transcoding disabled, a pick the client cannot copy does not
 // play at all, so Auto skips it all the more: a VC-1 remux for a browser.
 func TestAutoAvoidsUncopyableVideoWhenTranscodingIsOff(t *testing.T) {
-	h := newHarness(t, config.JellyfinBridgeSettings{AutoAvoidVideoTranscoding: true, ServerVideoCopy: true})
+	h := newHarness(t, config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceOn, ServerVideoCopy: true})
 	installFakePlayback(t, h)
 	h.srv.deps.Handlers.IndexerSearch = func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []map[string]any{
@@ -174,5 +175,102 @@ func TestAutoAvoidsUncopyableVideoWhenTranscodingIsOff(t *testing.T) {
 	info := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{"DeviceProfile": profile}))
 	if len(info.MediaSources) != 1 || info.MediaSources[0].Name != "Movie.2024.German.DL.1080p.BluRay.x264-AVC" {
 		t.Fatalf("auto played %+v, want the H.264 release", info.MediaSources)
+	}
+}
+
+// The bridge's Avoid Video Transcoding inherits the server-wide setting.
+func TestAutoAvoidInheritsServerSetting(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings config.JellyfinBridgeSettings
+		avoids   bool
+	}{
+		{"inherit, server on", config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceInherit, ServerAvoidVideoTranscoding: true}, true},
+		{"inherit, server off", config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceInherit}, false},
+		{"off, server on", config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceOff, ServerAvoidVideoTranscoding: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, tc.settings)
+			installFakePlayback(t, h)
+			h.srv.deps.Handlers.IndexerSearch = func(w http.ResponseWriter, r *http.Request) {
+				writeJSON(w, http.StatusOK, []map[string]any{
+					{"title": "Movie.2024.2160p.WEB.H265-TOP", "guid": "g1"},
+					{"title": "Movie.2024.1080p.WEB.H264-AVC", "guid": "g2"},
+				})
+			}
+			h.srv.deps.Handlers.PlaybackResolve = func(w http.ResponseWriter, r *http.Request) {
+				writeJSON(w, http.StatusOK, map[string]any{"queueId": 0, "webdavPath": "/webdav/avc.mkv"})
+			}
+			h.srv.deps.Handlers.ProbeVideo = func(w http.ResponseWriter, r *http.Request) {
+				codec := "hevc"
+				if r.URL.Query().Get("path") == "/webdav/avc.mkv" {
+					codec = "h264"
+				}
+				writeJSON(w, http.StatusOK, map[string]any{
+					"durationSeconds": 100,
+					"videoStreams":    []map[string]any{{"index": 0, "codecName": codec, "pixFmt": "yuv420p", "profile": "Main"}},
+					"audioStreams":    []map[string]any{{"index": 1, "codecName": "aac"}},
+				})
+			}
+			tok := h.login("Living Room", "alice-pass")
+			item := movieID(t, h, tok)
+			profile := map[string]any{"TranscodingProfiles": []map[string]any{{"Container": "ts", "Type": "Video", "Protocol": "hls", "VideoCodec": "h264", "AudioCodec": "aac"}}}
+			info := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{"DeviceProfile": profile}))
+			if len(info.MediaSources) != 1 {
+				t.Fatalf("playback info = %+v", info)
+			}
+			if got := info.MediaSources[0].Name == "Movie.2024.1080p.WEB.H264-AVC"; got != tc.avoids {
+				t.Fatalf("auto played %q; avoided transcoding = %v, want %v", info.MediaSources[0].Name, got, tc.avoids)
+			}
+		})
+	}
+}
+
+// After a failed copy on a device Auto transcodes instead, unless video is
+// never transcoded: then it still looks for a release the device takes.
+func TestAutoAfterCopyFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings config.JellyfinBridgeSettings
+		avoids   bool
+	}{
+		{"video transcoding disabled", config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceOn, ServerVideoCopy: true}, true},
+		{"video transcoding allowed", config.JellyfinBridgeSettings{AvoidVideoTranscoding: config.PreferenceOn}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, tc.settings)
+			installFakePlayback(t, h)
+			h.srv.deps.Handlers.IndexerSearch = func(w http.ResponseWriter, r *http.Request) {
+				writeJSON(w, http.StatusOK, []map[string]any{
+					{"title": "Movie.2024.German.DL.1080p.BluRay.VC1.REMUX-TOP", "guid": "g1"},
+					{"title": "Movie.2024.German.DL.1080p.BluRay.x264-AVC", "guid": "g2"},
+				})
+			}
+			h.srv.deps.Handlers.PlaybackResolve = func(w http.ResponseWriter, r *http.Request) {
+				writeJSON(w, http.StatusOK, map[string]any{"queueId": 0, "webdavPath": "/webdav/avc.mkv"})
+			}
+			h.srv.deps.Handlers.ProbeVideo = func(w http.ResponseWriter, r *http.Request) {
+				codec := "vc1"
+				if r.URL.Query().Get("path") == "/webdav/avc.mkv" {
+					codec = "h264"
+				}
+				writeJSON(w, http.StatusOK, map[string]any{
+					"durationSeconds": 100,
+					"videoStreams":    []map[string]any{{"index": 0, "codecName": codec, "pixFmt": "yuv420p", "profile": "Main"}},
+					"audioStreams":    []map[string]any{{"index": 1, "codecName": "aac"}},
+				})
+			}
+			tok := h.login("Living Room", "alice-pass")
+			item := movieID(t, h, tok)
+			h.srv.copyFailures.Store(h.alice.ID+"|dev1|"+item, time.Now())
+			profile := map[string]any{"TranscodingProfiles": []map[string]any{{"Container": "ts", "Type": "Video", "Protocol": "hls", "VideoCodec": "h264", "AudioCodec": "aac"}}}
+			info := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{"DeviceProfile": profile}))
+			if len(info.MediaSources) != 1 {
+				t.Fatalf("playback info = %+v", info)
+			}
+			if got := info.MediaSources[0].Name == "Movie.2024.German.DL.1080p.BluRay.x264-AVC"; got != tc.avoids {
+				t.Fatalf("auto played %q; avoided = %v, want %v", info.MediaSources[0].Name, got, tc.avoids)
+			}
+		})
 	}
 }

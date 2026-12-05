@@ -60,7 +60,7 @@ func (s *Server) rememberDeviceCaps(p *principal, caps *hlsClientCaps) {
 // avoiding video transcoding does not apply.
 func (s *Server) autoCaps(p *principal, itemID string, profile *hlsClientCaps) *hlsClientCaps {
 	cfg := s.settings()
-	if !cfg.AutoAvoidVideoTranscoding || s.deps.Handlers.IndexerSearch == nil || s.deps.Handlers.ProbeVideo == nil {
+	if !cfg.AvoidsVideoTranscoding() || s.deps.Handlers.IndexerSearch == nil || s.deps.Handlers.ProbeVideo == nil {
 		return nil
 	}
 	// A copy that failed on this device transcodes anyway, unless video is

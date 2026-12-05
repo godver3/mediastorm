@@ -1311,7 +1311,7 @@ func (h *PrequeueHandler) Prequeue(w http.ResponseWriter, r *http.Request) {
 
 	throughput := adaptiveThroughputFromRequest(r)
 	settingsScopeKey, adaptiveCaps := h.prequeueSettingsScope(req.UserID, clientID, req.TitleID, throughput)
-	copyVideo := h.copyOnlyVideoCodecs(req.CopyVideoCodecs)
+	copyVideo := h.videoCopyPolicy(req.CopyVideoCodecs, req.CopyVideoHDR)
 	settingsScopeKey = copyVideoScope(settingsScopeKey, copyVideo)
 	// A preset asked for by this request (a version picked in a client)
 	// ranks differently, so it gets its own prequeue.
@@ -1350,6 +1350,14 @@ func (h *PrequeueHandler) Prequeue(w http.ResponseWriter, r *http.Request) {
 	if libraryCopy != nil && !pickedStream && (wantLibrary || !h.titleHasPresetPick(req.UserID, clientID, req.TitleID, mediaType)) {
 		h.startLibraryPrequeue(w, req, clientID, mediaType, titleName, targetEpisode, settingsScopeKey, libraryCopy)
 		return
+	}
+	// A stream already prepared without the copy-video restriction
+	// (continue watching, another device) serves this client when it plays
+	// its video as it is; otherwise the restricted scope resolves its own.
+	markedScopeKey := settingsScopeKey
+	if baseScopeKey := playback.WithoutCopyVideoScope(settingsScopeKey); baseScopeKey != settingsScopeKey && h.readyEntryPlaysAsCopy(req.TitleID, req.UserID, baseScopeKey, targetEpisode, copyVideo) {
+		log.Printf("[prequeue] Ready stream of scope %s plays for this client as it is; using it", baseScopeKey)
+		settingsScopeKey = baseScopeKey
 	}
 	log.Printf("[prequeue] Effective settings scope for title=%s user=%s client=%s: %s", req.TitleID, req.UserID, clientID, settingsScopeKey)
 
@@ -1461,6 +1469,8 @@ func (h *PrequeueHandler) Prequeue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Nothing ready to reuse: resolve under the restricted scope.
+	settingsScopeKey = markedScopeKey
 	// Create prequeue entry
 	entry, _ := h.store.CreateScoped(req.TitleID, titleName, req.UserID, mediaType, req.Year, targetEpisode, req.Reason, settingsScopeKey)
 	h.latencyTracker.NotePrequeueRequested(entry.ID, req.TitleID, req.UserID, titleName, mediaType)
@@ -2271,6 +2281,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 	log.Printf("[prequeue] TIMING: starting resolution phase (first-ready-source=%t, candidates=%d, width=%d, elapsed: %v)",
 		resolveFirstReadySource, candidates.Total(), prequeueResolutionWidth(resolveFirstReadySource), time.Since(workerStart))
 
+	copyVideo := h.copyVideoPolicyFor(prequeueID)
 	choice, resolveErr := h.resolveCandidates(ctx, prequeueID, candidates, prequeueResolutionOptions{
 		mediaType:              mediaType,
 		targetEpisode:          targetEpisode,
@@ -2280,7 +2291,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 		needsDVCheck:           needsDVCheck,
 		needsUnknownTrackCheck: needsUnknownTrackCheck,
 		concurrent:             resolveFirstReadySource,
-		copyVideoCodecs:        h.copyVideoCodecsFor(prequeueID),
+		copyVideo:              copyVideo,
 		workerStart:            workerStart,
 	})
 
@@ -2405,6 +2416,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 		var dvProfile string
 		var dvConfiguration *models.DolbyVisionConfiguration
 		var avgFrameRate string
+		var videoCodec, videoPixFmt, videoProfile string
 
 		// Reuse cached probe result if we already probed during DV check
 		var duration float64
@@ -2416,6 +2428,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 			dvProfile = cachedProbeResult.DolbyVisionProfile
 			dvConfiguration = cachedProbeResult.DolbyVisionConfiguration
 			hasTrueHD = cachedProbeResult.HasTrueHD
+			videoCodec, videoPixFmt, videoProfile = cachedProbeResult.VideoCodec, cachedProbeResult.VideoPixFmt, cachedProbeResult.VideoProfile
 			hasCompatibleAudio = cachedProbeResult.HasCompatibleAudio
 			duration = cachedProbeResult.Duration
 			avgFrameRate = cachedProbeResult.AvgFrameRate
@@ -2438,6 +2451,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 				dvProfile = fullResult.DolbyVisionProfile
 				dvConfiguration = fullResult.DolbyVisionConfiguration
 				hasTrueHD = fullResult.HasTrueHD
+				videoCodec, videoPixFmt, videoProfile = fullResult.VideoCodec, fullResult.VideoPixFmt, fullResult.VideoProfile
 				hasCompatibleAudio = fullResult.HasCompatibleAudio
 				duration = fullResult.Duration
 				avgFrameRate = fullResult.AvgFrameRate
@@ -2518,6 +2532,7 @@ func (h *PrequeueHandler) completePrequeue(ctx context.Context, prequeueID, titl
 			e.DolbyVisionProfile = dvProfile
 			e.DolbyVisionConfiguration = dvConfiguration
 			e.NeedsAudioTranscode = needsAudioTranscode
+			e.VideoCodec, e.VideoPixFmt, e.VideoProfile = videoCodec, videoPixFmt, videoProfile
 		})
 
 		if skipHLS {
@@ -2638,6 +2653,10 @@ type candidateResolution struct {
 	// accept/deprioritize time, so the worker's MigrationCandidates copy never
 	// races with a still-aborting loser or a still-feeding source.
 	migrationSnapshot []models.NZBResult
+	// putBack marks a deprioritized candidate whose video the client would
+	// get transcoded (Avoid Video Transcoding); the race bounds how many it
+	// collects (raceConfig).
+	putBack bool
 }
 
 // prequeueResolutionChoice is what the resolution phase selected; it mirrors the
@@ -2664,9 +2683,9 @@ type prequeueResolutionOptions struct {
 	needsUnknownTrackCheck bool
 	concurrent             bool
 	workerStart            time.Time
-	// copyVideoCodecs: candidates whose video is none of these are skipped
-	// (copyOnlyVideoCodecs).
-	copyVideoCodecs []string
+	// copyVideo: candidates whose video the client would get transcoded are
+	// skipped (strict) or put back as a fallback.
+	copyVideo copyVideoPolicy
 }
 
 // prequeueCandidateSource yields candidates to the resolution race in feed
@@ -2909,14 +2928,44 @@ func (s *streamCandidateSource) Snapshot() []models.NZBResult {
 // safely observe shared candidate state afterwards. report (optional) receives
 // the 0-based in-flight candidate window whenever it changes, so callers can
 // publish honest "racing candidates X–Y" progress.
-func racePrequeueResolutions(ctx context.Context, src prequeueCandidateSource, width int, process prequeueCandidateProcessor, report func(inFlightMin, inFlightMax int), settle time.Duration, endEarly bool) (winner *candidateResolution, usedFallback bool, err error) {
-	return racePrequeueResolutionsWithJoinTimeout(ctx, src, width, process, report, settle, endEarly, prequeueResolutionWorkerJoinTimeout)
+func racePrequeueResolutions(ctx context.Context, src prequeueCandidateSource, width int, process prequeueCandidateProcessor, report func(inFlightMin, inFlightMax int), settle time.Duration, endEarly bool, opts ...raceOption) (winner *candidateResolution, usedFallback bool, err error) {
+	return racePrequeueResolutionsWithJoinTimeout(ctx, src, width, process, report, settle, endEarly, prequeueResolutionWorkerJoinTimeout, opts...)
 }
 
-func racePrequeueResolutionsWithJoinTimeout(ctx context.Context, src prequeueCandidateSource, width int, process prequeueCandidateProcessor, report func(inFlightMin, inFlightMax int), settle time.Duration, endEarly bool, joinTimeout time.Duration) (winner *candidateResolution, usedFallback bool, err error) {
+// raceConfig bounds the search for a candidate the client plays without
+// video transcoding: after maxPutBacks put-back candidates, or putBackWait
+// after the first, no further candidates are started; those in flight
+// finish, and if none validates the best put-back one plays. Zero values
+// do not bound.
+type raceConfig struct {
+	maxPutBacks int
+	putBackWait time.Duration
+}
+
+type raceOption func(*raceConfig)
+
+// Put-back budget of a prequeue that avoids video transcoding: three
+// releases, like the Jellyfin bridge's Auto, or 30 seconds.
+const (
+	prequeueMaxPutBacks = 3
+	prequeuePutBackWait = 30 * time.Second
+)
+
+func withPutBackBudget(maxPutBacks int, wait time.Duration) raceOption {
+	return func(c *raceConfig) { c.maxPutBacks, c.putBackWait = maxPutBacks, wait }
+}
+
+func racePrequeueResolutionsWithJoinTimeout(ctx context.Context, src prequeueCandidateSource, width int, process prequeueCandidateProcessor, report func(inFlightMin, inFlightMax int), settle time.Duration, endEarly bool, joinTimeout time.Duration, opts ...raceOption) (winner *candidateResolution, usedFallback bool, err error) {
 	if width <= 0 {
 		width = 1
 	}
+	var cfg raceConfig
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	putBacks := 0
+	stopStarting := false // the put-back budget is spent
+	var putBackTimer <-chan time.Time
 
 	raceCtx, cancelRace := context.WithCancel(ctx)
 	defer cancelRace()
@@ -3011,6 +3060,9 @@ func racePrequeueResolutionsWithJoinTimeout(ctx context.Context, src prequeueCan
 		report(min, max)
 	}
 	startReadyCandidates := func() {
+		if stopStarting {
+			return
+		}
 		for len(activeSet) < width && len(pending) > 0 {
 			bestBucket := -1
 			for _, bucket := range activeBuckets {
@@ -3074,6 +3126,12 @@ func racePrequeueResolutionsWithJoinTimeout(ctx context.Context, src prequeueCan
 		case <-ctx.Done():
 			cancelAndJoin("caller cancelled")
 			return nil, false, ctx.Err()
+		case <-putBackTimer:
+			putBackTimer = nil
+			if !stopStarting {
+				stopStarting = true
+				log.Printf("[prequeue] put-back budget: %s since the first candidate needing video transcoding; finishing the candidates in flight", cfg.putBackWait)
+			}
 		case <-settleTimer:
 			// Settle window closed: finalize the best-ranked candidate that
 			// validated within it, discarding everything else. settledBest is
@@ -3149,6 +3207,16 @@ func racePrequeueResolutionsWithJoinTimeout(ctx context.Context, src prequeueCan
 				if fallback == nil || prequeueCandidatePrecedes(r.bucket, r.deprioritized.index, fallback.bucket, fallback.index) {
 					fallback = r.deprioritized
 				}
+				if r.deprioritized.putBack {
+					putBacks++
+					if putBacks == 1 && cfg.putBackWait > 0 {
+						putBackTimer = time.After(cfg.putBackWait)
+					}
+					if cfg.maxPutBacks > 0 && putBacks >= cfg.maxPutBacks && !stopStarting {
+						stopStarting = true
+						log.Printf("[prequeue] put-back budget: %d candidates need video transcoding; finishing the candidates in flight", putBacks)
+					}
+				}
 			} else if r.err != nil && (firstErrIdx < 0 || r.idx < firstErrIdx) {
 				firstErr = r.err
 				firstErrIdx = r.idx
@@ -3170,6 +3238,11 @@ func racePrequeueResolutionsWithJoinTimeout(ctx context.Context, src prequeueCan
 		// actually received (not just dispatched), so a still-mid-flight worker
 		// can never be cut off by the exhaustion check.
 		if streamExhausted && len(pending) == 0 && handed == reported {
+			break
+		}
+		// With the put-back budget spent, nothing new starts: once the
+		// candidates in flight have reported, the race is over.
+		if stopStarting && handed == reported {
 			break
 		}
 	}
@@ -3395,6 +3468,9 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 			log.Printf("[prequeue] Reusing probe returned by playback resolution for %s", result.Title)
 		}
 
+		// needsVideoTranscode: the client would get this candidate's video
+		// transcoded (Avoid Video Transcoding puts it back).
+		var needsVideoTranscode error
 		if probeResult != nil || h.fullProber != nil {
 			var probeErr error
 			if probeResult == nil {
@@ -3416,10 +3492,15 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 				h.markBadPrequeueResult(result, resolution, "prequeue:metadata-probe-unplayable")
 				return nil, nil, probeErr
 			}
-			if len(opts.copyVideoCodecs) > 0 {
-				if probeErr = videoPlayableAsCopy(probeResult, opts.copyVideoCodecs); probeErr != nil {
-					log.Printf("[prequeue] Skipping %s for this client: %v (video transcoding is disabled), trying next result", result.Title, probeErr)
-					return nil, nil, probeErr
+			if opts.copyVideo.active() {
+				if copyErr := videoPlayableAsCopy(probeResult, opts.copyVideo); copyErr != nil {
+					if opts.copyVideo.strict {
+						log.Printf("[prequeue] Skipping %s for this client: %v (video transcoding is disabled), trying next result", result.Title, copyErr)
+						return nil, nil, copyErr
+					}
+					// Avoid Video Transcoding: put back once every other check
+					// has passed (below).
+					needsVideoTranscode = copyErr
 				}
 			}
 			if probeErr = validatePrequeueEpisodeDuration(opts.mediaType, opts.targetEpisode, probeResult.Duration); probeErr != nil {
@@ -3478,6 +3559,12 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 			}
 		}
 
+		if needsVideoTranscode != nil {
+			// The best candidate the client plays as it is wins; this one
+			// plays, transcoded, if none does.
+			log.Printf("[prequeue] Result [%d] put back for this client: %v; trying next result: %s", i, needsVideoTranscode, result.Title)
+			return nil, &candidateResolution{result: result, index: i, resolution: resolution, probeResult: probeResult, metadataResult: metadataResult, migrationSnapshot: src.Snapshot(), putBack: true}, nil
+		}
 		return &candidateResolution{result: result, index: i, resolution: resolution, probeResult: probeResult, metadataResult: metadataResult, migrationSnapshot: src.Snapshot()}, nil, nil
 	}
 
@@ -3503,7 +3590,13 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 		}
 		h.updatePrequeueRaceProgress(prequeueID, inFlightMin+1, inFlightMax+1, total)
 	}
-	winner, usedFallback, raceErr := racePrequeueResolutions(ctx, src, resolutionWidth, process, reportProgress, settleWindow, endEarly)
+	var raceOpts []raceOption
+	if opts.copyVideo.active() && !opts.copyVideo.strict {
+		// Like the Jellyfin bridge's Auto: a few candidates, not every one,
+		// are tried for one the client plays without video transcoding.
+		raceOpts = append(raceOpts, withPutBackBudget(prequeueMaxPutBacks, prequeuePutBackWait))
+	}
+	winner, usedFallback, raceErr := racePrequeueResolutions(ctx, src, resolutionWidth, process, reportProgress, settleWindow, endEarly, raceOpts...)
 	if winner == nil {
 		return prequeueResolutionChoice{}, raceErr
 	}
@@ -3513,7 +3606,7 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 		if h.latencyTracker != nil {
 			h.latencyTracker.MarkPrequeueCandidateAdopted(prequeueID, winner.index+1)
 		}
-		log.Printf("[prequeue] All fully known candidates failed or were unavailable; using first deprioritized unknown-track result: %s", winner.result.Title)
+		log.Printf("[prequeue] All fully known candidates failed or were unavailable; using the first deprioritized result: %s", winner.result.Title)
 	} else {
 		log.Printf("[prequeue] TIMING: resolved (took: %v, total elapsed: %v)", time.Since(resolveStart), time.Since(opts.workerStart))
 	}
