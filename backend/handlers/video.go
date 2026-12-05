@@ -5453,7 +5453,8 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 	// A client asking for timeshift gets an HLS session that keeps the admin's window
 	// (hls_live_timeshift.go); with timeshift off it is an ordinary tune.
 	timeshiftWindow := time.Duration(0)
-	if parseOptionalBool(r.URL.Query().Get("timeshift")) {
+	forcesTimeshift, sessionTimeshift := liveStartTimeshiftRequest(r.URL.Query())
+	if forcesTimeshift {
 		timeshiftWindow = h.liveTimeshiftWindow()
 	}
 	forceHLS := timeshiftWindow > 0 ||
@@ -5539,6 +5540,12 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 			log.Printf("[video] failed to encode direct live session response: %v", err)
 		}
 		return
+	}
+
+	// A client that keeps its own window on a direct stream (the native Apple apps) asks for
+	// the session's only when the tune turns out to be one.
+	if timeshiftWindow == 0 && sessionTimeshift {
+		timeshiftWindow = h.liveTimeshiftWindow()
 	}
 
 	// HLS mode: create a segmented HLS session
@@ -5631,6 +5638,13 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 }
 
 // liveTimeshiftWindow is the admin's live pause / rewind window, 0 when off.
+// liveStartTimeshiftRequest reads a live start's timeshift ask. "timeshift" wants a window and
+// so an HLS session even from a direct source (Android TV, web). "sessionTimeshift" wants one
+// only if the tune is an HLS session anyway, leaving a direct source direct.
+func liveStartTimeshiftRequest(query url.Values) (forcing, ifSession bool) {
+	return parseOptionalBool(query.Get("timeshift")), parseOptionalBool(query.Get("sessionTimeshift"))
+}
+
 func (h *VideoHandler) liveTimeshiftWindow() time.Duration {
 	if h == nil || h.configManager == nil {
 		return 0
