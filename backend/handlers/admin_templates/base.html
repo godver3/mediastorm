@@ -2554,20 +2554,26 @@
             flex-direction: column;
         }
 
+        /* The bar reaches 100vh above the page (negative margin + matching
+           padding, sticky offset) so when iOS rubber-bands past the top the gap
+           shows the bar's colour instead of the backdrop. A pseudo-element
+           doesn't work here: WebKit clips it under backdrop-filter. */
         .admin-topbar {
             position: sticky;
-            top: 0;
+            top: -100vh;
+            margin-top: -100vh;
             z-index: 250;
             display: none;
-            min-height: 64px;
+            min-height: calc(100vh + 64px);
             align-items: center;
             justify-content: space-between;
             gap: 1rem;
-            padding: 0.5rem 1.5rem;
+            padding: calc(100vh + 0.5rem) 1.5rem 0.5rem;
             border-bottom: 1px solid var(--border);
             background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
             backdrop-filter: blur(10px);
         }
+
 
         .admin-topbar-search {
             display: inline-flex;
