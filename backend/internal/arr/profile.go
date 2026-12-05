@@ -306,6 +306,51 @@ func (e *Evaluator) Explain(r Release) []FormatResult {
 // Score returns a format's score in the profile.
 func (e *Evaluator) Score(key string) int { return e.scores[key] }
 
+// PreferredLanguages lists the languages the profile favours, most favoured
+// first: the profile's own language (Radarr), then the languages of
+// positively scored formats with a "language is X" condition, by score.
+// Unknown, Original and Any name no language and are left out.
+func (e *Evaluator) PreferredLanguages() []Language {
+	if e == nil {
+		return nil
+	}
+	best := map[Language]int{}
+	var order []Language
+	prefer := func(lang Language, score int) {
+		switch lang {
+		case "", LanguageUnknown, LanguageOriginal, LanguageAny:
+			return
+		}
+		if old, ok := best[lang]; !ok {
+			order = append(order, lang)
+			best[lang] = score
+		} else if score > old {
+			best[lang] = score
+		}
+	}
+	prefer(e.profile.Language, math.MaxInt)
+	if e.formats != nil {
+		for _, c := range e.formats.Formats() {
+			score := e.scores[c.Format.Key()]
+			if score <= 0 {
+				continue
+			}
+			for _, spec := range c.Format.Specifications {
+				if spec.Implementation != SpecLanguage || spec.Negate || fieldBool(spec.Fields, "exceptLanguage") {
+					continue
+				}
+				if value, ok := fieldInt(spec.Fields, "value"); ok {
+					if lang, ok := LanguageFromID(e.profile.App, value); ok {
+						prefer(lang, score)
+					}
+				}
+			}
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool { return best[order[i]] > best[order[j]] })
+	return order
+}
+
 func (e *Evaluator) languageRejection(r Release) string {
 	want := e.profile.Language
 	if want == "" || want == LanguageAny || e.profile.App != AppRadarr {
