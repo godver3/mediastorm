@@ -1183,7 +1183,7 @@ var SettingsSchema = map[string]interface{}{
 			"appearance.accentColor": map[string]interface{}{
 				"type":        "color",
 				"label":       "Accent Color",
-				"description": "Accent color for every app (tvOS, iOS, Android TV, Android and the /watch web app), as #RRGGBB. Empty uses the default amber (#F5B400).",
+				"description": "Accent color for every app (tvOS, iOS, Android TV, Android and the /watch web app), as #RRGGBB. Empty uses the native apps' default soft grey (#C7CAD6).",
 				"order":       10,
 			},
 			"appearance.textColor": map[string]interface{}{
