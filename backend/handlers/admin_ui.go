@@ -2034,7 +2034,8 @@ func NewAdminUIHandler(settingsPath, logFile string, hlsManager *HLSManager, use
 		// uploaded image (reusing the app branding slots) when one is present,
 		// otherwise falls back to the bundled static asset. The server base
 		// path is derived from current settings so it stays correct at runtime.
-		"staticURL": func(file string) string { return staticURLFor(configManager, file) },
+		"staticURL":   func(file string) string { return staticURLFor(configManager, file) },
+		"manifestURL": func() string { return adminManifestURLFor(configManager) },
 		"brandingURL": func(slotName, defaultStatic string) string {
 			settings, err := configManager.Load()
 			if err != nil {

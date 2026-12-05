@@ -491,7 +491,7 @@ func (h *SettingsHandler) ServeAppleTouchIcon(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	data, readErr := staticAssets.ReadFile("static/icon-80.png")
+	data, readErr := staticAssets.ReadFile("static/icon-180.png")
 	if readErr != nil {
 		http.NotFound(w, r)
 		return

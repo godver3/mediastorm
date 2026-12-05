@@ -1452,6 +1452,7 @@ func main() {
 
 	// Login/logout routes (no auth required)
 	r.HandleFunc("/admin/login", adminUIHandler.LoginPage).Methods(http.MethodGet)
+	r.HandleFunc("/admin/manifest.webmanifest", adminUIHandler.AdminManifest).Methods(http.MethodGet, http.MethodHead)
 	r.HandleFunc("/admin/latency", adminUIHandler.RequireAuth(latencyAdmin.ServeLatencyPage)).Methods(http.MethodGet, http.MethodOptions)
 	// The latency API is an admin-only JSON endpoint on the cookie-authenticated
 	// /admin/api/* namespace (same as the other browser admin APIs) so the
