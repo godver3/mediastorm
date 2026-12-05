@@ -80,6 +80,19 @@ func markAdvancedSettings(schema map[string]interface{}, basicPaths []string) {
 			section["advanced"] = true
 		}
 	}
+	// A parent section stays Basic when one of its child sections ("homeShelves.shelves",
+	// "live.sources") is Basic; otherwise hiding the parent would hide the child too.
+	for sectionKey, raw := range schema {
+		section, ok := raw.(map[string]interface{})
+		if !ok || section["advanced"] == true {
+			continue
+		}
+		if parent, _, found := strings.Cut(sectionKey, "."); found {
+			if def, ok := schema[parent].(map[string]interface{}); ok {
+				delete(def, "advanced")
+			}
+		}
+	}
 }
 
 // markAdvancedFields marks the fields under prefix and reports whether any is Basic.

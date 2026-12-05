@@ -41,8 +41,10 @@ func TestSettingsLevelDefaultsToAdvanced(t *testing.T) {
 			t.Errorf("section %q should be advanced", section)
 		}
 	}
-	if def, _ := SettingsSchema["indexers"].(map[string]interface{}); def["advanced"] == true {
-		t.Errorf("indexers section should stay basic")
+	for _, section := range []string{"indexers", "homeShelves", "homeShelves.shelves", "live"} {
+		if def, _ := SettingsSchema[section].(map[string]interface{}); def["advanced"] == true {
+			t.Errorf("section %q should stay basic", section)
+		}
 	}
 }
 
