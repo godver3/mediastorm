@@ -2250,6 +2250,7 @@ func main() {
 				// For the bridge's switches that inherit the server-wide ones.
 				bridge.ServerVideoCopy = current.Transmux.DisableVideoTranscoding
 				bridge.ServerAudioCopy = current.Transmux.DisableAudioTranscoding
+				bridge.ServerAvoidVideoTranscoding = current.Transmux.AvoidVideoTranscoding
 				return bridge, err
 			},
 			ThumbnailsEnabled:    videoHandler.ThumbnailsEnabled,

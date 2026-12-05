@@ -517,10 +517,13 @@ func (s JellyfinBridgeSettings) MarshalJSON() ([]byte, error) {
 		jellyfinBridgeSettingsJSON
 		AllowVideoTranscoding bool `json:"allowVideoTranscoding,omitempty"`
 		AllowAudioTranscoding bool `json:"allowAudioTranscoding,omitempty"`
+		// For older versions, which read only the boolean.
+		AutoAvoidVideoTranscoding bool `json:"autoAvoidVideoTranscoding"`
 	}{
 		jellyfinBridgeSettingsJSON(s),
 		s.DisableVideoTranscoding.normalized() == TranscodingOff,
 		s.DisableAudioTranscoding.normalized() == TranscodingOff,
+		s.AvoidVideoTranscoding.normalized() != PreferenceOff,
 	})
 }
 
@@ -530,11 +533,23 @@ func (s JellyfinBridgeSettings) MarshalJSON() ([]byte, error) {
 func (s *JellyfinBridgeSettings) UnmarshalJSON(data []byte) error {
 	aux := struct {
 		*jellyfinBridgeSettingsJSON
-		AllowVideoTranscoding bool `json:"allowVideoTranscoding"`
-		AllowAudioTranscoding bool `json:"allowAudioTranscoding"`
+		AllowVideoTranscoding     bool              `json:"allowVideoTranscoding"`
+		AllowAudioTranscoding     bool              `json:"allowAudioTranscoding"`
+		AvoidVideoTranscoding     *PreferenceSwitch `json:"avoidVideoTranscoding"`
+		AutoAvoidVideoTranscoding *bool             `json:"autoAvoidVideoTranscoding"`
 	}{jellyfinBridgeSettingsJSON: (*jellyfinBridgeSettingsJSON)(s)}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
+	}
+	// avoidVideoTranscoding replaced the autoAvoidVideoTranscoding boolean:
+	// true inherits the server-wide setting, false is off.
+	switch {
+	case aux.AvoidVideoTranscoding != nil:
+		s.AvoidVideoTranscoding = aux.AvoidVideoTranscoding.normalized()
+	case aux.AutoAvoidVideoTranscoding != nil && !*aux.AutoAvoidVideoTranscoding:
+		s.AvoidVideoTranscoding = PreferenceOff
+	case aux.AutoAvoidVideoTranscoding != nil:
+		s.AvoidVideoTranscoding = PreferenceInherit
 	}
 	if aux.AllowVideoTranscoding && s.DisableVideoTranscoding.normalized() != TranscodingOn {
 		s.DisableVideoTranscoding = TranscodingOff
@@ -575,6 +590,64 @@ func (s JellyfinBridgeSettings) AudioCopyOnly() bool {
 	return s.DisableAudioTranscoding.Disabled(s.ServerAudioCopy)
 }
 
+// AvoidsVideoTranscoding tells whether the automatic version avoids video
+// transcoding for Jellyfin apps: the bridge's own switch, or the
+// server-wide setting it inherits.
+func (s JellyfinBridgeSettings) AvoidsVideoTranscoding() bool {
+	return s.AvoidVideoTranscoding.Enabled(s.ServerAvoidVideoTranscoding)
+}
+
+// PreferenceSwitch is a client-specific setting that inherits the
+// server-wide one, or is turned on or off. Stored as its name; a boolean
+// (an older setting) reads as on or off.
+type PreferenceSwitch string
+
+const (
+	PreferenceInherit PreferenceSwitch = "inherit"
+	PreferenceOn      PreferenceSwitch = "on"
+	PreferenceOff     PreferenceSwitch = "off"
+)
+
+func (s PreferenceSwitch) normalized() PreferenceSwitch {
+	switch s {
+	case PreferenceOn, PreferenceOff:
+		return s
+	}
+	return PreferenceInherit
+}
+
+// Enabled tells whether the setting is on, given the server-wide one.
+func (s PreferenceSwitch) Enabled(server bool) bool {
+	switch s.normalized() {
+	case PreferenceOn:
+		return true
+	case PreferenceOff:
+		return false
+	}
+	return server
+}
+
+func (s *PreferenceSwitch) UnmarshalJSON(data []byte) error {
+	var old bool
+	if json.Unmarshal(data, &old) == nil {
+		*s = PreferenceOff
+		if old {
+			*s = PreferenceOn
+		}
+		return nil
+	}
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*s = PreferenceSwitch(strings.ToLower(strings.TrimSpace(value))).normalized()
+	return nil
+}
+
+func (s PreferenceSwitch) MarshalJSON() ([]byte, error) {
+	return json.Marshal(string(s.normalized()))
+}
+
 // TransmuxSettings describes optional container conversion for browser playback
 type TransmuxSettings struct {
 	Enabled          bool   `json:"enabled"`
@@ -602,6 +675,12 @@ type TransmuxSettings struct {
 	// change codec). The Jellyfin bridge's own switch of the same name applies
 	// on top for its apps.
 	DisableAudioTranscoding bool `json:"disableAudioTranscoding"`
+	// AvoidVideoTranscoding prefers, for every player, the best-ranked release
+	// whose video the client plays as it is over one that would need its video
+	// transcoded; when none fits, the best one is transcoded. (With video
+	// transcoding disabled, releases the client cannot play are always
+	// skipped.) The Jellyfin bridge inherits it unless set there.
+	AvoidVideoTranscoding bool `json:"avoidVideoTranscoding"`
 }
 
 var validHardwareAccelerationValues = map[string]struct{}{
@@ -2179,10 +2258,15 @@ type JellyfinBridgeSettings struct {
 	// switches above that inherit them.
 	ServerVideoCopy bool `json:"-"`
 	ServerAudioCopy bool `json:"-"`
-	// AutoAvoidVideoTranscoding makes the automatic version skip down
+	// AvoidVideoTranscoding makes the automatic version skip down
 	// mediastorm's ranking to a release whose video the client can play
-	// without transcoding, when the first choice would need it.
-	AutoAvoidVideoTranscoding bool `json:"autoAvoidVideoTranscoding"`
+	// without transcoding, when the first choice would need it. Inherit
+	// follows the server-wide setting (Transmux); it replaces the older
+	// autoAvoidVideoTranscoding boolean (false reads as off).
+	AvoidVideoTranscoding PreferenceSwitch `json:"avoidVideoTranscoding"`
+	// ServerAvoidVideoTranscoding is the server-wide setting, filled in like
+	// ServerVideoCopy.
+	ServerAvoidVideoTranscoding bool `json:"-"`
 	// ReleaseVersions is how many of mediastorm's top-ranked releases movies
 	// and episodes offer as versions (0: no version choice, Auto only).
 	ReleaseVersions int `json:"releaseVersions"`
@@ -2506,7 +2590,7 @@ func DefaultSettings() Settings {
 		Import:    ImportSettings{QueueProcessingIntervalSeconds: 1, RarMaxWorkers: 40, RarMaxCacheSizeMB: 128, RarEnableMemoryPreload: false, RarMaxMemoryGB: 8, UsenetMaxConcurrentFileParsers: 16, UsenetParserShareDivisor: 4},
 		SABnzbd:   SABnzbdSettings{Enabled: &sabnzbdEnabled, FallbackHost: "", FallbackAPIKey: ""},
 		AltMount:  nil,
-		Transmux:  TransmuxSettings{Enabled: true, FFmpegPath: "ffmpeg", FFprobePath: "ffprobe", HLSTempDirectory: "/tmp/novastream-hls", HardwareAcceleration: "auto"},
+		Transmux:  TransmuxSettings{Enabled: true, FFmpegPath: "ffmpeg", FFprobePath: "ffprobe", HLSTempDirectory: "/tmp/novastream-hls", HardwareAcceleration: "auto", AvoidVideoTranscoding: true},
 		Playback:  PlaybackSettings{PreferredPlayer: "native", PreferredAudioLanguage: "eng", PauseWhenAppInactive: false, UseLoadingScreen: false, SubtitleSize: 1.0, SubtitleUseCropDetectPosition: false, SubtitleColor: "#FFFFFF", SubtitleOpacity: 1.0, SubtitleBold: false, SubtitleOutlineEnabled: false, SubtitleOutlineColor: "#000000", SubtitleOutlineWeight: 0.35, SubtitleBackgroundEnabled: true, SubtitleBackgroundColor: "#000000", SubtitleBackgroundOpacity: 0.6, SeekForwardSeconds: 30, SeekBackwardSeconds: 10, DisablePrequeue: true, PrerollMode: "artwork", PrerollMediaScope: "all", StreamMigrationEnabled: true, CreditsDetectionEnabled: false, MatchFrameRate: false, LiveClosedCaptionExtraction: true, Thumbnails: PlaybackThumbnailSettings{Enabled: false, Workers: 1}},
 		Live:      LiveSettings{Mode: "m3u", PlaylistURL: "", MaxStreams: 0, PlaylistCacheTTLHours: 24, EPG: EPGSettings{RefreshIntervalHours: 12, RetentionDays: 7}},
 		Sports:    SportsSettings{EnabledLeagues: append([]string(nil), defaultEnabledLeagueIDs...)},
@@ -2532,18 +2616,18 @@ func DefaultSettings() Settings {
 		},
 		AnimeFiltering: AnimeFilteringSettings{},
 		JellyfinBridge: JellyfinBridgeSettings{
-			Port:                      8096,
-			ServerName:                "mediastorm",
-			PlaybackInfoWaitSeconds:   20,
-			UDPDiscovery:              true,
-			QuickConnect:              true,
-			CopyHEVC:                  true,
-			CopyHDR:                   true,
-			CopyDolbyVision:           true,
-			AutoAvoidVideoTranscoding: true,
-			ReleaseVersions:           15,
-			DisableVideoTranscoding:   TranscodingInherit,
-			DisableAudioTranscoding:   TranscodingInherit,
+			Port:                    8096,
+			ServerName:              "mediastorm",
+			PlaybackInfoWaitSeconds: 20,
+			UDPDiscovery:            true,
+			QuickConnect:            true,
+			CopyHEVC:                true,
+			CopyHDR:                 true,
+			CopyDolbyVision:         true,
+			AvoidVideoTranscoding:   PreferenceInherit,
+			ReleaseVersions:         15,
+			DisableVideoTranscoding: TranscodingInherit,
+			DisableAudioTranscoding: TranscodingInherit,
 		},
 		UI: UISettings{
 			LoadingAnimationEnabled:                   true,
@@ -2885,19 +2969,42 @@ func (m *Manager) loadUncached() (Settings, error) {
 		}
 	}
 
+	// The bridge's autoAvoidVideoTranscoding boolean became the
+	// avoidVideoTranscoding switch: on inherits the server-wide setting (on by
+	// default, as the boolean was), off stays off.
+	if bridgeRaw, ok := raw["jellyfinBridge"].(map[string]interface{}); ok {
+		if _, has := bridgeRaw["avoidVideoTranscoding"]; !has {
+			if old, ok := bridgeRaw["autoAvoidVideoTranscoding"].(bool); ok {
+				bridgeRaw["avoidVideoTranscoding"] = string(PreferenceInherit)
+				if !old {
+					bridgeRaw["avoidVideoTranscoding"] = string(PreferenceOff)
+				}
+			}
+		}
+	}
+	// Transmux.avoidVideoTranscoding defaults to on; settings saved before it
+	// existed would otherwise read it as off.
+	if transmuxRaw, ok := raw["transmux"].(map[string]interface{}); ok {
+		if _, has := transmuxRaw["avoidVideoTranscoding"]; !has {
+			transmuxRaw["avoidVideoTranscoding"] = true
+		}
+	} else if _, has := raw["transmux"]; !has {
+		raw["transmux"] = map[string]interface{}{"avoidVideoTranscoding": true}
+	}
+
 	// Backfill Jellyfin bridge defaults for installs that predate the section;
 	// toggles that default to on would otherwise read as off.
 	bridgeDefaults := map[string]interface{}{
-		"port":                      8096,
-		"serverName":                "mediastorm",
-		"playbackInfoWaitSeconds":   20,
-		"udpDiscovery":              true,
-		"quickConnect":              true,
-		"copyHevc":                  true,
-		"copyHdr":                   true,
-		"copyDolbyVision":           true,
-		"autoAvoidVideoTranscoding": true,
-		"releaseVersions":           15,
+		"port":                    8096,
+		"serverName":              "mediastorm",
+		"playbackInfoWaitSeconds": 20,
+		"udpDiscovery":            true,
+		"quickConnect":            true,
+		"copyHevc":                true,
+		"copyHdr":                 true,
+		"copyDolbyVision":         true,
+		"avoidVideoTranscoding":   string(PreferenceInherit),
+		"releaseVersions":         15,
 	}
 	if bridgeRaw, ok := raw["jellyfinBridge"].(map[string]interface{}); ok {
 		for key, value := range bridgeDefaults {
@@ -3138,7 +3245,7 @@ func (m *Manager) loadUncached() (Settings, error) {
 	s.Sports.Normalize()
 
 	if !s.Transmux.Enabled && strings.TrimSpace(s.Transmux.FFmpegPath) == "" && strings.TrimSpace(s.Transmux.FFprobePath) == "" {
-		s.Transmux = TransmuxSettings{Enabled: true, FFmpegPath: "ffmpeg", FFprobePath: "ffprobe", HLSTempDirectory: "/tmp/novastream-hls"}
+		s.Transmux = TransmuxSettings{Enabled: true, FFmpegPath: "ffmpeg", FFprobePath: "ffprobe", HLSTempDirectory: "/tmp/novastream-hls", AvoidVideoTranscoding: s.Transmux.AvoidVideoTranscoding}
 	} else {
 		if strings.TrimSpace(s.Transmux.FFmpegPath) == "" {
 			s.Transmux.FFmpegPath = "ffmpeg"

@@ -4678,6 +4678,13 @@
         if (playbackMeta.tvdbId) body.tvdbId = String(playbackMeta.tvdbId);
         if (playbackMeta.year) body.year = Number(playbackMeta.year);
         if (nextEpisodeInfo.absoluteEpisodeNumber || nextEpisodeInfo.absoluteEpisode) body.absoluteEpisode = Number(nextEpisodeInfo.absoluteEpisodeNumber || nextEpisodeInfo.absoluteEpisode);
+        // Releases this browser plays without video transcoding (Avoid Video
+        // Transcoding), as the details page declares them.
+        const caps = webPlayerClientCaps();
+        if (caps && caps.fmp4Video.length) {
+          body.copyVideoCodecs = caps.fmp4Video;
+          body.copyVideoHdr = caps.fmp4Video.some((codec) => (caps.videoRanges[codec] || []).includes('HDR10'));
+        }
 
         const response = await apiCall('/playback/prequeue', {
           method: 'POST',

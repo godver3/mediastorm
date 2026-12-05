@@ -75,12 +75,81 @@ export interface PrequeueBody {
   noLibraryCopy?: boolean;
 }
 
+export interface BrowserVideo {
+  /** Codecs the browser's MediaSource plays inside HLS (h264, hevc, av1). */
+  codecs: string[];
+  /** HDR10 plays as it is (HEVC/AV1): the browser renders or tone maps it. */
+  hdr: boolean;
+}
+
+let browserVideoCache: BrowserVideo | undefined;
+
+/** Clears the cached detection (tests). */
+export function resetBrowserVideoCache() {
+  browserVideoCache = undefined;
+}
+
+/**
+ * The video this browser plays without transcoding, as playback.html declares it to the server
+ * (webPlayerClientCaps). The prequeue prefers releases with such video (Avoid Video
+ * Transcoding) and, with video transcoding disabled, skips the others (VC-1 remuxes, MPEG-2,
+ * HDR on a browser that cannot show it).
+ */
+export function browserVideo(): BrowserVideo {
+  if (browserVideoCache) return browserVideoCache;
+  const supports = (type: string) => {
+    try {
+      if (typeof MediaSource !== 'undefined' && typeof MediaSource.isTypeSupported === 'function') {
+        return MediaSource.isTypeSupported(type);
+      }
+      return typeof document !== 'undefined' && document.createElement('video').canPlayType(type) === 'probably';
+    } catch {
+      return false;
+    }
+  };
+  const codecs: string[] = [];
+  if (supports('video/mp4; codecs="avc1.640028"')) codecs.push('h264');
+  // HEVC only with Main 10, like playback.html: most HEVC releases are 10-bit.
+  if (supports('video/mp4; codecs="hvc1.1.6.L153.B0"') && supports('video/mp4; codecs="hvc1.2.4.L153.B0"')) {
+    codecs.push('hevc');
+  }
+  if (supports('video/mp4; codecs="av01.0.08M.10"')) codecs.push('av1');
+  // HDR as playback.html offers it: desktop Chromium tone maps it itself, Safari and Chromium
+  // show it on an HDR display; Firefox and mobile on an SDR display get SDR only.
+  const matches = (query: string) => {
+    try {
+      return typeof window !== 'undefined' && window.matchMedia(query).matches;
+    } catch {
+      return false;
+    }
+  };
+  const hdrDisplay = matches('(dynamic-range: high)') || matches('(video-dynamic-range: high)');
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const ua = nav?.userAgent ?? '';
+  const uaData = (nav as (Navigator & { userAgentData?: { brands?: { brand?: string }[]; mobile?: boolean } }) | undefined)?.userAgentData;
+  const chromium = (uaData?.brands ?? []).some((b) => /chromium/i.test(String(b?.brand ?? ''))) || /\b(Chrome|Chromium|Edg)\//.test(ua);
+  const mobile = uaData?.mobile === true || /Android|Mobile|iPhone|iPad/i.test(ua);
+  const firefox = /\bFirefox\//.test(ua);
+  const safari = !chromium && !firefox && /Safari\//.test(ua);
+  const hdr = !firefox && ((chromium && !mobile) || (hdrDisplay && (chromium || safari)));
+  browserVideoCache = { codecs, hdr: hdr && codecs.some((c) => c !== 'h264') };
+  return browserVideoCache;
+}
+
 export function startPrequeue(profileId: string, body: PrequeueBody, signal?: AbortSignal) {
+  const video = browserVideo();
   return apiRequest<{ prequeueId: string; status: string }>('/playback/prequeue', {
     method: 'POST',
     signal,
     // skipHLS: playback.html creates its own HLS session from the stream path.
-    body: { ...body, userId: profileId, clientId: getClientId(), reason: 'details', skipHLS: true },
+    body: {
+      ...body,
+      userId: profileId,
+      clientId: getClientId(),
+      reason: 'details',
+      skipHLS: true,
+      ...(video.codecs.length ? { copyVideoCodecs: video.codecs, copyVideoHdr: video.hdr } : {}),
+    },
   });
 }
 

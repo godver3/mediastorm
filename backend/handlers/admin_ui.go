@@ -1471,6 +1471,13 @@ var SettingsSchema = map[string]interface{}{
 				"order":       -1,
 				"globalOnly":  true,
 			},
+			"avoidVideoTranscoding": map[string]interface{}{
+				"type":        "boolean",
+				"label":       "Avoid Video Transcoding",
+				"description": "Prefer the best-ranked release whose video the player plays as it is (codec, HDR or Dolby Vision it supports) over one whose video would have to be transcoded. When none fits, the best release is transcoded. With Disable Video Transcoding on, releases the player cannot play are always skipped. Applies to the web player and, unless set there, to Jellyfin apps (Jellyfin Bridge → Playback → Avoid Video Transcoding).",
+				"order":       0,
+				"globalOnly":  true,
+			},
 			"enabled":          map[string]interface{}{"type": "boolean", "label": "Enabled", "description": "Enable video transmuxing for HLS streaming", "hidden": true},
 			"ffmpegPath":       map[string]interface{}{"type": "text", "label": "FFmpeg Binary Path", "description": "FFmpeg executable used for web player probing and transcoding. Changes require a backend restart.", "order": 1, "globalOnly": true},
 			"ffprobePath":      map[string]interface{}{"type": "text", "label": "FFprobe Binary Path", "description": "FFprobe executable used to inspect media streams. Changes require a backend restart.", "order": 2, "globalOnly": true},

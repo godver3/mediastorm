@@ -1405,10 +1405,14 @@ func (s *Service) reResolveExpired(ctx context.Context) int {
 		s.mu.RUnlock()
 
 		// Renew with the same effective preferences as the original entry.
+		// A scope restricted to the video a client plays as it is (Avoid Video
+		// Transcoding) is renewed under the same restriction: the scope
+		// carries it, and it is compared without it.
 		var clientID string
-		if s.clientsSvc != nil && entry.SettingsScopeKey != s.scopeKey(entry.UserID, "", entry.TitleID) {
+		baseScopeKey := playback.WithoutCopyVideoScope(entry.SettingsScopeKey)
+		if s.clientsSvc != nil && baseScopeKey != s.scopeKey(entry.UserID, "", entry.TitleID) {
 			for _, client := range s.clientsSvc.ListByUser(entry.UserID) {
-				if s.scopeKey(entry.UserID, client.ID, entry.TitleID) == entry.SettingsScopeKey {
+				if s.scopeKey(entry.UserID, client.ID, entry.TitleID) == baseScopeKey {
 					clientID = client.ID
 					break
 				}

@@ -80,6 +80,13 @@ type PrequeueRequest struct {
 	// Defaults to "details" if not specified
 	Reason  string `json:"reason,omitempty"`
 	SkipHLS bool   `json:"skipHLS,omitempty"` // Native clients set this to skip HLS session creation
+	// CopyVideoCodecs are the video codecs the client plays without
+	// transcoding (the browser web player: h264, hevc, av1). With video
+	// transcoding disabled, candidates with other video are skipped; with
+	// Avoid Video Transcoding, they play only when no other candidate does.
+	CopyVideoCodecs []string `json:"copyVideoCodecs,omitempty"`
+	// CopyVideoHDR: the client shows HDR10 (with CopyVideoCodecs).
+	CopyVideoHDR bool `json:"copyVideoHdr,omitempty"`
 	// QualityPreset ranks this prequeue's search with a quality preset (an ID
 	// or "simple") instead of the profile's, when the server allows it.
 	QualityPreset string `json:"qualityPreset,omitempty"`
@@ -217,6 +224,11 @@ type PrequeueEntry struct {
 	HasHDR10                 bool                             `json:"hasHdr10,omitempty"`
 	DolbyVisionProfile       string                           `json:"dolbyVisionProfile,omitempty"`
 	DolbyVisionConfiguration *models.DolbyVisionConfiguration `json:"dolbyVisionConfiguration,omitempty"`
+	// Video of the stream picked (Avoid Video Transcoding reuses a stream
+	// only for a client that plays it as it is).
+	VideoCodec   string `json:"videoCodec,omitempty"`
+	VideoPixFmt  string `json:"videoPixFmt,omitempty"`
+	VideoProfile string `json:"videoProfile,omitempty"`
 
 	// Audio transcoding detection (TrueHD, DTS, etc.)
 	NeedsAudioTranscode bool `json:"needsAudioTranscode,omitempty"`
