@@ -962,7 +962,7 @@ func (s *Service) startRecording(recording models.Recording) {
 	stop := s.registerStop(recording.ID, stopAt)
 	defer s.forgetStop(recording.ID)
 	unlock()
-	liveusage.GetTracker().StartRecording(recording.ID, recording.UserID)
+	liveusage.GetTracker().StartRecordingFrom(recording.ID, recording.UserID, recording.ChannelID, recording.SourceURL)
 	defer func() {
 		s.mu.Lock()
 		delete(s.active, recording.ID)

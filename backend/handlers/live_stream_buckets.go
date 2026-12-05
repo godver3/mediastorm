@@ -23,6 +23,9 @@ type liveStreamTarget struct {
 	LowLatency         bool
 	ProxyURL           string
 	Stalker            stalkerSourceConfig
+	// Hosts are the source's host names, matched against a stream URL to
+	// find which source it comes from.
+	Hosts []string
 }
 
 func buildGlobalLiveSource(settings config.Settings) models.ResolvedLiveSource {
@@ -174,6 +177,7 @@ func resolveLiveStreamTargets(global models.ResolvedLiveSource, profile *models.
 				LowLatency:         resolved.LowLatency,
 				ProxyURL:           strings.TrimSpace(source.ProxyURL),
 				Stalker:            stalkerConfigFromResolvedSource(source),
+				Hosts:              liveTargetHosts(source.PlaylistURL, source.XtreamHost, source.ManifestURL, source.StalkerPortalURL),
 			})
 		}
 		return targets
@@ -201,6 +205,7 @@ func resolveLiveStreamTargets(global models.ResolvedLiveSource, profile *models.
 			DeviceID2: resolved.StalkerDeviceID2, Signature: resolved.StalkerSignature,
 			Model: resolved.StalkerModel, ProxyURL: resolved.ProxyURL,
 		},
+		Hosts: liveTargetHosts(resolved.PlaylistURL, resolved.HDHomeRunHost, resolved.XtreamHost, resolved.ManifestURL, resolved.StalkerPortalURL),
 	}}
 }
 

@@ -380,6 +380,7 @@ type LiveHandler struct {
 	cfgManager         *config.Manager
 	userSettingsSvc    LiveUserSettingsProvider
 	usersSvc           UsersProvider
+	hlsManager         *HLSManager
 	epgService         LiveEPGNowPlayingProvider
 	// lineups holds the per-server, per-household and per-profile lineup
 	// (shown categories and channels, names, order); nil serves provider lists.
@@ -399,6 +400,11 @@ type LiveHandler struct {
 // programme title in addition to channel name.
 func (h *LiveHandler) SetEPGService(service LiveEPGNowPlayingProvider) {
 	h.epgService = service
+}
+
+// SetHLSManager lets direct streams count the HLS sessions against provider limits.
+func (h *LiveHandler) SetHLSManager(manager *HLSManager) {
+	h.hlsManager = manager
 }
 
 func (h *LiveHandler) SetUsersService(service UsersProvider) {
@@ -604,6 +610,10 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 		alias := liveShareAlias(query.Get("sourceId"), query.Get("url"), query.Get("stremioStreamIndex"))
 		if sub, joinedKey := sharedLiveUpstreams.JoinChannel(key, alias); sub != nil {
 			defer sub.Close()
+			limitTarget := h.liveTargetForStreamRequest(r, targetURL.String())
+			slotID, _, _ := admitLiveConnection(h.hlsManager, h.liveRecordingResolver(), limitTarget,
+				h.liveSlotEntry(r, limitTarget, joinedKey), "", true)
+			defer liveDirectStreams.remove(slotID)
 			log.Printf("[live-request] id=%d joined shared upstream (%d viewer(s))", requestID, sharedLiveUpstreams.Subscribers(joinedKey))
 			h.relayLiveBody(w, r, joinedLiveBody(ctx, sub), "video/mp2t", targetURL, requestID, requestStartedAt)
 			return
@@ -632,6 +642,22 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "live stream unavailable", http.StatusBadGateway)
 			return
 		}
+	}
+
+	// Every direct connection holds a provider slot while it is open. A tune from
+	// /api/live/hls/start arrives with the slot it reserved (liveSlot); a request
+	// that comes here on its own is checked against the limit.
+	{
+		limitTarget := h.liveTargetForStreamRequest(r, targetURL.String())
+		key := liveUpstreamShareKey(targetURL.String(), LiveTuningSettings{ProxyURL: h.resolveProxyURLForStream(r, targetURL)})
+		slotID, usage, admitted := admitLiveConnection(h.hlsManager, h.liveRecordingResolver(), limitTarget,
+			h.liveSlotEntry(r, limitTarget, key), r.URL.Query().Get("liveSlot"), false)
+		if !admitted {
+			log.Printf("[live-request] id=%d reject reason=stream-limit bucket=%s %d/%d", requestID, limitTarget.BucketKey, usage.CurrentStreams, usage.MaxStreams)
+			writeLiveStreamLimitReached(w, limitTarget, usage)
+			return
+		}
+		defer liveDirectStreams.remove(slotID)
 	}
 
 	// The native clients' engine demuxes the provider's transport stream itself, so it gets the
@@ -824,6 +850,7 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 
 	tracker := GetStreamTracker()
 	streamID, bytesCounter, activityCounter := tracker.StartStream(r, targetURL.String(), 0, 0, 0)
+	tracker.MarkStreamLive(streamID)
 	defer tracker.EndStream(streamID)
 
 	flusher, _ := w.(http.Flusher)
@@ -971,6 +998,7 @@ func (h *LiveHandler) relayLiveBody(w http.ResponseWriter, r *http.Request, body
 
 	tracker := GetStreamTracker()
 	streamID, bytesCounter, activityCounter := tracker.StartStream(r, targetURL.String(), 0, 0, 0)
+	tracker.MarkStreamLive(streamID)
 	defer tracker.EndStream(streamID)
 
 	var total int64

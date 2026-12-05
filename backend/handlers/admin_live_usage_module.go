@@ -2,10 +2,8 @@ package handlers
 
 import (
 	"sort"
-	"strings"
 
 	"novastream/config"
-	"novastream/internal/liveusage"
 	"novastream/models"
 )
 
@@ -31,6 +29,11 @@ type liveUsageBucketRow struct {
 	AtLimit   bool     `json:"atLimit"`
 }
 
+// buildDashboardLiveUsage reports provider slot use per bucket from the same
+// counter the tune-in check uses (collectLiveSlots), so the dashboard shows
+// what the limit sees: every HLS session, direct relay, pending direct tune and
+// recording, across all accounts. Scoping limits which buckets a non-admin
+// sees, never how many slots a bucket counts.
 func (h *AdminUIHandler) buildDashboardLiveUsage(isAdmin bool, scopedUsers []models.User, allowedProfileIDs map[string]bool) (LiveUsageSummary, []liveUsageByUserRow, []liveUsageBucketRow) {
 	settings := config.Settings{}
 	if h.configManager != nil {
@@ -38,195 +41,91 @@ func (h *AdminUIHandler) buildDashboardLiveUsage(isAdmin bool, scopedUsers []mod
 			settings = loaded
 		}
 	}
+	var users UsersProvider
+	if h.usersService != nil {
+		users = h.usersService
+	}
+	var userSettings LiveUserSettingsProvider
+	if h.userSettingsService != nil {
+		userSettings = h.userSettingsService
+	}
 
 	targetByProfile := map[string][]liveStreamTarget{}
-	userNameByProfile := map[string]string{}
 	bucketUsers := map[string][]string{}
+	bucketTarget := map[string]liveStreamTarget{}
 	for _, user := range scopedUsers {
-		var userSettings *models.UserSettings
-		if h.userSettingsService != nil {
-			if us, err := h.userSettingsService.Get(user.ID); err == nil && us != nil {
-				userSettings = us
-			}
-		}
-		targets := resolveProfileLiveStreamTargets(settings, user.ID, userSettings, user.AccountID)
+		targets := liveTargetsForProfile(settings, users, userSettings, user.ID)
 		targetByProfile[user.ID] = targets
-		userNameByProfile[user.ID] = user.Name
 		for _, target := range targets {
 			bucketUsers[target.BucketKey] = append(bucketUsers[target.BucketKey], user.Name)
+			// One bucket is one provider connection pool; when profiles resolve it
+			// to different limits the strictest applies.
+			existing, ok := bucketTarget[target.BucketKey]
+			if !ok || (target.MaxStreams > 0 && (existing.MaxStreams == 0 || target.MaxStreams < existing.MaxStreams)) {
+				bucketTarget[target.BucketKey] = target
+			}
 		}
 	}
 
+	var resolver liveRecordingResolver
+	if h.configManager != nil {
+		resolver = newLiveRecordingResolver(h.configManager, users, userSettings)
+	}
 	bucketCurrent := map[string]int{}
 	bucketProvider := map[string]string{}
-	bucketLabel := map[string]string{}
-	countedUpstreams := map[string]bool{}
-
-	if h.hlsManager != nil {
-		h.hlsManager.mu.RLock()
-		for _, session := range h.hlsManager.sessions {
-			session.mu.RLock()
-			if !session.IsLive || session.Completed {
-				session.mu.RUnlock()
-				continue
-			}
-			profileID := strings.TrimSpace(session.ProfileID)
-			profileName := strings.TrimSpace(session.ProfileName)
-			provider := normalizeLiveProvider(session.LiveProvider)
-			bucketID := strings.TrimSpace(session.LiveBucket)
-			if bucketID == "" {
-				bucketID = provider + ":default"
-			}
-			upstreamKey := session.LiveUpstreamKey
-			session.mu.RUnlock()
-
-			isDefaultProfile := strings.EqualFold(profileID, "default") || profileID == ""
-			hasValidProfileName := profileName != "" && !strings.EqualFold(profileName, "default")
-			if isDefaultProfile && !hasValidProfileName {
-				continue
-			}
-			if !isAdmin && !allowedProfileIDs[profileID] {
-				continue
-			}
-
-			// Same-channel sessions share one provider connection and use one slot.
-			if upstreamKey == "" || !countedUpstreams[upstreamKey] {
-				bucketCurrent[bucketID]++
-			}
-			if upstreamKey != "" {
-				countedUpstreams[upstreamKey] = true
-			}
-			bucketProvider[bucketID] = provider
-			if targets, ok := targetByProfile[profileID]; ok {
-				for _, target := range targets {
-					if target.BucketKey == bucketID {
-						bucketLabel[bucketID] = target.BucketName
-						break
-					}
-				}
-			}
-			if profileName != "" && profileID != "" {
-				userNameByProfile[profileID] = profileName
-			}
-		}
-		h.hlsManager.mu.RUnlock()
-	}
-
-	for _, recording := range liveusage.GetTracker().ListRecordings() {
-		profileID := strings.TrimSpace(recording.ProfileID)
-		if profileID == "" {
-			continue
-		}
-		if !isAdmin && !allowedProfileIDs[profileID] {
-			continue
-		}
-
-		targets, ok := targetByProfile[profileID]
-		if !ok || len(targets) == 0 {
-			continue
-		}
-		target := targets[0]
-		bucketID := strings.TrimSpace(target.BucketKey)
-		if bucketID == "" {
-			bucketID = normalizeLiveProvider(target.Provider) + ":default"
-		}
-		bucketCurrent[bucketID]++
-		bucketProvider[bucketID] = normalizeLiveProvider(target.Provider)
-		bucketLabel[bucketID] = target.BucketName
+	for _, slot := range collectLiveSlots(h.hlsManager, resolver) {
+		bucketCurrent[slot.BucketKey]++
+		bucketProvider[slot.BucketKey] = slot.Provider
 	}
 
 	byUser := make([]liveUsageByUserRow, 0, len(scopedUsers))
 	for _, user := range scopedUsers {
 		// A profile with no allowed source has no Live TV, so it gets no rows.
 		for _, target := range targetByProfile[user.ID] {
-			current := bucketCurrent[target.BucketKey]
-			available := 0
-			if target.MaxStreams > 0 {
-				available = target.MaxStreams - current
-				if available < 0 {
-					available = 0
-				}
-			}
+			limit := bucketTarget[target.BucketKey]
+			usage := liveUsageSummaryFor(limit, bucketCurrent[target.BucketKey])
 			byUser = append(byUser, liveUsageByUserRow{
 				ProfileID: user.ID,
 				User:      user.Name,
 				Provider:  target.Provider,
 				Bucket:    target.BucketName,
-				Current:   current,
-				Max:       target.MaxStreams,
-				Available: available,
-				AtLimit:   target.MaxStreams > 0 && current >= target.MaxStreams,
+				Current:   usage.CurrentStreams,
+				Max:       usage.MaxStreams,
+				Available: usage.AvailableStreams,
+				AtLimit:   usage.AtLimit,
 			})
 		}
 	}
 
-	configuredBuckets := map[string]bool{}
-	for _, targets := range targetByProfile {
-		for _, target := range targets {
-			configuredBuckets[target.BucketKey] = true
-			if bucketProvider[target.BucketKey] == "" {
-				bucketProvider[target.BucketKey] = target.Provider
-			}
-			if bucketLabel[target.BucketKey] == "" {
-				bucketLabel[target.BucketKey] = target.BucketName
-			}
+	bucketIDs := map[string]bool{}
+	for bucketID := range bucketTarget {
+		bucketIDs[bucketID] = true
+	}
+	if isAdmin {
+		// Admins also see buckets in use that no listed profile resolves to.
+		for bucketID := range bucketCurrent {
+			bucketIDs[bucketID] = true
 		}
 	}
-	for bucketID := range bucketCurrent {
-		configuredBuckets[bucketID] = true
-	}
 
-	bucketRows := make([]liveUsageBucketRow, 0, len(configuredBuckets))
-	for bucketID := range configuredBuckets {
-		current := bucketCurrent[bucketID]
-		maxStreams := 0
-		provider := bucketProvider[bucketID]
-		label := bucketLabel[bucketID]
-		if label == "" {
-			switch provider {
-			case "xtream":
-				label = "XTREAM shared"
-			case "stremio":
-				label = "Stremio shared"
-			case "stalker":
-				label = "Stalker shared"
-			default:
-				label = "M3U shared"
-			}
+	bucketRows := make([]liveUsageBucketRow, 0, len(bucketIDs))
+	for bucketID := range bucketIDs {
+		target, ok := bucketTarget[bucketID]
+		if !ok {
+			target = liveStreamTarget{Provider: bucketProvider[bucketID], BucketKey: bucketID, BucketName: sharedLiveBucketLabel(bucketProvider[bucketID])}
 		}
-		for profileID, targets := range targetByProfile {
-			for _, target := range targets {
-				if target.BucketKey != bucketID {
-					continue
-				}
-				provider = target.Provider
-				if maxStreams == 0 || (target.MaxStreams > 0 && target.MaxStreams < maxStreams) {
-					maxStreams = target.MaxStreams
-				}
-				if _, ok := userNameByProfile[profileID]; !ok {
-					userNameByProfile[profileID] = profileID
-				}
-			}
-		}
-
+		usage := liveUsageSummaryFor(target, bucketCurrent[bucketID])
 		users := append([]string(nil), bucketUsers[bucketID]...)
 		sort.Strings(users)
-		available := 0
-		if maxStreams > 0 {
-			available = maxStreams - current
-			if available < 0 {
-				available = 0
-			}
-		}
 		bucketRows = append(bucketRows, liveUsageBucketRow{
 			BucketID:  bucketID,
-			Label:     label,
-			Provider:  provider,
+			Label:     target.BucketName,
+			Provider:  usage.Provider,
 			Users:     users,
-			Current:   current,
-			Max:       maxStreams,
-			Available: available,
-			AtLimit:   maxStreams > 0 && current >= maxStreams,
+			Current:   usage.CurrentStreams,
+			Max:       usage.MaxStreams,
+			Available: usage.AvailableStreams,
+			AtLimit:   usage.AtLimit,
 		})
 	}
 
@@ -243,32 +142,52 @@ func (h *AdminUIHandler) buildDashboardLiveUsage(isAdmin bool, scopedUsers []mod
 		return bucketRows[i].Label < bucketRows[j].Label
 	})
 
-	summary := LiveUsageSummary{
-		Provider:         "m3u",
-		CurrentStreams:   0,
-		MaxStreams:       0,
-		AvailableStreams: 0,
-		AtLimit:          false,
-		Providers:        []LiveProviderUsageEntry{},
+	return summarizeLiveBuckets(bucketRows), byUser, bucketRows
+}
+
+func sharedLiveBucketLabel(provider string) string {
+	switch provider {
+	case "xtream":
+		return "XTREAM shared"
+	case "stremio":
+		return "Stremio shared"
+	case "stalker":
+		return "Stalker shared"
+	default:
+		return "M3U shared"
 	}
-	if len(bucketRows) > 0 {
-		first := bucketRows[0]
-		summary.Provider = first.Provider
-		summary.CurrentStreams = first.Current
-		summary.MaxStreams = first.Max
-		summary.AvailableStreams = first.Available
-		summary.AtLimit = first.AtLimit
-		summary.Providers = []LiveProviderUsageEntry{
-			{
-				Provider:  first.Provider,
-				Current:   first.Current,
-				Max:       first.Max,
-				Available: first.Available,
-				AtLimit:   first.AtLimit,
-			},
+}
+
+// summarizeLiveBuckets headlines the bucket under most pressure (at its limit,
+// else the fullest limited bucket, else the busiest) and lists every bucket.
+func summarizeLiveBuckets(rows []liveUsageBucketRow) LiveUsageSummary {
+	summary := LiveUsageSummary{Provider: "m3u", Providers: []LiveProviderUsageEntry{}}
+	if len(rows) == 0 {
+		return summary
+	}
+	pressure := func(row liveUsageBucketRow) float64 {
+		if row.Max > 0 {
+			return float64(row.Current) / float64(row.Max)
+		}
+		return -1 / float64(row.Current+1)
+	}
+	headline := rows[0]
+	for _, row := range rows[1:] {
+		if pressure(row) > pressure(headline) {
+			headline = row
 		}
 	}
-	return summary, byUser, bucketRows
+	summary.Provider = headline.Provider
+	summary.CurrentStreams = headline.Current
+	summary.MaxStreams = headline.Max
+	summary.AvailableStreams = headline.Available
+	summary.AtLimit = headline.AtLimit
+	for _, row := range rows {
+		summary.Providers = append(summary.Providers, LiveProviderUsageEntry{
+			Provider: row.Provider, Current: row.Current, Max: row.Max, Available: row.Available, AtLimit: row.AtLimit,
+		})
+	}
+	return summary
 }
 
 type vodAccountUsageRow struct {
@@ -281,54 +200,12 @@ type vodAccountUsageRow struct {
 	AtLimit     bool     `json:"atLimit"`
 }
 
-func isDashboardVODStream(stream map[string]interface{}) bool {
-	isLive, _ := stream["is_live"].(bool)
-	return !isLive
-}
-
-func countDashboardVODStreams(streams []map[string]interface{}) int {
-	count := 0
-	for _, stream := range streams {
-		if isDashboardVODStream(stream) {
-			count++
-		}
-	}
-	return count
-}
-
-func dashboardVODStreamsByAccount(streams []map[string]interface{}, users []models.User) map[string]int {
-	profileAccounts := make(map[string]string, len(users))
-	for _, user := range users {
-		profileAccounts[user.ID] = user.AccountID
-	}
-
-	counts := make(map[string]int)
-	for _, stream := range streams {
-		if !isDashboardVODStream(stream) {
-			continue
-		}
-
-		accountID, _ := stream["account_id"].(string)
-		if accountID == "" {
-			profileID, _ := stream["profile_id"].(string)
-			accountID = profileAccounts[profileID]
-		}
-		if accountID != "" {
-			counts[accountID]++
-		}
-	}
-	return counts
-}
-
-// buildVODStreamUsage builds per-account VOD stream usage data for the dashboard.
-func (h *AdminUIHandler) buildVODStreamUsage(isAdmin bool, scopedUsers []models.User, allowedProfileIDs map[string]bool, streams []map[string]interface{}) []vodAccountUsageRow {
-	if h.accountsService == nil {
-		return nil
-	}
-
-	// Group profiles by account
+// buildVODStreamUsage builds VOD stream-limit rows for the dashboard: one per
+// account with a limit and one per profile with its own limit. Counts come
+// from the StreamTracker's slot counter, the one the limit check uses.
+func (h *AdminUIHandler) buildVODStreamUsage(isAdmin bool, scopedUsers []models.User, allowedProfileIDs map[string]bool) []vodAccountUsageRow {
+	tracker := GetStreamTracker()
 	accountProfiles := map[string][]string{}
-	accountNames := map[string]string{}
 	for _, u := range scopedUsers {
 		if !isAdmin && !allowedProfileIDs[u.ID] {
 			continue
@@ -336,45 +213,49 @@ func (h *AdminUIHandler) buildVODStreamUsage(isAdmin bool, scopedUsers []models.
 		accountProfiles[u.AccountID] = append(accountProfiles[u.AccountID], u.Name)
 	}
 
-	// Get account names and max streams
-	accounts := h.accountsService.List()
-	for _, acc := range accounts {
-		accountNames[acc.ID] = acc.Username
+	var rows []vodAccountUsageRow
+	if h.accountsService != nil {
+		for _, acc := range h.accountsService.List() {
+			if acc.MaxStreams <= 0 {
+				continue
+			}
+			if _, hasScopedProfiles := accountProfiles[acc.ID]; !hasScopedProfiles && !isAdmin {
+				continue
+			}
+			profiles := append([]string(nil), accountProfiles[acc.ID]...)
+			sort.Strings(profiles)
+			rows = append(rows, vodUsageRow(acc.ID, acc.Username, profiles, tracker.CountForAccount(acc.ID), acc.MaxStreams))
+		}
 	}
 
-	currentByAccount := dashboardVODStreamsByAccount(streams, scopedUsers)
-	var rows []vodAccountUsageRow
-
-	for _, acc := range accounts {
-		if acc.MaxStreams <= 0 {
-			continue
+	if h.userSettingsService != nil {
+		for _, u := range scopedUsers {
+			if !isAdmin && !allowedProfileIDs[u.ID] {
+				continue
+			}
+			settings, err := h.userSettingsService.Get(u.ID)
+			if err != nil || settings == nil || settings.Playback.MaxConcurrentStreams == nil || *settings.Playback.MaxConcurrentStreams <= 0 {
+				continue
+			}
+			limit := *settings.Playback.MaxConcurrentStreams
+			rows = append(rows, vodUsageRow("profile:"+u.ID, u.Name+" (profile)", []string{u.Name}, tracker.CountForProfile(u.ID), limit))
 		}
-		if _, hasScopedProfiles := accountProfiles[acc.ID]; !hasScopedProfiles && !isAdmin {
-			continue
-		}
-
-		current := currentByAccount[acc.ID]
-		available := acc.MaxStreams - current
-		if available < 0 {
-			available = 0
-		}
-		profiles := accountProfiles[acc.ID]
-		sort.Strings(profiles)
-
-		rows = append(rows, vodAccountUsageRow{
-			AccountID:   acc.ID,
-			AccountName: acc.Username,
-			Profiles:    profiles,
-			Current:     current,
-			Max:         acc.MaxStreams,
-			Available:   available,
-			AtLimit:     current >= acc.MaxStreams,
-		})
 	}
 
 	sort.Slice(rows, func(i, j int) bool {
 		return rows[i].AccountName < rows[j].AccountName
 	})
-
 	return rows
+}
+
+func vodUsageRow(id, name string, profiles []string, current, limit int) vodAccountUsageRow {
+	return vodAccountUsageRow{
+		AccountID:   id,
+		AccountName: name,
+		Profiles:    profiles,
+		Current:     current,
+		Max:         limit,
+		Available:   max(limit-current, 0),
+		AtLimit:     current >= limit,
+	}
 }

@@ -1096,6 +1096,8 @@ func main() {
 
 	liveHandler := handlers.NewLiveHandler(nil, settings.Transmux.Enabled, settings.Transmux.FFmpegPath, settings.Live.PlaylistCacheTTLHours, settings.Live.ProbeSizeMB, settings.Live.AnalyzeDurationSec, settings.Live.LowLatency, cfgManager, userSettingsService)
 	liveHandler.SetUsersService(userService)
+	liveHandler.SetHLSManager(videoHandler.GetHLSManager())
+	videoHandler.RegisterHLSStreamSlots()
 	// Live TV lineups: shown categories and channels, their names and order,
 	// per server, household and profile.
 	var liveLineupStore livelineup.Store

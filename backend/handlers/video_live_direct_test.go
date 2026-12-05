@@ -80,7 +80,7 @@ func TestServeLiveDirectRejectsAnotherAccount(t *testing.T) {
 	}
 }
 
-func TestLiveDirectTicketExpiryAndUsage(t *testing.T) {
+func TestLiveDirectTicketExpiry(t *testing.T) {
 	handler := NewVideoHandler(false, "", "")
 	ticket := handler.registerLiveDirectTarget(liveDirectTarget{
 		URL:       "https://provider.example/live.ts",
@@ -91,9 +91,6 @@ func TestLiveDirectTicketExpiryAndUsage(t *testing.T) {
 	acquired, ok := handler.acquireLiveDirectTarget(ticket, "")
 	if !ok || acquired.URL == "" {
 		t.Fatal("ticket was not acquired")
-	}
-	if got := handler.countActiveLiveDirectUsage(liveStreamTarget{Provider: "stalker", BucketKey: "stalker:portal"}); got != 1 {
-		t.Fatalf("active usage = %d, want 1", got)
 	}
 	handler.releaseLiveDirectTarget(ticket)
 

@@ -9,6 +9,10 @@ import (
 type ActiveRecording struct {
 	ID        string
 	ProfileID string
+	// ChannelID and SourceURL tell which Live TV source the recording reads
+	// from, so it takes a slot in that source's provider bucket.
+	ChannelID string
+	SourceURL string
 	StartedAt time.Time
 }
 
@@ -26,6 +30,12 @@ func GetTracker() *Tracker {
 }
 
 func (t *Tracker) StartRecording(id, profileID string) {
+	t.StartRecordingFrom(id, profileID, "", "")
+}
+
+// StartRecordingFrom records an active recording with the channel and stream
+// URL it reads, used to find its provider bucket.
+func (t *Tracker) StartRecordingFrom(id, profileID, channelID, sourceURL string) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return
@@ -36,6 +46,8 @@ func (t *Tracker) StartRecording(id, profileID string) {
 	t.recordings[id] = ActiveRecording{
 		ID:        id,
 		ProfileID: strings.TrimSpace(profileID),
+		ChannelID: strings.TrimSpace(channelID),
+		SourceURL: strings.TrimSpace(sourceURL),
 		StartedAt: time.Now(),
 	}
 }

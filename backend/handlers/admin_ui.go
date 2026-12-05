@@ -2888,11 +2888,12 @@ func (h *AdminUIHandler) buildStreamsPayload(isAdmin bool, accountID string) ([]
 			duration = stream.ShareDuration
 		}
 
+		streamIsLive := stream.IsLive || streamMetadataIsLive(stream.MediaMetadata, stream.Path)
 		streamData := map[string]interface{}{
 			"id":               stream.ID,
 			"type":             "direct",
-			"is_live":          streamMetadataIsLive(stream.MediaMetadata, stream.Path),
-			"service_type":     dashboardStreamServiceType(streamMetadataIsLive(stream.MediaMetadata, stream.Path), stream.MediaMetadata.SourceServiceType, stream.Path),
+			"is_live":          streamIsLive,
+			"service_type":     dashboardStreamServiceType(streamIsLive, stream.MediaMetadata.SourceServiceType, stream.Path),
 			"debrid_provider":  dashboardDebridProvider(stream.MediaMetadata.SourceServiceType, stream.MediaMetadata.DebridProvider, stream.Path),
 			"path":             stream.Path,
 			"filename":         stream.Filename,
@@ -2985,7 +2986,7 @@ func (h *AdminUIHandler) buildStreamsPayload(isAdmin bool, accountID string) ([]
 	liveUsage, liveUsageByUser, liveUsageBuckets := h.buildDashboardLiveUsage(isAdmin, scopedUsers, allowedProfileIDs)
 
 	// Build VOD stream usage by account
-	vodUsageByAccount := h.buildVODStreamUsage(isAdmin, scopedUsers, allowedProfileIDs, streams)
+	vodUsageByAccount := h.buildVODStreamUsage(isAdmin, scopedUsers, allowedProfileIDs)
 
 	// Global VOD stream limit
 	var globalVODLimit int
@@ -2994,7 +2995,8 @@ func (h *AdminUIHandler) buildStreamsPayload(isAdmin bool, accountID string) ([]
 			globalVODLimit = cfg.Playback.MaxConcurrentStreams
 		}
 	}
-	globalVODCurrent := countDashboardVODStreams(streams)
+	// The slot count the global limit check uses, not the dashboard's merged rows.
+	globalVODCurrent := GetStreamTracker().CountPlaybackSlots()
 
 	return json.Marshal(map[string]interface{}{
 		"streams":           streams,

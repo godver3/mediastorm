@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,56 @@ type StreamTracker struct {
 	mu                  sync.RWMutex
 	counter             uint64
 	playbackObserver    PlaybackActivityObserver
+	// externalSlots lists playbacks the tracker never sees transport for
+	// (VOD HLS sessions); see SetExternalSlotSource.
+	externalSlots func() []ExternalPlaybackSlot
+}
+
+// ExternalPlaybackSlot is a VOD playback served outside the tracked transport
+// (an HLS session), counted toward the VOD stream limits.
+type ExternalPlaybackSlot struct {
+	SlotKey   string
+	ProfileID string
+	AccountID string
+}
+
+// SetExternalSlotSource registers the playbacks counted in addition to the
+// tracked streams. It is called without the tracker's lock held.
+func (t *StreamTracker) SetExternalSlotSource(source func() []ExternalPlaybackSlot) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.externalSlots = source
+}
+
+func (t *StreamTracker) externalSlotSnapshot() []ExternalPlaybackSlot {
+	t.mu.RLock()
+	source := t.externalSlots
+	t.mu.RUnlock()
+	if source == nil {
+		return nil
+	}
+	return source()
+}
+
+// slotFilter selects the playbacks one limit scope counts.
+type slotFilter struct {
+	stream   func(*TrackedStream) bool
+	direct   func(*DirectLinkPlayback) bool
+	external func(ExternalPlaybackSlot) bool
+}
+
+// countsTowardVODSlots leaves out Live TV relays (they have their own provider
+// limit) and the server's own loopback reads, which are not playbacks.
+func countsTowardVODSlots(s *TrackedStream) bool {
+	if s.IsLive {
+		return false
+	}
+	if strings.TrimSpace(s.ProfileID) == "" && strings.TrimSpace(s.ProfileName) == "" {
+		if ip := net.ParseIP(strings.TrimSpace(s.ClientIP)); ip != nil && ip.IsLoopback() {
+			return false
+		}
+	}
+	return true
 }
 
 // playbackSlotTotals carries one playback's transfer across the many short
@@ -90,13 +141,16 @@ type TrackedStream struct {
 	// clientPath is the source path as the player names it, when that differs
 	// from Path (an external URL is tracked after its query is re-encoded).
 	// Player heartbeats report this form, so matching must accept it too.
-	clientPath      string
-	Filename        string
-	ClientIP        string
-	ClientID        string
-	ProfileID       string
-	ProfileName     string
-	AccountID       string
+	clientPath  string
+	Filename    string
+	ClientIP    string
+	ClientID    string
+	ProfileID   string
+	ProfileName string
+	AccountID   string
+	// IsLive marks a Live TV relay. It counts against the provider's live limit
+	// (live_usage_slots.go), not the VOD stream limits.
+	IsLive          bool
 	StartTime       time.Time
 	LastActivity    time.Time
 	BytesStreamed   int64
@@ -515,6 +569,15 @@ func (t *StreamTracker) StartStreamWithAccount(r *http.Request, path string, con
 
 	t.streams[id] = stream
 	return id, bytesCounter, activityCounter
+}
+
+// MarkStreamLive tags a tracked stream as a Live TV relay.
+func (t *StreamTracker) MarkStreamLive(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if stream, ok := t.streams[id]; ok {
+		stream.IsLive = true
+	}
 }
 
 // SetStreamClientPath records the source path the player uses for a tracked
@@ -1470,45 +1533,49 @@ func (t *StreamTracker) Count() int {
 // the active stream requests. A single player often opens multiple byte-range
 // requests for one media item; those should consume one stream-limit slot.
 func (t *StreamTracker) CountPlaybackSlots() int {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.countSlotsLocked(nil, nil)
+	return t.countSlots(slotFilter{})
 }
 
 // CountForAccount returns the number of active streams for the given account.
 func (t *StreamTracker) CountForAccount(accountID string) int {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	stream, direct := accountSlotFilters(accountID)
-	return t.countSlotsLocked(stream, direct)
+	return t.countSlots(accountSlotFilters(accountID))
 }
 
 // CountForProfile returns the number of active streams for the given profile.
 func (t *StreamTracker) CountForProfile(profileID string) int {
+	return t.countSlots(profileSlotFilters(profileID))
+}
+
+func (t *StreamTracker) countSlots(filter slotFilter) int {
+	external := t.externalSlotSnapshot()
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	stream, direct := profileSlotFilters(profileID)
-	return t.countSlotsLocked(stream, direct)
+	return t.countSlotsLocked(filter, external)
 }
 
-func accountSlotFilters(accountID string) (func(*TrackedStream) bool, func(*DirectLinkPlayback) bool) {
-	return func(s *TrackedStream) bool { return s.AccountID == accountID },
-		func(d *DirectLinkPlayback) bool { return d.AccountID == accountID }
+func accountSlotFilters(accountID string) slotFilter {
+	return slotFilter{
+		stream:   func(s *TrackedStream) bool { return s.AccountID == accountID },
+		direct:   func(d *DirectLinkPlayback) bool { return d.AccountID == accountID },
+		external: func(e ExternalPlaybackSlot) bool { return e.AccountID == accountID },
+	}
 }
 
-func profileSlotFilters(profileID string) (func(*TrackedStream) bool, func(*DirectLinkPlayback) bool) {
-	return func(s *TrackedStream) bool { return s.ProfileID == profileID },
-		func(d *DirectLinkPlayback) bool { return d.ProfileID == profileID }
+func profileSlotFilters(profileID string) slotFilter {
+	return slotFilter{
+		stream:   func(s *TrackedStream) bool { return s.ProfileID == profileID },
+		direct:   func(d *DirectLinkPlayback) bool { return d.ProfileID == profileID },
+		external: func(e ExternalPlaybackSlot) bool { return e.ProfileID == profileID },
+	}
 }
 
 // countSlotsLocked counts distinct playback slots across backend-served
-// transport streams and direct-link playbacks. Direct-link playbacks already
-// represented by a tracked stream are excluded, and both kinds share one slot
-// key space, so a playback is never counted twice.
-func (t *StreamTracker) countSlotsLocked(includeStream func(*TrackedStream) bool, includeDirect func(*DirectLinkPlayback) bool) int {
+// transport streams, direct-link playbacks and HLS sessions. All share one
+// slot key space, so a playback is never counted twice.
+func (t *StreamTracker) countSlotsLocked(filter slotFilter, external []ExternalPlaybackSlot) int {
 	seen := make(map[string]struct{})
 	for _, s := range t.streams {
-		if includeStream != nil && !includeStream(s) {
+		if !countsTowardVODSlots(s) || (filter.stream != nil && !filter.stream(s)) {
 			continue
 		}
 		key := trackedStreamSlotKey(s)
@@ -1517,29 +1584,44 @@ func (t *StreamTracker) countSlotsLocked(includeStream func(*TrackedStream) bool
 		}
 		seen[key] = struct{}{}
 	}
-	for _, d := range t.activeDirectLinksLocked(includeDirect) {
+	for _, d := range t.activeDirectLinksLocked(filter.direct) {
 		seen[d.SlotKey] = struct{}{}
+	}
+	for _, e := range external {
+		if e.SlotKey == "" || (filter.external != nil && !filter.external(e)) {
+			continue
+		}
+		seen[e.SlotKey] = struct{}{}
 	}
 	return len(seen)
 }
 
 // hasPlaybackSlotLocked reports whether the request belongs to a playback that
 // already holds a slot, so re-requests (range reads, re-resolved direct URLs,
-// fallback from a direct link to the proxy) are not rejected at the limit.
-func (t *StreamTracker) hasPlaybackSlotLocked(includeStream func(*TrackedStream) bool, includeDirect func(*DirectLinkPlayback) bool, slotKey, path string) bool {
+// fallback from a direct link to the proxy, an HLS session restarted on seek)
+// are not rejected at the limit.
+func (t *StreamTracker) hasPlaybackSlotLocked(filter slotFilter, external []ExternalPlaybackSlot, slotKey, path string) bool {
 	if slotKey == "" {
 		return false
 	}
 	for _, s := range t.streams {
-		if includeStream != nil && !includeStream(s) {
+		if !countsTowardVODSlots(s) || (filter.stream != nil && !filter.stream(s)) {
 			continue
 		}
 		if trackedStreamSlotKey(s) == slotKey {
 			return true
 		}
 	}
+	for _, e := range external {
+		if filter.external != nil && !filter.external(e) {
+			continue
+		}
+		if e.SlotKey == slotKey {
+			return true
+		}
+	}
 	pathKey := normalizeStreamFailurePath(path)
-	for _, d := range t.activeDirectLinksLocked(includeDirect) {
+	for _, d := range t.activeDirectLinksLocked(filter.direct) {
 		if d.SlotKey == slotKey {
 			return true
 		}
@@ -1555,87 +1637,46 @@ func (t *StreamTracker) hasPlaybackSlotLocked(includeStream func(*TrackedStream)
 	return false
 }
 
-// WouldExceedGlobalLimit reports whether starting this request would create a
-// new playback slot beyond the global limit.
-func (t *StreamTracker) WouldExceedGlobalLimit(r *http.Request, path string, maxStreams int) (StreamUsageSummary, bool) {
+// wouldExceed reports whether starting this request would create a new
+// playback slot beyond maxStreams in the filtered scope.
+func (t *StreamTracker) wouldExceed(r *http.Request, path string, maxStreams int, filter slotFilter) (StreamUsageSummary, bool) {
 	if maxStreams <= 0 {
 		return StreamUsageSummary{MaxStreams: maxStreams}, false
 	}
+	external := t.externalSlotSnapshot()
 
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
-	current := t.countSlotsLocked(nil, nil)
-	available := maxStreams - current
-	if available < 0 {
-		available = 0
-	}
+	current := t.countSlotsLocked(filter, external)
 	usage := StreamUsageSummary{
 		CurrentStreams:   current,
 		MaxStreams:       maxStreams,
-		AvailableStreams: available,
+		AvailableStreams: max(maxStreams-current, 0),
 		AtLimit:          current >= maxStreams,
 	}
 	if current < maxStreams {
 		return usage, false
 	}
-	return usage, !t.hasPlaybackSlotLocked(nil, nil, requestStreamSlotKey(r, path), path)
+	return usage, !t.hasPlaybackSlotLocked(filter, external, requestStreamSlotKey(r, path), path)
+}
+
+// WouldExceedGlobalLimit reports whether starting this request would create a
+// new playback slot beyond the global limit.
+func (t *StreamTracker) WouldExceedGlobalLimit(r *http.Request, path string, maxStreams int) (StreamUsageSummary, bool) {
+	return t.wouldExceed(r, path, maxStreams, slotFilter{})
 }
 
 // WouldExceedAccountLimit reports whether starting this request would create a
 // new account playback slot beyond the account limit.
 func (t *StreamTracker) WouldExceedAccountLimit(r *http.Request, path, accountID string, maxStreams int) (StreamUsageSummary, bool) {
-	if maxStreams <= 0 {
-		return StreamUsageSummary{MaxStreams: maxStreams}, false
-	}
-
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-
-	include, includeDirect := accountSlotFilters(accountID)
-	current := t.countSlotsLocked(include, includeDirect)
-	available := maxStreams - current
-	if available < 0 {
-		available = 0
-	}
-	usage := StreamUsageSummary{
-		CurrentStreams:   current,
-		MaxStreams:       maxStreams,
-		AvailableStreams: available,
-		AtLimit:          current >= maxStreams,
-	}
-	if current < maxStreams {
-		return usage, false
-	}
-	return usage, !t.hasPlaybackSlotLocked(include, includeDirect, requestStreamSlotKey(r, path), path)
+	return t.wouldExceed(r, path, maxStreams, accountSlotFilters(accountID))
 }
 
 // WouldExceedProfileLimit reports whether starting this request would create a
 // new profile playback slot beyond the profile limit.
 func (t *StreamTracker) WouldExceedProfileLimit(r *http.Request, path, profileID string, maxStreams int) (StreamUsageSummary, bool) {
-	if maxStreams <= 0 {
-		return StreamUsageSummary{MaxStreams: maxStreams}, false
-	}
-
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-
-	include, includeDirect := profileSlotFilters(profileID)
-	current := t.countSlotsLocked(include, includeDirect)
-	available := maxStreams - current
-	if available < 0 {
-		available = 0
-	}
-	usage := StreamUsageSummary{
-		CurrentStreams:   current,
-		MaxStreams:       maxStreams,
-		AvailableStreams: available,
-		AtLimit:          current >= maxStreams,
-	}
-	if current < maxStreams {
-		return usage, false
-	}
-	return usage, !t.hasPlaybackSlotLocked(include, includeDirect, requestStreamSlotKey(r, path), path)
+	return t.wouldExceed(r, path, maxStreams, profileSlotFilters(profileID))
 }
 
 // GetAccountStreamUsage returns a usage summary for the given account.

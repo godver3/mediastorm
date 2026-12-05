@@ -33,7 +33,6 @@ import (
 	"novastream/config"
 	"novastream/internal/auth"
 	"novastream/internal/integration"
-	"novastream/internal/liveusage"
 	"novastream/internal/netproxy"
 	"novastream/internal/requestsecurity"
 	"novastream/internal/streamheaders"
@@ -4377,6 +4376,11 @@ func (h *VideoHandler) StartHLSSession(w http.ResponseWriter, r *http.Request) {
 	if !h.requireLibraryStreamAccess(w, r, cleanPath) {
 		return
 	}
+	// An HLS session is a playback like a proxied stream; it takes a VOD slot
+	// (hlsVODPlaybackSlots). A restart of the same playback keeps its slot.
+	if !h.enforceVODStreamLimits(w, r, cleanPath) {
+		return
+	}
 
 	// Check for Dolby Vision and HDR10 flags
 	hasDV := r.URL.Query().Get("dv") == "true"
@@ -5413,24 +5417,21 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 	// A channel another session already streams (the guide's preview) takes no new provider
 	// slot: the direct stream joins that connection (liveUpstreamHub.Join).
 	shareAlias := liveShareAlias(r.URL.Query().Get("sourceId"), requestedURL, r.URL.Query().Get("stremioStreamIndex"))
-	joinsShared := sharedLiveUpstreams.Streaming(liveUpstreamShareKey(liveURL, LiveTuningSettings{ProxyURL: target.ProxyURL}), shareAlias)
-	if target.MaxStreams > 0 && !joinsShared {
-		usage := h.buildLiveUsageSummary(target)
-		if usage.AtLimit {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusTooManyRequests)
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"code":           "LIVE_STREAM_LIMIT_REACHED",
-				"message":        fmt.Sprintf("%s stream limit reached (%d/%d)", strings.ToUpper(target.Provider), usage.CurrentStreams, usage.MaxStreams),
-				"provider":       usage.Provider,
-				"bucket":         target.BucketName,
-				"currentStreams": usage.CurrentStreams,
-				"maxStreams":     usage.MaxStreams,
-				"available":      usage.AvailableStreams,
-				"atLimit":        usage.AtLimit,
-			})
-			return
+	admissionKey := liveUpstreamShareKey(liveURL, LiveTuningSettings{ProxyURL: target.ProxyURL})
+	joinsShared := sharedLiveUpstreams.Streaming(admissionKey, shareAlias)
+	// The slot is reserved now, under the admission lock, so a tune racing this one sees it.
+	// An HLS tune drops the reservation once its session exists; a direct tune hands it to
+	// the stream the client opens (liveSlot), which takes it over.
+	usage, admitted, reservationID := h.admitLiveTune(target, admissionKey, joinsShared, profileID, profileName)
+	keepReservation := false
+	defer func() {
+		if !keepReservation {
+			liveDirectStreams.remove(reservationID)
 		}
+	}()
+	if !admitted {
+		writeLiveStreamLimitReached(w, target, usage)
+		return
 	}
 
 	var providerRequestHeaders map[string]string
@@ -5497,6 +5498,10 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 		if clientID := requestClientID(r); clientID != "" {
 			proxyParams.Set("clientId", clientID)
 		}
+		if reservationID != "" {
+			proxyParams.Set("liveSlot", reservationID)
+			keepReservation = true
+		}
 		if targetParam := strings.TrimSpace(r.URL.Query().Get("target")); targetParam != "" {
 			proxyParams.Set("target", targetParam)
 		}
@@ -5519,6 +5524,11 @@ func (h *VideoHandler) StartLiveHLSSession(w http.ResponseWriter, r *http.Reques
 				Provider:       target.Provider,
 				BucketKey:      target.BucketKey,
 				ShareAlias:     shareAlias,
+				BucketName:     target.BucketName,
+				MaxStreams:     target.MaxStreams,
+				ProfileID:      profileID,
+				ProfileName:    profileName,
+				Reservation:    reservationID,
 			})
 			directURL = fmt.Sprintf("/video/live-direct/%s/stream.ts", ticket)
 			if encoded := encodePlayerQuery(proxyParams); encoded != "" {
@@ -6143,73 +6153,41 @@ func (h *VideoHandler) resolveLiveStreamTargetForSource(profileID, sourceID stri
 }
 
 func (h *VideoHandler) buildLiveUsageSummary(target liveStreamTarget) LiveUsageSummary {
-	usage := LiveUsageSummary{
-		Provider:         normalizeLiveProvider(target.Provider),
-		CurrentStreams:   0,
-		MaxStreams:       target.MaxStreams,
-		AvailableStreams: 0,
-		AtLimit:          false,
-		Providers: []LiveProviderUsageEntry{
-			{
-				Provider:  normalizeLiveProvider(target.Provider),
-				Current:   0,
-				Max:       target.MaxStreams,
-				Available: 0,
-				AtLimit:   false,
-			},
-		},
+	var hls *HLSManager
+	if h != nil {
+		hls = h.hlsManager
 	}
-	if h != nil && h.hlsManager != nil {
-		usage = h.hlsManager.GetLiveUsage(target.Provider, target.BucketKey, target.MaxStreams)
-	}
-	usage.CurrentStreams += h.countActiveLiveDirectUsage(target)
-
-	usage.Provider = normalizeLiveProvider(target.Provider)
-	usage.MaxStreams = target.MaxStreams
-	usage.CurrentStreams += h.countActiveRecordingLiveUsage(target)
-
-	available := 0
-	atLimit := false
-	if target.MaxStreams > 0 {
-		available = target.MaxStreams - usage.CurrentStreams
-		if available < 0 {
-			available = 0
-		}
-		atLimit = usage.CurrentStreams >= target.MaxStreams
-	}
-
-	usage.AvailableStreams = available
-	usage.AtLimit = atLimit
-	if len(usage.Providers) == 0 {
-		usage.Providers = []LiveProviderUsageEntry{{Provider: usage.Provider}}
-	}
-	usage.Providers[0].Provider = usage.Provider
-	usage.Providers[0].Current = usage.CurrentStreams
-	usage.Providers[0].Max = target.MaxStreams
-	usage.Providers[0].Available = available
-	usage.Providers[0].AtLimit = atLimit
-	return usage
+	current, _ := liveBucketUsage(collectLiveSlots(hls, h.liveRecordingResolver()), target, "")
+	return liveUsageSummaryFor(target, current)
 }
 
-func (h *VideoHandler) countActiveRecordingLiveUsage(target liveStreamTarget) int {
-	if h == nil {
-		return 0
+// admitLiveTune checks target's provider limit and, when the tune may go
+// ahead, reserves its slot. A tune that joins a connection already open on
+// this channel takes no new slot and is always admitted.
+func (h *VideoHandler) admitLiveTune(target liveStreamTarget, upstreamKey string, joinsShared bool, profileID, profileName string) (LiveUsageSummary, bool, string) {
+	var hls *HLSManager
+	if h != nil {
+		hls = h.hlsManager
 	}
+	liveAdmissionMu.Lock()
+	defer liveAdmissionMu.Unlock()
+	current, held := liveBucketUsage(collectLiveSlots(hls, h.liveRecordingResolver()), target, upstreamKey)
+	usage := liveUsageSummaryFor(target, current)
+	if target.MaxStreams > 0 && usage.AtLimit && !joinsShared && !held {
+		return usage, false, ""
+	}
+	id := liveDirectStreams.reserve(liveDirectEntry{
+		Provider: target.Provider, BucketKey: target.BucketKey, UpstreamKey: upstreamKey,
+		ProfileID: profileID, ProfileName: profileName,
+	})
+	return usage, true, id
+}
 
-	targetProvider := normalizeLiveProvider(target.Provider)
-	targetBucket := strings.TrimSpace(target.BucketKey)
-	count := 0
-	for _, recording := range liveusage.GetTracker().ListRecordings() {
-		recordingTarget := h.resolveLiveStreamTarget(recording.ProfileID)
-		if normalizeLiveProvider(recordingTarget.Provider) != targetProvider {
-			continue
-		}
-		if targetBucket != "" && strings.TrimSpace(recordingTarget.BucketKey) != targetBucket {
-			continue
-		}
-		count++
+func (h *VideoHandler) liveRecordingResolver() liveRecordingResolver {
+	if h == nil || h.configManager == nil {
+		return nil
 	}
-	return count
+	return newLiveRecordingResolver(h.configManager, h.usersSvc, h.userSettingsSvc)
 }
 
 // GetSubtitleExtractManager returns the subtitle extract manager for pre-extraction.

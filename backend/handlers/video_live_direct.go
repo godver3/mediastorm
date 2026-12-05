@@ -28,9 +28,15 @@ type liveDirectTarget struct {
 	Provider       string
 	BucketKey      string
 	// ShareAlias is the channel as the client asked for it (liveShareAlias).
-	ShareAlias string
-	ExpiresAt  time.Time
-	Active     int
+	ShareAlias  string
+	BucketName  string
+	MaxStreams  int
+	ProfileID   string
+	ProfileName string
+	// Reservation is the provider slot held for this ticket until the client opens it.
+	Reservation string
+	ExpiresAt   time.Time
+	Active      int
 }
 
 func (h *VideoHandler) registerLiveDirectTarget(target liveDirectTarget) string {
@@ -74,7 +80,10 @@ func (h *VideoHandler) acquireLiveDirectTarget(ticket, accountID string) (liveDi
 	}
 	target.Active++
 	target.ExpiresAt = now.Add(liveDirectTicketTTL)
-	return *target, true
+	acquired := *target
+	// The open stream takes the slot over (see ServeLiveDirect).
+	target.Reservation = ""
+	return acquired, true
 }
 
 func (h *VideoHandler) releaseLiveDirectTarget(ticket string) {
@@ -83,27 +92,6 @@ func (h *VideoHandler) releaseLiveDirectTarget(ticket string) {
 	if target, ok := h.liveDirectTargets[ticket]; ok && target.Active > 0 {
 		target.Active--
 	}
-}
-
-func (h *VideoHandler) countActiveLiveDirectUsage(target liveStreamTarget) int {
-	if h == nil {
-		return 0
-	}
-	provider := normalizeLiveProvider(target.Provider)
-	bucket := strings.TrimSpace(target.BucketKey)
-	count := 0
-	h.liveDirectMu.Lock()
-	defer h.liveDirectMu.Unlock()
-	for _, direct := range h.liveDirectTargets {
-		if normalizeLiveProvider(direct.Provider) != provider {
-			continue
-		}
-		if bucket != "" && strings.TrimSpace(direct.BucketKey) != bucket {
-			continue
-		}
-		count += direct.Active
-	}
-	return count
 }
 
 // ServeLiveDirect relays the provider's original transport stream without
@@ -142,12 +130,26 @@ func (h *VideoHandler) ServeLiveDirect(w http.ResponseWriter, r *http.Request) {
 
 	// The guide's preview already streams this channel: ride its provider connection.
 	shareKey := liveUpstreamShareKey(target.URL, LiveTuningSettings{ProxyURL: target.ProxyURL, RequestHeaders: target.RequestHeaders})
+	slot := liveDirectEntry{Provider: target.Provider, BucketKey: target.BucketKey, UpstreamKey: shareKey,
+		ProfileID: target.ProfileID, ProfileName: target.ProfileName}
+	limitTarget := liveStreamTarget{Provider: target.Provider, BucketKey: target.BucketKey, BucketName: target.BucketName, MaxStreams: target.MaxStreams}
 	if sub, joinedKey := sharedLiveUpstreams.JoinChannel(shareKey, target.ShareAlias); sub != nil {
 		defer sub.Close()
+		slot.UpstreamKey = joinedKey
+		slotID, _, _ := admitLiveConnection(h.hlsManager, h.liveRecordingResolver(), limitTarget, slot, target.Reservation, true)
+		defer liveDirectStreams.remove(slotID)
 		log.Printf("[video] live direct joined shared upstream (%d viewer(s))", sharedLiveUpstreams.Subscribers(joinedKey))
 		h.relayLiveDirect(w, r, joinedLiveBody(ctx, sub), "video/mp2t", target, cancel)
 		return
 	}
+
+	// A reconnect on the same ticket after its slot was released is checked again.
+	slotID, usage, admitted := admitLiveConnection(h.hlsManager, h.liveRecordingResolver(), limitTarget, slot, target.Reservation, false)
+	if !admitted {
+		writeLiveStreamLimitReached(w, limitTarget, usage)
+		return
+	}
+	defer liveDirectStreams.remove(slotID)
 
 	client, err := netproxy.NewHTTPClientWithOptions(netproxy.HTTPClientOptions{
 		ResponseHeaderTimeout: defaultStreamOpenTimeout,
@@ -211,6 +213,7 @@ func (h *VideoHandler) relayLiveDirect(w http.ResponseWriter, r *http.Request, b
 
 	tracker := GetStreamTracker()
 	streamID, bytesCounter, activityCounter := tracker.StartStreamWithAccount(r, "stalker-live.ts", 0, 0, 0, target.AccountID)
+	tracker.MarkStreamLive(streamID)
 	tracker.SetStreamCancel(streamID, cancel)
 	defer tracker.EndStream(streamID)
 
