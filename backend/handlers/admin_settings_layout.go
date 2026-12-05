@@ -62,14 +62,14 @@ var SettingsLayout = []SettingsLayoutCategory{
 		Panels: []SettingsLayoutPanel{
 			{ID: "debrid", Label: "Debrid services", Description: "Real-Debrid, TorBox, AllDebrid, Debrid-Link, Premiumize and Torrin accounts.", Items: []SettingsLayoutItem{layoutSection("debridProviders")}},
 			{ID: "usenet", Label: "Usenet", Description: "Servers, indexers and download apps.", Items: []SettingsLayoutItem{
-				layoutSection("usenet"), layoutSection("usenetPool"), layoutSection("indexers"), layoutSection("usenetEngines"),
+				layoutSection("indexers"), layoutSection("usenet"), layoutSection("usenetPool"), layoutSection("usenetEngines"),
 			}},
 			{ID: "torrent", Label: "Torrent & addon sources", Description: "Torrent indexers and streaming addons.", Items: []SettingsLayoutItem{layoutSection("torrentScrapers")}},
 		},
 	},
 	{
 		ID: "search", Label: "Finding streams",
-		Description: "How sources are searched, which results are kept and the order they are tried in.",
+		Description: "How sources are searched, which results are kept, adaptive caps and the order they are tried in.",
 		Panels: []SettingsLayoutPanel{
 			{ID: "searching", Label: "Searching", Description: "How sources are searched and resolved.", Items: []SettingsLayoutItem{
 				layoutGroup("Resolving",
@@ -82,14 +82,18 @@ var SettingsLayout = []SettingsLayoutCategory{
 			{ID: "quality", Label: "Result quality", Description: "Size, resolution, HDR and release-name rules.", Items: []SettingsLayoutItem{
 				{Extra: "filteringPresets", Fields: []string{
 					"filtering.maxResolution", "filtering.maxSizeMovieGb", "filtering.maxSizeEpisodeGb", "filtering.hdrDvPolicy",
-					"filtering.unknownTrackPolicy", "filtering.realDebridRestrictedTermsFilterEnabled",
-					"playback.maxResultsPerResolution", "display.bypassFilteringForAioStreamsOnly",
+					"filtering.unknownTrackPolicy", "playback.maxResultsPerResolution",
 				}},
 				describedGroup("Release-name terms", filteringTermsNote,
 					"filtering.requiredTerms", "filtering.filterOutTerms", "filtering.preferredTerms",
 					"filtering.nonPreferredTerms", "filtering.downloadPreferredTerms"),
-				layoutGroup("Per-service filtering", "filtering.splitByService"),
+				layoutGroup("Per-service filtering",
+					"filtering.realDebridRestrictedTermsFilterEnabled", "display.bypassFilteringForAioStreamsOnly",
+					"filtering.splitByService"),
 				layoutChildren("filtering"),
+			}},
+			{ID: "adaptive", Label: "Adaptive playback", Description: "Caps result size and HDR to what each device and connection can play.", Items: []SettingsLayoutItem{
+				layoutGroup("", "filtering.adaptivePlaybackEnabled", "filtering.adaptiveTargetBufferFactor"),
 			}},
 			{ID: "order", Label: "Result order", Description: "How kept results are ranked.", Items: []SettingsLayoutItem{
 				layoutGroup("",
@@ -103,30 +107,28 @@ var SettingsLayout = []SettingsLayoutCategory{
 	},
 	{
 		ID: "playback", Label: "Playback",
-		Description: "The player, audio, skipping, credits and how playback starts.",
+		Description: "The player, audio, skipping, credits, how playback starts and watch history.",
 		Panels: []SettingsLayoutPanel{
 			{ID: "player", Label: "Player", Items: []SettingsLayoutItem{
 				layoutGroup("",
-					"playback.preferredPlayer", "playback.matchFrameRate", "playback.forceAacTranscoding",
-					"playback.pauseWhenAppInactive", "clientUI.playerBackgroundAudio", "playback.maxConcurrentStreams"),
-				layoutGroup("Audio", "playback.preferredAudioLanguage", "playback.allowedTrackLanguages"),
+					"playback.preferredPlayer", "playback.matchFrameRate",
+					"playback.pauseWhenAppInactive", "clientUI.playerBackgroundAudio"),
+				layoutGroup("Audio & track languages",
+					"playback.preferredAudioLanguage", "playback.allowedTrackLanguages", "playback.forceAacTranscoding"),
 				layoutGroup("Skip & resume",
 					"playback.seekForwardSeconds", "playback.seekBackwardSeconds",
 					"playback.rewindOnResumeFromPause", "playback.rewindOnPlaybackStart"),
 				layoutGroup("Credits", "playback.creditsDetectionEnabled", "playback.creditsAutoSkip"),
 			}},
 			{ID: "starting", Label: "Starting playback", Description: "What happens between choosing a title and the first frame.", Items: []SettingsLayoutItem{
-				layoutGroup("", "playback.disablePrequeue", "playback.streamMigrationEnabled", "clientUI.autoSwitchSources", "playback.autoPlayTrailersTV"),
+				layoutGroup("", "playback.disablePrequeue", "playback.streamMigrationEnabled", "clientUI.autoSwitchSources", "playback.maxConcurrentStreams"),
 				layoutGroup("Pre-roll",
 					"playback.prerollMode", "playback.prerollAssetId", "playback.prerollMediaScope", "playback.prerollSkipIfPrequeueReady"),
 			}},
-			{ID: "adaptive", Label: "Adaptive playback", Description: "Caps result size and HDR to what each device and connection can play.", Items: []SettingsLayoutItem{
-				layoutGroup("", "filtering.adaptivePlaybackEnabled", "filtering.adaptiveTargetBufferFactor"),
-			}},
 			{ID: "sync", Label: "History & watchlist", Description: "Trakt and Simkl accounts are on the Integrations page.", Items: []SettingsLayoutItem{
-				layoutGroup("", "playback.scrobbleStartDelaySeconds", "playback.watchlistAutoRemoveMovies", "playback.watchlistAutoRemoveShows"),
+				layoutGroup("", "playback.scrobbleStartDelaySeconds", "playback.watchlistAutoRemoveMovies", "playback.watchlistAutoRemoveShows",
+					"clientUI.downloadsDeleteWatched"),
 			}},
-			{ID: "sharing", Label: "Sharing & privacy", Items: []SettingsLayoutItem{layoutSection("personSharing")}},
 		},
 	},
 	{
@@ -134,7 +136,7 @@ var SettingsLayout = []SettingsLayoutCategory{
 		Description: "Subtitle language, look and the services subtitles are downloaded from.",
 		Panels: []SettingsLayoutPanel{
 			{ID: "subtitle-language", Label: "Language", Items: []SettingsLayoutItem{
-				layoutGroup("", "playback.preferredSubtitleLanguage", "playback.preferredSubtitleMode"),
+				layoutGroup("", "playback.preferredSubtitleLanguage", "playback.preferredSubtitleMode", "playback.liveClosedCaptionExtraction"),
 			}},
 			{ID: "subtitle-look", Label: "Appearance", Items: []SettingsLayoutItem{
 				layoutGroup("Text",
@@ -152,7 +154,7 @@ var SettingsLayout = []SettingsLayoutCategory{
 		Panels: []SettingsLayoutPanel{
 			{ID: "live-sources", Label: "Sources", Description: "IPTV, HDHomeRun and other live sources.", Items: []SettingsLayoutItem{layoutSection("live.sources"), layoutSection("liveTV.sources")}},
 			{ID: "live-guide", Label: "Guide", Items: []SettingsLayoutItem{
-				layoutGroup("", "clientUI.liveGuidePreview", "clientUI.liveGuideModeTV", "clientUI.liveGuideModeMobile", "playback.liveClosedCaptionExtraction"),
+				layoutGroup("", "clientUI.liveGuidePreview", "clientUI.liveGuideModeTV", "clientUI.liveGuideModeMobile"),
 			}},
 			{ID: "live-recording", Label: "Pause & recordings", Items: []SettingsLayoutItem{
 				layoutGroup("", "live.timeshiftMinutes"),
@@ -167,22 +169,22 @@ var SettingsLayout = []SettingsLayoutCategory{
 			{ID: "home", Label: "Home screen", Items: []SettingsLayoutItem{
 				layoutGroup("",
 					"homeShelves.exploreCardPosition", "homeShelves.itemCap", "homeShelves.excludeUpcomingFromContinue",
-					"homeShelves.homeShelfFocusModel", "homeShelves.homeShelfScale", "homeShelves.homeHeroScale"),
+					"homeShelves.homeShelfFocusModel", "homeShelves.homeShelfScale"),
+				layoutGroup("Home view",
+					"clientUI.defaultHomeViewId", "clientUI.viewSwitcher", "clientUI.peekNextRow", "clientUI.shelfTransition",
+					"display.simpleMode", "display.simpleModeHomeShelves"),
 				layoutGroup("Top shelf",
 					"homeShelves.mobileTopShelfMode", "homeShelves.mobileTopShelfSourceId",
 					"homeShelves.tvTopShelfMode", "homeShelves.tvTopShelfSourceId"),
 				layoutChildren("homeShelves"),
-				layoutGroup("Home view",
-					"clientUI.defaultHomeViewId", "clientUI.viewSwitcher", "clientUI.peekNextRow", "clientUI.shelfTransition",
-					"display.simpleMode", "display.simpleModeHomeShelves"),
 				layoutGroup("Hero",
-					"clientUI.homeLogoScale", "clientUI.heroTextSize", "display.enableHeroArtPanning",
+					"homeShelves.homeHeroScale", "clientUI.homeLogoScale", "clientUI.heroTextSize", "display.enableHeroArtPanning",
 					"display.enableHeroArtRotation", "display.hideContinueWatchingHeroMetadata"),
 			}},
 			{ID: "cards", Label: "Cards & badges", Items: []SettingsLayoutItem{
 				layoutGroup("Cards",
 					"clientUI.cardText", "clientUI.gridCardSize", "clientUI.expandedCardInfo", "clientUI.animateExpansion",
-					"clientUI.focusedInfo", "homeShelves.disableTvLandscapeCardExpansion", "display.disableTvHomeCardDimming", "display.showSeriesBackdropForMissingEpisodeArt"),
+					"homeShelves.disableTvLandscapeCardExpansion", "clientUI.focusedInfo", "display.disableTvHomeCardDimming", "display.showSeriesBackdropForMissingEpisodeArt"),
 				layoutGroup("Badges",
 					"display.badgeVisibility", "display.watchStateIconStyle", "display.showParsedBadges", "display.showStreamSourceInfo"),
 				layoutGroup("Spoilers",
@@ -194,12 +196,12 @@ var SettingsLayout = []SettingsLayoutCategory{
 				layoutGroup("",
 					"clientUI.detailsLogoScale", "clientUI.detailsButtonsInMore", "clientUI.detailsQualityToRow",
 					"display.moveDetailsRatingsToMetadata", "display.hideDetailsPoster",
-					"display.showDetailsPrequeueFilename", "display.showDetailsSelectedTracks"),
+					"display.showDetailsPrequeueFilename", "display.showDetailsSelectedTracks", "playback.autoPlayTrailersTV"),
 			}},
 			{ID: "navigation", Label: "General", Description: "Navigation, language and theme.", Items: []SettingsLayoutItem{
 				layoutGroup("",
 					"clientUI.menuStyle", "clientUI.navigationTabOrder", "display.navigationTabVisibility", "display.hideTvDrawerRail",
-					"display.alwaysShowProfileSelector", "clientUI.showClock", "display.enableAnimations", "display.appLanguage"),
+					"clientUI.showClock", "display.enableAnimations", "display.appLanguage"),
 				layoutGroup("Theme",
 					"display.appearance.fontScale", "display.appearance.accentColor", "display.appearance.textColor",
 					"display.appearance.secondaryTextColor", "display.appearance.backgroundColor", "display.appearance.modalBackgroundColor",
@@ -209,9 +211,8 @@ var SettingsLayout = []SettingsLayoutCategory{
 			{ID: "content", Label: "Content & lists", Items: []SettingsLayoutItem{
 				layoutGroup("",
 					"display.hideWatched", "display.includeUnreleasedMoviesInLists", "display.includeUnreleasedShowsInLists",
-					"display.includeUnreleasedMoviesInSearch", "display.includeUnreleasedShowsInSearch",
-					"clientUI.mobileListsKind", "clientUI.mobileFilmographySort",
-					"clientUI.downloadsDeleteWatched"),
+					"display.includeUnreleasedMoviesInSearch", "display.includeUnreleasedShowsInSearch", "metadata.allowAdultSearch",
+					"clientUI.mobileListsKind", "clientUI.mobileFilmographySort"),
 			}},
 			{ID: "branding", Label: "Branding", Description: "Images used across TV, mobile, loading and web.", Items: []SettingsLayoutItem{
 				layoutGroup("",
@@ -230,7 +231,7 @@ var SettingsLayout = []SettingsLayoutCategory{
 		Panels: []SettingsLayoutPanel{
 			{ID: "info", Label: "Movie & show information", Description: "TMDB, TVDB and languages.", Items: []SettingsLayoutItem{
 				{Extra: "metadataTest", Fields: []string{
-					"metadata.tmdbApiKey", "metadata.tvdbApiKey", "metadata.language", "metadata.primaryLanguage", "metadata.allowAdultSearch",
+					"metadata.tmdbApiKey", "metadata.tvdbApiKey", "metadata.language", "metadata.primaryLanguage",
 				}},
 			}},
 			{ID: "ai", Label: "AI search", Description: "Natural-language search.", Items: []SettingsLayoutItem{
@@ -241,17 +242,20 @@ var SettingsLayout = []SettingsLayoutCategory{
 	},
 	{
 		ID: "server", Label: "Server",
-		Description: "Addresses, security, the web player, media tools and network discovery.",
+		Description: "Addresses, security and sharing, the web player, media tools and network discovery.",
 		Panels: []SettingsLayoutPanel{
 			{ID: "address", Label: "Server address", Items: []SettingsLayoutItem{layoutSection("server")}},
 			{ID: "home-away", Label: "Home & away addresses", Items: []SettingsLayoutItem{layoutSection("network")}},
-			{ID: "pins", Label: "Security", Description: "Server enforcement of profile PINs.", Items: []SettingsLayoutItem{layoutSection("security")}},
+			{ID: "pins", Label: "Security", Description: "Profile PINs and the profile selector.", Items: []SettingsLayoutItem{
+				layoutSection("security"), layoutGroup("", "display.alwaysShowProfileSelector"),
+			}},
+			{ID: "sharing", Label: "Sharing & privacy", Items: []SettingsLayoutItem{layoutSection("personSharing")}},
 			{ID: "web-player", Label: "Web player video", Items: []SettingsLayoutItem{layoutSection("transmux")}},
 			{ID: "media-tools", Label: "Media tools", Description: "Seek thumbnails and YouTube extraction.", Items: []SettingsLayoutItem{
 				layoutGroup("Seek preview thumbnails",
 					"playback.thumbnails.enabled", "playback.thumbnails.workers",
 					"playback.thumbnails.seekrEnabled", "playback.thumbnails.seekrApiKey"),
-				layoutGroup("YouTube / yt-dlp", "playback.youtubeProxyUrl", "playback.ytdlpCookies"),
+				describedGroup("YouTube / yt-dlp", "Used to play trailers.", "playback.youtubeProxyUrl", "playback.ytdlpCookies"),
 			}},
 		},
 	},
