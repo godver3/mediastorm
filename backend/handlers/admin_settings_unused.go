@@ -7,7 +7,7 @@ import "strings"
 // The admin page hides them. Stored values and the settings API are unchanged, so removing a
 // path here brings its row back (re-add it to SettingsLayout too). Audited 2026-12-04.
 var nativeUnusedSettings = []string{
-	// Theme: of display.appearance only backgroundColor (Android) and accentColor (/watch) are read.
+	// Theme: of display.appearance only backgroundColor (Android) and accentColor (all apps) are read.
 	"display.appearance.fontScale",
 	"display.appearance.textColor",
 	"display.appearance.secondaryTextColor",
