@@ -3,6 +3,7 @@ package jellyfinbridge
 import (
 	"context"
 	"log"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -59,11 +60,13 @@ func (s *Server) rememberDeviceCaps(p *principal, caps *hlsClientCaps) {
 // avoiding video transcoding does not apply.
 func (s *Server) autoCaps(p *principal, itemID string, profile *hlsClientCaps) *hlsClientCaps {
 	cfg := s.settings()
-	if !cfg.AutoAvoidVideoTranscoding || cfg.VideoCopyOnly() || s.deps.Handlers.IndexerSearch == nil || s.deps.Handlers.ProbeVideo == nil {
+	if !cfg.AutoAvoidVideoTranscoding || s.deps.Handlers.IndexerSearch == nil || s.deps.Handlers.ProbeVideo == nil {
 		return nil
 	}
-	// A copy that failed on this device transcodes anyway.
-	if at, ok := s.copyFailures.Load(p.Profile.ID + "|" + p.Client.DeviceID + "|" + itemID); ok && time.Since(at.(time.Time)) < copyFailureTTL {
+	// A copy that failed on this device transcodes anyway, unless video is
+	// never transcoded: then only a release the client takes as it is plays
+	// at all, so avoiding the others matters most.
+	if at, ok := s.copyFailures.Load(p.Profile.ID + "|" + p.Client.DeviceID + "|" + itemID); ok && time.Since(at.(time.Time)) < copyFailureTTL && !cfg.VideoCopyOnly() {
 		return nil
 	}
 	if profile == nil {
@@ -171,7 +174,7 @@ func (s *Server) autoPickStream(ctx context.Context, p *principal, itemID string
 		if attempts == autoPickAttempts || time.Now().After(deadline) {
 			break
 		}
-		if sameRelease(r.Title, first) || !titleMayCopy(caps, r.Parsed) {
+		if sameRelease(r.Title, first) || !titleMayCopy(caps, r.Title, r.Parsed) {
 			continue
 		}
 		attempts++
@@ -268,9 +271,16 @@ func rangeAllowed(caps *hlsClientCaps, codec, rangeType string) bool {
 	return containsFold(caps.VideoRanges[codec], rangeType)
 }
 
+// legacyVideoCodecPattern matches codecs no client copies that the release
+// name parser does not report (it leaves the codec of VC-1 remuxes empty).
+var legacyVideoCodecPattern = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:vc-?1|mpeg-?2|wvc1)(?:[^a-z0-9]|$)`)
+
 // titleMayCopy rules out, from the release name alone, releases whose video
 // the client surely cannot copy; the probe decides the rest.
-func titleMayCopy(caps *hlsClientCaps, parsed *parsett.ParsedTitle) bool {
+func titleMayCopy(caps *hlsClientCaps, title string, parsed *parsett.ParsedTitle) bool {
+	if legacyVideoCodecPattern.MatchString(title) {
+		return false
+	}
 	if parsed == nil {
 		return true
 	}

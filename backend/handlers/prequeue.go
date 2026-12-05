@@ -1311,6 +1311,8 @@ func (h *PrequeueHandler) Prequeue(w http.ResponseWriter, r *http.Request) {
 
 	throughput := adaptiveThroughputFromRequest(r)
 	settingsScopeKey, adaptiveCaps := h.prequeueSettingsScope(req.UserID, clientID, req.TitleID, throughput)
+	copyVideo := h.copyOnlyVideoCodecs(req.CopyVideoCodecs)
+	settingsScopeKey = copyVideoScope(settingsScopeKey, copyVideo)
 	// A preset asked for by this request (a version picked in a client)
 	// ranks differently, so it gets its own prequeue.
 	// "Library copy" (config.QualityPresetLocal) is not a ranking: it plays
@@ -2278,6 +2280,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 		needsDVCheck:           needsDVCheck,
 		needsUnknownTrackCheck: needsUnknownTrackCheck,
 		concurrent:             resolveFirstReadySource,
+		copyVideoCodecs:        h.copyVideoCodecsFor(prequeueID),
 		workerStart:            workerStart,
 	})
 
@@ -2661,6 +2664,9 @@ type prequeueResolutionOptions struct {
 	needsUnknownTrackCheck bool
 	concurrent             bool
 	workerStart            time.Time
+	// copyVideoCodecs: candidates whose video is none of these are skipped
+	// (copyOnlyVideoCodecs).
+	copyVideoCodecs []string
 }
 
 // prequeueCandidateSource yields candidates to the resolution race in feed
@@ -3409,6 +3415,12 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 				log.Printf("[prequeue] Unplayable probe result for %s: %v, trying next result", result.Title, probeErr)
 				h.markBadPrequeueResult(result, resolution, "prequeue:metadata-probe-unplayable")
 				return nil, nil, probeErr
+			}
+			if len(opts.copyVideoCodecs) > 0 {
+				if probeErr = videoPlayableAsCopy(probeResult, opts.copyVideoCodecs); probeErr != nil {
+					log.Printf("[prequeue] Skipping %s for this client: %v (video transcoding is disabled), trying next result", result.Title, probeErr)
+					return nil, nil, probeErr
+				}
 			}
 			if probeErr = validatePrequeueEpisodeDuration(opts.mediaType, opts.targetEpisode, probeResult.Duration); probeErr != nil {
 				log.Printf("[prequeue] Episode duration mismatch for %s: %v, trying next result", result.Title, probeErr)

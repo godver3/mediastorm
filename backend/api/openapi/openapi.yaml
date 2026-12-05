@@ -3040,6 +3040,11 @@ components:
         skipHLS:
           type: boolean
           description: Native clients set this to skip HLS session creation.
+        copyVideoCodecs:
+          type: array
+          items:
+            type: string
+          description: Video codecs the client plays without transcoding (the browser web player sends what its MediaSource takes, e.g. h264, hevc, av1). While video transcoding is disabled, candidates with other video are skipped.
 
     PrequeueResponse:
       type: object

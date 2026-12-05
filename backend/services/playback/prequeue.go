@@ -80,6 +80,10 @@ type PrequeueRequest struct {
 	// Defaults to "details" if not specified
 	Reason  string `json:"reason,omitempty"`
 	SkipHLS bool   `json:"skipHLS,omitempty"` // Native clients set this to skip HLS session creation
+	// CopyVideoCodecs are the video codecs the client plays without
+	// transcoding (the browser web player: h264, hevc, av1). With video
+	// transcoding disabled, candidates with other video are skipped.
+	CopyVideoCodecs []string `json:"copyVideoCodecs,omitempty"`
 	// QualityPreset ranks this prequeue's search with a quality preset (an ID
 	// or "simple") instead of the profile's, when the server allows it.
 	QualityPreset string `json:"qualityPreset,omitempty"`

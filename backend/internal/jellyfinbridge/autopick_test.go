@@ -44,9 +44,11 @@ func TestTitleMayCopy(t *testing.T) {
 		{hdrBrowser, "Movie.2024.2160p.DV.WEB.H265-GRP", false}, // DV without base layer
 		{hdrBrowser, "Movie.2024.2160p.DV.HDR.WEB.H265-GRP", true},
 		{hdrBrowser, "Movie.2024.1080p.WEB.AV1-GRP", false},
+		{hdrBrowser, "Movie.2007.German.DD51.DL.1080p.BluRay.VC1.REMUX-GRP", false},
+		{hdrBrowser, "Movie.2009.German.DL.1080p.BluRay.VC-1-GRP", false},
 	} {
 		parsed, _ := parsett.ParseTitle(tc.title)
-		if got := titleMayCopy(tc.caps, parsed); got != tc.want {
+		if got := titleMayCopy(tc.caps, tc.title, parsed); got != tc.want {
 			t.Errorf("titleMayCopy(%s) = %v, want %v", tc.title, got, tc.want)
 		}
 	}
@@ -137,5 +139,40 @@ func TestChaptersFromProbedStream(t *testing.T) {
 	second := got.Chapters[1].(map[string]any)
 	if second["Name"] != "Kapitel 2" || second["StartPositionTicks"].(float64) != 905_000_000 {
 		t.Fatalf("chapter = %+v", second)
+	}
+}
+
+// With video transcoding disabled, a pick the client cannot copy does not
+// play at all, so Auto skips it all the more: a VC-1 remux for a browser.
+func TestAutoAvoidsUncopyableVideoWhenTranscodingIsOff(t *testing.T) {
+	h := newHarness(t, config.JellyfinBridgeSettings{AutoAvoidVideoTranscoding: true, ServerVideoCopy: true})
+	installFakePlayback(t, h)
+	h.srv.deps.Handlers.IndexerSearch = func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, []map[string]any{
+			{"title": "Movie.2024.German.DL.1080p.BluRay.VC1.REMUX-TOP", "guid": "g1"},
+			{"title": "Movie.2024.German.DL.1080p.BluRay.VC1-SECOND", "guid": "g2"},
+			{"title": "Movie.2024.German.DL.1080p.BluRay.x264-AVC", "guid": "g3"},
+		})
+	}
+	h.srv.deps.Handlers.PlaybackResolve = func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"queueId": 0, "webdavPath": "/webdav/avc.mkv"})
+	}
+	h.srv.deps.Handlers.ProbeVideo = func(w http.ResponseWriter, r *http.Request) {
+		codec := "vc1"
+		if r.URL.Query().Get("path") == "/webdav/avc.mkv" {
+			codec = "h264"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"durationSeconds": 100,
+			"videoStreams":    []map[string]any{{"index": 0, "codecName": codec, "pixFmt": "yuv420p", "profile": "Main"}},
+			"audioStreams":    []map[string]any{{"index": 1, "codecName": "aac"}},
+		})
+	}
+	tok := h.login("Living Room", "alice-pass")
+	item := movieID(t, h, tok)
+	profile := map[string]any{"TranscodingProfiles": []map[string]any{{"Container": "ts", "Type": "Video", "Protocol": "hls", "VideoCodec": "h264", "AudioCodec": "aac"}}}
+	info := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{"DeviceProfile": profile}))
+	if len(info.MediaSources) != 1 || info.MediaSources[0].Name != "Movie.2024.German.DL.1080p.BluRay.x264-AVC" {
+		t.Fatalf("auto played %+v, want the H.264 release", info.MediaSources)
 	}
 }

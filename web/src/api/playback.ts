@@ -75,12 +75,50 @@ export interface PrequeueBody {
   noLibraryCopy?: boolean;
 }
 
+let videoCodecsCache: string[] | undefined;
+
+/**
+ * Video codecs this browser plays inside HLS, as playback.html declares them to the server
+ * (webPlayerClientCaps). With video transcoding disabled the prequeue skips releases whose
+ * video is none of these (VC-1 remuxes, MPEG-2), which the player could not play.
+ */
+export function browserVideoCodecs(): string[] {
+  if (videoCodecsCache) return videoCodecsCache;
+  const supports = (type: string) => {
+    try {
+      if (typeof MediaSource !== 'undefined' && typeof MediaSource.isTypeSupported === 'function') {
+        return MediaSource.isTypeSupported(type);
+      }
+      return typeof document !== 'undefined' && document.createElement('video').canPlayType(type) === 'probably';
+    } catch {
+      return false;
+    }
+  };
+  const codecs: string[] = [];
+  if (supports('video/mp4; codecs="avc1.640028"')) codecs.push('h264');
+  // HEVC only with Main 10, like playback.html: most HEVC releases are 10-bit.
+  if (supports('video/mp4; codecs="hvc1.1.6.L153.B0"') && supports('video/mp4; codecs="hvc1.2.4.L153.B0"')) {
+    codecs.push('hevc');
+  }
+  if (supports('video/mp4; codecs="av01.0.08M.10"')) codecs.push('av1');
+  videoCodecsCache = codecs;
+  return codecs;
+}
+
 export function startPrequeue(profileId: string, body: PrequeueBody, signal?: AbortSignal) {
+  const copyVideoCodecs = browserVideoCodecs();
   return apiRequest<{ prequeueId: string; status: string }>('/playback/prequeue', {
     method: 'POST',
     signal,
     // skipHLS: playback.html creates its own HLS session from the stream path.
-    body: { ...body, userId: profileId, clientId: getClientId(), reason: 'details', skipHLS: true },
+    body: {
+      ...body,
+      userId: profileId,
+      clientId: getClientId(),
+      reason: 'details',
+      skipHLS: true,
+      ...(copyVideoCodecs.length ? { copyVideoCodecs } : {}),
+    },
   });
 }
 
