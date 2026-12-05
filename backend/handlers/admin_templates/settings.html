@@ -1221,16 +1221,12 @@
 .appearance-theme-presets > div { margin-bottom: 0 !important; }
 .advanced-setting-badge {
     display: inline-flex;
-    margin-left: 0.45rem;
-    padding: 0.12rem 0.38rem;
-    border-radius: 9999px;
-    background: var(--bg-tertiary);
+    align-items: center;
+    margin-left: 0.4rem;
     color: var(--text-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    vertical-align: middle;
 }
+.advanced-setting-badge svg { width: 0.85rem; height: 0.85rem; }
 
 .settings-mobile-heading-row { display: block; }
 .settings-mobile-search-button { display: none; }
@@ -1836,7 +1832,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     // lock outside renderSettings so rerendering cannot make them viewable again.
     const lockedSensitiveFields = new Set();
     const settingsLevels = new Set(['basic', 'advanced']);
-    const storedSettingsLevel = localStorage.getItem('mediastorm-settings-level');
+    const storedSettingsLevel = window.mediastormDetailLevel.get();
     let settingsLevel = settingsLevels.has(storedSettingsLevel) ? storedSettingsLevel : 'basic';
     let settingsLastSectionViewport = null;
     let expandedIndexerEditIndex = -1;
@@ -1877,68 +1873,18 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
             for (const key of keys) if (!settingsSectionHome.has(key)) settingsSectionHome.set(key, { category: category.id, panel: panel.id });
         }
     }
-    const advancedSections = new Set(['ranking', 'server', 'transmux']);
-    const advancedFieldPaths = new Set([
-        'streaming.usenetResolutionTimeoutSec',
-        'streaming.indexerTimeoutSec',
-        'streaming.healthCheckTimeoutSec',
-        'streaming.maxAlternateTitleSearches',
-        'streaming.maxDailyUsenetQueries',
-        'streaming.nzbDownloadBudget',
-        'playback.thumbnails.enabled',
-        'playback.thumbnails.workers',
-        'playback.youtubeProxyUrl',
-        'playback.ytdlpCookies',
-        'homeShelves.homeShelfScale',
-        'homeShelves.homeHeroScale',
-        'server.allowedPrivateMediaOrigins',
-        'ranking.newestReleaseFirst',
-        'ranking.preferSameRelease',
-        'ranking.splitByService',
-        'filtering.adaptivePlaybackEnabled',
-        'filtering.adaptiveTargetBufferFactor',
-        'filtering.downloadPreferredTerms',
-        'filtering.unknownTrackPolicy',
-        'filtering.preferredScraper',
-        'filtering.servicePriority',
-        'display.includeUnreleasedMoviesInLists',
-        'display.includeUnreleasedShowsInLists',
-        'display.includeUnreleasedMoviesInSearch',
-        'display.includeUnreleasedShowsInSearch',
-        'display.bypassFilteringForAioStreamsOnly',
-        'display.showStreamSourceInfo',
-        'display.showParsedBadges',
-        'display.enableHeroArtPanning',
-        'display.enableHeroArtRotation',
-        'display.hideContinueWatchingHeroMetadata',
-        'display.moveDetailsRatingsToMetadata',
-        'display.hideDetailsPoster',
-        'display.hideTvDrawerRail',
-        'display.blurUnwatchedEpisodeThumbnailsIncludeCurrent',
-        'display.blurUnwatchedEpisodeOverviewsIncludeCurrent',
-        'display.appearance.textColor',
-        'display.appearance.secondaryTextColor',
-        'display.appearance.backgroundColor',
-        'display.appearance.modalBackgroundColor',
-        'display.appearance.buttonStyle',
-        'display.appearance.buttonRadius',
-        'display.branding.wizard',
-        'display.branding.homeTvImageUrl',
-        'display.branding.homeTvImageUpload',
-        'display.branding.homeMobileLogoUrl',
-        'display.branding.homeMobileLogoUpload',
-        'display.branding.settingsTvImageUrl',
-        'display.branding.settingsTvImageUpload',
-        'display.branding.webIconUrl',
-        'display.branding.webIconUpload',
-        'display.branding.loadingLogoUrl',
-        'display.branding.loadingLogoUpload'
-    ]);
-    const advancedArrayFields = new Set([
-        'live.sources.proxyUrl', 'live.sources.playlistCacheTtlHours', 'live.sources.probeSizeMb', 'live.sources.analyzeDurationSec', 'live.sources.lowLatency',
-        'liveTV.sources.proxyUrl', 'liveTV.sources.playlistCacheTtlHours', 'liveTV.sources.probeSizeMb', 'liveTV.sources.analyzeDurationSec', 'liveTV.sources.lowLatency',
-        'usenetEngines.apiPath', 'usenetEngines.priority', 'usenetEngines.config.webdavPathPrefix', 'usenetEngines.pollIntervalSeconds', 'usenetEngines.timeoutSeconds'
-    ]);
+    // Basic vs Advanced comes from the schema: the backend marks every field and
+    // section that isn't on its Basic list (handlers/admin_settings_level.go).
+    const advancedSettingIcon = '<span class="advanced-setting-badge" title="Advanced setting" role="img" aria-label="Advanced setting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--bg-secondary)"/><circle cx="15" cy="12" r="2" fill="var(--bg-secondary)"/><circle cx="7" cy="18" r="2" fill="var(--bg-secondary)"/></svg></span>';
+    const advancedSections = new Set(Object.keys(schema || {}).filter(key => schema[key]?.advanced));
+    const advancedFieldPaths = new Set();
+    (function collectAdvancedFieldPaths(fields, prefix) {
+        for (const [key, def] of Object.entries(fields || {})) {
+            if (!def || typeof def !== 'object') continue;
+            if (def.advanced) advancedFieldPaths.add(prefix + key);
+            if (def.fields) collectAdvancedFieldPaths(def.fields, prefix + key + '.');
+        }
+    })(Object.fromEntries(Object.entries(schema || {}).map(([key, def]) => [key, { fields: def?.fields }])), '');
     // This presentation-only allowlist intentionally uses existing section and
     // field paths. It can be reviewed independently without changing stored
     // values, defaults, APIs, or inheritance behavior.
@@ -1973,7 +1919,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
 
     function setSettingsLevel(level) {
         settingsLevel = settingsLevels.has(level) ? level : 'basic';
-        localStorage.setItem('mediastorm-settings-level', settingsLevel);
+        window.mediastormDetailLevel.set(settingsLevel);
         const url = new URL(window.location.href);
         if (settingsLevel === 'essentials') {
             activeSettingsGroup = '';
@@ -1995,7 +1941,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     function setSettingsGroup(groupId) {
         if (settingsLevel === 'essentials' && groupId) {
             settingsLevel = 'basic';
-            localStorage.setItem('mediastorm-settings-level', settingsLevel);
+            window.mediastormDetailLevel.set(settingsLevel);
         }
         activeSettingsGroup = groupId;
         searchTerm = '';
@@ -2388,7 +2334,7 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
     function openSettingsPanel(categoryId, panelId, anchor = panelId) {
         if (settingsLevel !== 'advanced') {
             settingsLevel = 'advanced';
-            localStorage.setItem('mediastorm-settings-level', settingsLevel);
+            window.mediastormDetailLevel.set(settingsLevel);
         }
         activeSettingsGroup = categoryId;
         const url = new URL(window.location.href);
@@ -8071,7 +8017,7 @@ function safeProfileColor(c, fallback) {
         return Object.entries(sectionDef.fields)
             .sort((a, b) => (a[1].order || 0) - (b[1].order || 0))
             .map(([fieldKey, fieldDef]) => {
-                if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && advancedArrayFields.has(sectionKey + '.' + fieldKey)) return '';
+                if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && fieldDef.advanced) return '';
                 if (!providerTableFieldVisible(item, fieldDef)) return '';
                 const fieldValue = fieldKey.includes('.')
                     ? fieldKey.split('.').reduce((obj, key) => obj?.[key], item)
@@ -8390,7 +8336,7 @@ function safeProfileColor(c, fallback) {
                 .sort((a, b) => (a[1].order || 0) - (b[1].order || 0))
                 .map(([fieldKey, fieldDef]) => {
                     if (fieldDef.globalOnly && (selectedUserId || selectedClientId)) return null;
-                    if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && advancedArrayFields.has(sectionKey + '.' + fieldKey)) return null;
+                    if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && fieldDef.advanced) return null;
                     if (!providerTableFieldVisible(item, fieldDef)) return null;
                     if (item.mode === 'hdhomerun') {
                         if (!item.epg?.xmltvUrl && ['epg.refreshIntervalHours', 'epg.retentionDays'].includes(fieldKey)) return null;
@@ -8553,10 +8499,7 @@ function safeProfileColor(c, fallback) {
             const fieldEntries = Object.entries(sectionDef.fields)
                 .sort((a, b) => (a[1].order || 0) - (b[1].order || 0))
                 .map(([fieldKey, fieldDef]) => {
-                if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && advancedArrayFields.has(sectionKey + '.' + fieldKey)) {
-                    return null;
-                }
-                if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && sectionKey === 'usenetEngines' && ['apiPath', 'priority', 'config.webdavPathPrefix', 'pollIntervalSeconds', 'timeoutSeconds', 'allowedProfiles'].includes(fieldKey)) {
+                if ((settingsLevel === 'basic' || settingsLevel === 'essentials') && !searchTerm && fieldDef.advanced) {
                     return null;
                 }
                 const showWhen = fieldDef.showWhen;
@@ -12629,7 +12572,7 @@ function safeProfileColor(c, fallback) {
         // Skip hidden fields
         if (!fieldDef || fieldDef.hidden || fieldDef.unused) return '';
         if (!settingsSectionVisibleAtCurrentLevel(sectionKey) && !searchTerm) return '';
-        const isAdvancedField = fieldDef.advanced || advancedFieldPaths.has(sectionKey + '.' + fieldKey);
+        const isAdvancedField = Boolean(fieldDef.advanced);
         if (!settingsFieldVisibleAtCurrentLevel(sectionKey, fieldKey, isAdvancedField)) return '';
         // Skip global-only fields (like file uploads) when viewing profile/client settings
         if (fieldDef.globalOnly && (selectedUserId || selectedClientId)) return '';
@@ -12685,7 +12628,7 @@ function safeProfileColor(c, fallback) {
             : '';
         const wide = wideSettingTypes.has(fieldDef.type);
         return '<div class="form-group srow'+(fieldDef.type === 'boolean' ? ' form-group-toggle' : '')+(wide ? ' srow-wide' : '')+invalidClass+inheritanceClass+'" data-setting="'+escapeHtml(fieldPath)+'">' +
-            '<div class="srow-text"><label class="form-label" for="'+fieldInputId+'"><span class="setting-field-title">'+fieldDef.label+(isAdvancedField ? '<span class="advanced-setting-badge">Advanced</span>' : '')+requiredForBadge+'</span>'+inheritanceBadge+'</label>' +
+            '<div class="srow-text"><label class="form-label" for="'+fieldInputId+'"><span class="setting-field-title">'+fieldDef.label+(isAdvancedField ? advancedSettingIcon : '')+requiredForBadge+'</span>'+inheritanceBadge+'</label>' +
                 (fieldDef.description ? '<p class="form-hint">'+fieldDef.description+'</p>' : '')+renderAdditionalFieldHint(sectionKey, fieldKey)+renderApiKeyFormatWarning(fieldKey, fieldValue)+errorHtml+'</div>' +
             '<div class="srow-control">'+renderInput(fieldKey, fieldDef, fieldValue, sectionKey, sectionKey)+'</div>' +
         '</div>';
@@ -12823,7 +12766,7 @@ function safeProfileColor(c, fallback) {
         if (sectionKey === 'filtering' && !selectedClientId) contentHtml = renderPresetDropdown() + contentHtml;
         const nestedHtml = renderNestedSections(sectionKey);
         if (!contentHtml && !nestedHtml) return '';
-        const advancedBadge = advancedSections.has(sectionKey) ? '<span class="advanced-setting-badge">Advanced</span>' : '';
+        const advancedBadge = advancedSections.has(sectionKey) ? advancedSettingIcon : '';
         const title = showTitle ? '<h4 class="ssection-title">'+escapeHtml(sectionDef.label)+advancedBadge+'</h4>' : '';
         return '<div class="ssection" id="section-'+sectionKey+'">'+title+messagesHtml+descriptionHtml+contentHtml+nestedHtml+'</div>';
     }
@@ -14059,7 +14002,7 @@ function safeProfileColor(c, fallback) {
         const params = new URLSearchParams(window.location.search);
         const category = params.get('category') || '';
         const view = params.get('view') || '';
-        const storedLevel = settingsLevels.has(localStorage.getItem('mediastorm-settings-level')) ? localStorage.getItem('mediastorm-settings-level') : 'basic';
+        const storedLevel = window.mediastormDetailLevel.get();
         settingsLevel = storedLevel;
         activeSettingsGroup = view === 'all' ? 'all' : (settingsLandingGroups.some(group => group.id === category) ? category : '');
         renderSettings();
