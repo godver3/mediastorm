@@ -403,7 +403,7 @@ func renderShareUnavailable(w http.ResponseWriter, basePath string) {
 	w.WriteHeader(http.StatusGone)
 	watchURL := html.EscapeString(basePath + "/watch")
 	w.Write([]byte(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
-		`<meta name="viewport" content="width=device-width, initial-scale=1">` +
+		`<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">` +
 		`<title>Link unavailable</title><style>` +
 		`html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;` +
 		`background:#0b0d12;color:#e7eaf0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}` +

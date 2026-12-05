@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>mediastorm player</title>
   <script>try{var a=localStorage.getItem('mediastorm.accent');if(/^#[0-9a-f]{6}$/i.test(a||'')){document.documentElement.style.setProperty('--accent',a);document.documentElement.style.setProperty('--accent-contrast',localStorage.getItem('mediastorm.accentContrast')||'#111111');}}catch(e){}</script>
   <style>
@@ -1230,6 +1230,8 @@
       .controls input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
     }
   </style>
+<script>document.addEventListener("gesturestart",function(e){e.preventDefault()},{passive:false});document.addEventListener("touchmove",function(e){if(e.touches.length>1)e.preventDefault()},{passive:false});</script>
+<style>html{touch-action:manipulation}</style>
 </head>
 <body>
   <div class="page">

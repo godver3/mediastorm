@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <title>Create Account - mediastorm</title>
     <link rel="icon" type="image/png" sizes="32x32" href="{{brandingURL "web-icon" "favicon-32.png"}}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{brandingURL "web-icon" "favicon-16.png"}}">
@@ -240,6 +240,8 @@
             display: none !important;
         }
     </style>
+<script>document.addEventListener("gesturestart",function(e){e.preventDefault()},{passive:false});document.addEventListener("touchmove",function(e){if(e.touches.length>1)e.preventDefault()},{passive:false});</script>
+<style>html{touch-action:manipulation}</style>
 </head>
 <body>
     <div class="register-card">
