@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readLiveMemory, writeLiveMemory } from '@/components/live/liveMemory';
-import { canPageEarlier, guideStart, HOUR, shiftGuideStart } from '@/lib/guide';
+import {
+  canPageEarlier,
+  canPageLater,
+  GUIDE_AHEAD,
+  GUIDE_HOURS,
+  guideStart,
+  HOUR,
+  shiftGuideStart,
+} from '@/lib/guide';
 import {
   canReplay,
   catchupStartQuery,
@@ -28,14 +36,12 @@ const channel: LiveChannel = {
 afterEach(() => vi.restoreAllMocks());
 
 const mockFetch = (body: unknown) =>
-  vi
-    .spyOn(globalThis, 'fetch')
-    .mockResolvedValue(
-      new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  );
 
 describe('catch-up', () => {
   it('maps the channel catch-up and drops empty windows', () => {
@@ -64,13 +70,27 @@ describe('catch-up', () => {
     const back = shiftGuideStart(live, -1, now, 3 * DAY);
     expect(back).toBe(live - 6 * HOUR);
     expect(shiftGuideStart(back, 1, now, 3 * DAY)).toBe(live);
-    expect(shiftGuideStart(live, 1, now, 3 * DAY)).toBe(live);
-    expect(canPageEarlier(live, now, 30 * 60_000)).toBe(false);
+    expect(canPageEarlier(live, now, 30 * 60_000)).toBe(true);
     expect(canPageEarlier(live, now, 3 * DAY)).toBe(true);
     let s = live;
     for (let i = 0; i < 20; i++) s = shiftGuideStart(s, -1, now, 3 * DAY);
     expect(s).toBeGreaterThanOrEqual(now - 3 * DAY - 30 * 60_000);
     expect(canPageEarlier(s, now, 3 * DAY)).toBe(false);
+    // Without catch-up the guide still pages a day back.
+    s = live;
+    for (let i = 0; i < 20; i++) s = shiftGuideStart(s, -1, now, 30 * 60_000);
+    expect(s).toBeGreaterThanOrEqual(now - DAY - 30 * 60_000);
+    expect(s).toBeLessThan(now - DAY + 30 * 60_000);
+  });
+
+  it('pages the guide forward through two weeks of guide data', () => {
+    const live = guideStart(now);
+    expect(canPageLater(live, now)).toBe(true);
+    expect(shiftGuideStart(live, 1, now, 0)).toBe(live + 6 * HOUR);
+    let s = live;
+    for (let i = 0; i < 100; i++) s = shiftGuideStart(s, 1, now, 0);
+    expect(s + GUIDE_HOURS * HOUR).toBe(live + GUIDE_AHEAD);
+    expect(canPageLater(s, now)).toBe(false);
   });
 
   it('asks the server for the archive and tunes it like a channel', async () => {

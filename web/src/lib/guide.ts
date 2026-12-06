@@ -63,17 +63,27 @@ export function chunk<T>(items: T[], size: number): T[][] {
 /** Hours one Earlier / Later page moves the guide window by. */
 export const GUIDE_PAGE_HOURS = 6;
 
-/**
- * The guide start one page earlier (dir -1) or later (dir 1), kept between the earliest
- * catch-up reaches (`now - history`, on a half hour) and the live window's start.
- */
+/** How far ahead the guide scrolls (the server keeps up to 14 days for HDHomeRun). */
+export const GUIDE_AHEAD = 14 * 24 * HOUR;
+/** How far back the guide scrolls at least; further when catch-up reaches further. */
+export const GUIDE_BACK = 24 * HOUR;
+
+/** The earliest guide start: as far as catch-up reaches, and at least a day back. */
+export const earliestGuideStart = (now: number, history: number) =>
+  floorHalfHour(now - Math.max(history, GUIDE_BACK));
+
+/** The latest guide start: its window ends GUIDE_AHEAD from now. */
+export const latestGuideStart = (now: number) => guideStart(now) + GUIDE_AHEAD - GUIDE_HOURS * HOUR;
+
+/** The guide start one page earlier (dir -1) or later (dir 1), kept within the bounds above. */
 export function shiftGuideStart(start: number, dir: 1 | -1, now: number, history: number): number {
-  const earliest = floorHalfHour(now - history);
-  const live = guideStart(now);
   const next = start + dir * GUIDE_PAGE_HOURS * HOUR;
-  return Math.min(Math.max(next, earliest), live);
+  return Math.min(Math.max(next, earliestGuideStart(now, history)), latestGuideStart(now));
 }
 
-/** The guide can page back from `start` (the channels shown keep catch-up that far). */
+/** The guide can page back from `start`. */
 export const canPageEarlier = (start: number, now: number, history: number) =>
-  start > floorHalfHour(now - history);
+  start > earliestGuideStart(now, history);
+
+/** The guide can page forward from `start`. */
+export const canPageLater = (start: number, now: number) => start < latestGuideStart(now);

@@ -28,7 +28,14 @@ import {
   useSchedules,
   useToggleChannelList,
 } from '@/components/live/useLiveData';
-import { canPageEarlier, GUIDE_HOURS, guideStart, HOUR, shiftGuideStart } from '@/lib/guide';
+import {
+  canPageEarlier,
+  canPageLater,
+  GUIDE_HOURS,
+  guideStart,
+  HOUR,
+  shiftGuideStart,
+} from '@/lib/guide';
 
 export interface LiveSearch {
   view?: LiveView;
@@ -108,7 +115,7 @@ function LiveScreen({ profileId, profileName }: { profileId: string; profileName
   }, [profileId, restore, search.cats, search.view]);
 
   const now = useNow();
-  // The guide window: from `start` for GUIDE_HOURS; pages back into catch-up.
+  // The guide window: from `start` for GUIDE_HOURS; pages back a day (or into catch-up) and two weeks ahead.
   const [guide, setGuide] = useState<{ start: number; anchor?: number }>(() => ({
     start: guideStart(Date.now()),
   }));
@@ -283,7 +290,7 @@ function LiveScreen({ profileId, profileName }: { profileId: string; profileName
         onChannelMenu={(channel) => setTarget({ channel })}
         anchor={guide.anchor}
         canEarlier={canPageEarlier(start, now, history)}
-        canLater={start < guideStart(now)}
+        canLater={canPageLater(start, now)}
         onShift={shiftGuide}
         onNow={() => setGuide({ start: guideStart(Date.now()) })}
         footer={footer}
