@@ -555,6 +555,7 @@ func (h *LiveHandler) loadStremioChannels(ctx context.Context, cacheKey, manifes
 	// channel order and which duplicate wins match a sequential fetch. The
 	// discovery transport paces them (stremioCatalogHostSlots per host).
 	results := make([][]stremioMeta, len(manifest.Catalogs))
+	errs := make([]error, len(manifest.Catalogs))
 	var wg sync.WaitGroup
 	for i, catalog := range manifest.Catalogs {
 		wg.Add(1)
@@ -564,6 +565,7 @@ func (h *LiveHandler) loadStremioChannels(ctx context.Context, cacheKey, manifes
 			if err != nil {
 				// A single failing catalog shouldn't sink the whole source.
 				log.Printf("[live][stremio] catalog %q (%s) failed: %v", catalog.ID, catalog.Type, err)
+				errs[i] = err
 				return
 			}
 			results[i] = metas
@@ -599,6 +601,14 @@ func (h *LiveHandler) loadStremioChannels(ctx context.Context, cacheKey, manifes
 				Group:          group,
 				TvgID:          id,
 			})
+		}
+	}
+
+	// Every catalog failing is a failed load, not an empty source: report it
+	// and keep it out of the cache so the next request tries again.
+	if len(channels) == 0 {
+		if err := errors.Join(errs...); err != nil {
+			return nil, fmt.Errorf("stremio: every catalog failed: %w", err)
 		}
 	}
 

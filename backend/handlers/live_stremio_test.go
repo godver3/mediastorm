@@ -643,3 +643,25 @@ func TestIsUnplayableStremioStreamURL(t *testing.T) {
 		}
 	}
 }
+
+// A source whose catalogs all fail must report an error, not cache an empty
+// list that the lineup shows as "0 categories · 0 channels".
+func TestFetchStremioChannelsAllCatalogsFailing(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"x","name":"X","catalogs":[{"type":"tv","id":"a","name":"A"},{"type":"tv","id":"b","name":"B"}]}`))
+	})
+	mux.HandleFunc("/catalog/", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusBadGateway)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	h := newStremioTestHandler(t, srv.URL)
+	for i := 0; i < 2; i++ {
+		channels, err := h.fetchStremioChannels(context.Background(), srv.URL+"/manifest.json", "")
+		if err == nil {
+			t.Fatalf("call %d: got %d channels and no error, want an error", i, len(channels))
+		}
+	}
+}
