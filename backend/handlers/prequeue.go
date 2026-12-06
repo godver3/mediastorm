@@ -3413,8 +3413,16 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 
 		resolution, resolveErr := h.playbackSvc.Resolve(raceCtx, result)
 		if resolveErr == nil && resolution != nil && resolution.QueueID > 0 && strings.TrimSpace(resolution.WebDAVPath) == "" {
-			h.updatePrequeueStageDetail(prequeueID, "waiting_provider", result.Title)
-			resolution, resolveErr = h.waitForPlaybackQueue(raceCtx, prequeueID, resolution.QueueID, result.Title)
+			queueID := resolution.QueueID
+			if raceCtx.Err() == nil {
+				h.updatePrequeueStageDetail(prequeueID, "waiting_provider", result.Title)
+				resolution, resolveErr = h.waitForPlaybackQueue(raceCtx, prequeueID, queueID, result.Title)
+			}
+			if resolveErr != nil || resolution == nil || strings.TrimSpace(resolution.WebDAVPath) == "" {
+				// Superseded, timed out or failed: release the engine job so a
+				// loser stops downloading on the external usenet engine.
+				h.abandonQueuedJob(queueID)
+			}
 		}
 		if err := raceCtx.Err(); err != nil {
 			return nil, nil, err
@@ -4286,6 +4294,18 @@ func (h *PrequeueHandler) waitForPlaybackQueue(ctx context.Context, prequeueID s
 			return nil, fmt.Errorf("playback queue %d timed out waiting for external usenet engine", queueID)
 		case <-ticker.C:
 		}
+	}
+}
+
+// queuedJobAbandoner is implemented by playback services that can cancel an
+// external usenet engine job nobody is waiting on any more.
+type queuedJobAbandoner interface {
+	AbandonQueuedJob(queueID int64)
+}
+
+func (h *PrequeueHandler) abandonQueuedJob(queueID int64) {
+	if abandoner, ok := h.playbackSvc.(queuedJobAbandoner); ok {
+		abandoner.AbandonQueuedJob(queueID)
 	}
 }
 

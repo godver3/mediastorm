@@ -105,6 +105,11 @@ type externalUsenetJob struct {
 	// UnknownSince marks when the engine first stopped knowing about this job
 	// (absent from both queue and history). Reset by any known status.
 	UnknownSince time.Time
+	// Waiters counts resolve callers relying on this job (the submitter plus
+	// each reuse). AbandonQueuedJob releases one; the last release of an
+	// unfinished job cancels it on the engine so superseded prequeue losers
+	// stop consuming the engine's NNTP connections.
+	Waiters int
 	// Hints carry the submitting request's episode target so a completed
 	// season pack resolves to that episode rather than its largest file.
 	Hints mediaresolve.SelectionHints
@@ -869,6 +874,7 @@ func (s *Service) resolveExternalUsenet(ctx context.Context, settings config.Set
 		LastStatus:     string(usenetengine.StatusQueued),
 		ReuseKey:       reuseKey,
 		Hints:          hints,
+		Waiters:        1,
 	}
 	s.externalByKey[reuseKey] = queueID
 	s.externalMu.Unlock()
@@ -906,6 +912,7 @@ func (s *Service) reuseExternalUsenetResolution(ctx context.Context, reuseKey st
 	}
 	if queueID := s.externalByKey[reuseKey]; queueID > 0 {
 		if job := s.externalJobs[queueID]; job != nil {
+			job.Waiters++
 			resolution := &models.PlaybackResolution{
 				QueueID:       queueID,
 				HealthStatus:  firstNonEmpty(job.LastStatus, string(usenetengine.StatusQueued)),
@@ -1024,6 +1031,14 @@ func (s *Service) ResolveExternalUsenetForProbe(ctx context.Context, candidate m
 	defer cancel()
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
+
+	// The probe owns this job outright: if it exits without a stream URL
+	// (superseded, timed out, failed), cancel the job on the engine.
+	defer func() {
+		if streamURL == "" {
+			go s.deleteEngineJob(engineSettings, submit.JobID, fmt.Sprintf("probe abandoned title=%q", strings.TrimSpace(candidate.Title)))
+		}
+	}()
 
 	for {
 		status, statusErr := engine.Status(pollCtx, submit.JobID)
@@ -1407,6 +1422,59 @@ func (s *Service) rememberExternalJobError(queueID int64, err error) {
 	if job := s.externalJobs[queueID]; job != nil && err != nil {
 		job.LastError = err.Error()
 	}
+}
+
+// externalAbandonTimeout bounds the engine delete sent for an abandoned job.
+const externalAbandonTimeout = 10 * time.Second
+
+// AbandonQueuedJob releases one waiter on an external usenet queue job whose
+// caller gave up before it produced a stream (superseded prequeue candidate,
+// timeout, error). When no waiter remains and the job is still tracked as
+// unfinished, it is dropped locally and deleted on the engine, which cancels
+// the import there. Unknown or already-finished queue IDs are a no-op.
+func (s *Service) AbandonQueuedJob(queueID int64) {
+	if s == nil || queueID <= 0 {
+		return
+	}
+	s.externalMu.Lock()
+	job := s.externalJobs[queueID]
+	if job == nil {
+		s.externalMu.Unlock()
+		return
+	}
+	job.Waiters--
+	if job.Waiters > 0 {
+		s.externalMu.Unlock()
+		return
+	}
+	if job.ReuseKey != "" && s.externalByKey[job.ReuseKey] == queueID {
+		delete(s.externalByKey, job.ReuseKey)
+	}
+	delete(s.externalJobs, queueID)
+	engineSettings, engineJobID, title := job.Engine, job.EngineJobID, job.SubmittedTitle
+	s.externalMu.Unlock()
+
+	go s.deleteEngineJob(engineSettings, engineJobID, fmt.Sprintf("abandoned queueID=%d title=%q", queueID, title))
+}
+
+// deleteEngineJob cancels/removes a job on an external usenet engine. It runs
+// detached from the abandoning caller's (already cancelled) context.
+func (s *Service) deleteEngineJob(engineSettings config.UsenetEngineSettings, engineJobID, reason string) {
+	if strings.TrimSpace(engineJobID) == "" {
+		return
+	}
+	engine, err := usenetengine.NewFromSettings(engineSettings, s.httpClient)
+	if err != nil {
+		log.Printf("[playback] external usenet cancel skipped engineJobID=%q engine=%q: %v", engineJobID, engineSettings.Name, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), externalAbandonTimeout)
+	defer cancel()
+	if err := engine.Delete(ctx, engineJobID); err != nil {
+		log.Printf("[playback] external usenet cancel failed engineJobID=%q engine=%q %s: %v", engineJobID, engineSettings.Name, reason, err)
+		return
+	}
+	log.Printf("[playback] external usenet job cancelled engineJobID=%q engine=%q %s", engineJobID, engineSettings.Name, reason)
 }
 
 func (s *Service) deleteExternalJob(queueID int64) {
