@@ -1798,6 +1798,16 @@ func liveSearchKey(text string) string {
 	return b.String()
 }
 
+// liveProgramSearchWindow is how far ahead a channel search looks in the guide:
+// "Saturday night" at 9 PM should find the NBC stations airing SNL at 11:30,
+// not only channels whose current or next programme matches.
+const liveProgramSearchWindow = 24 * time.Hour
+
+// liveEPGTitleSearcher is the guide's programme-title search (epg.Service).
+type liveEPGTitleSearcher interface {
+	ChannelsAiring(channelIDs []string, from, to time.Time, match func(title string) bool) map[string]struct{}
+}
+
 func filterLiveChannelsByText(
 	channels []LiveChannel,
 	filterText string,
@@ -1829,6 +1839,20 @@ func filterLiveChannelsByText(
 		}
 	}
 
+	if len(channelIDs) > 0 {
+		if airing, ok := epgService.(liveEPGTitleSearcher); ok {
+			now := time.Now().UTC().Add(-epgTimeOffset)
+			found := airing.ChannelsAiring(channelIDs, now, now.Add(liveProgramSearchWindow), func(title string) bool {
+				return strings.Contains(liveSearchKey(title), query)
+			})
+			for tvgID := range found {
+				for _, channelID := range channelIDsToLiveIDs[strings.ToLower(tvgID)] {
+					matches[channelID] = struct{}{}
+				}
+			}
+			channelIDs = nil
+		}
+	}
 	if len(channelIDs) > 0 {
 		for _, nowPlaying := range epgService.GetNowPlaying(channelIDs, -epgTimeOffset) {
 			currentMatches := nowPlaying.Current != nil && strings.Contains(liveSearchKey(nowPlaying.Current.Title), query)

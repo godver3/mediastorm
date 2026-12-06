@@ -1194,6 +1194,38 @@ func (s *Service) GetNowPlaying(channelIDs []string, timeOffset ...time.Duration
 	}
 	result := make([]models.EPGNowPlaying, 0, len(channelIDs))
 
+	programsFor := s.programResolverLocked()
+	for _, channelID := range channelIDs {
+		np := models.EPGNowPlaying{ChannelID: channelID}
+		programs := programsFor(channelID)
+
+		for i, prog := range programs {
+			// Check if this is the current program
+			if prog.Start.Before(now) && prog.Stop.After(now) {
+				np.Current = &programs[i]
+				// Get next program
+				if i+1 < len(programs) {
+					np.Next = &programs[i+1]
+				}
+				break
+			}
+			// Check if this is the next upcoming program
+			if prog.Start.After(now) && np.Current == nil {
+				np.Next = &programs[i]
+				break
+			}
+		}
+
+		result = append(result, np)
+	}
+
+	return result
+}
+
+// programResolverLocked maps a playlist channel ID to its guide programmes: the
+// exact (lowercased) ID first, then normalized ID / display-name indexes built
+// once per call. Callers hold s.mu.
+func (s *Service) programResolverLocked() func(channelID string) []models.EPGProgram {
 	// Build normalized lookup indexes once for the entire batch. The previous fallback
 	// linearly scanned the full EPG for every unmatched playlist channel, turning large
 	// sports lookups into O(playlist × EPG). Ambiguous normalized keys are deliberately
@@ -1233,16 +1265,8 @@ func (s *Service) GetNowPlaying(channelIDs []string, timeOffset ...time.Duration
 		}
 	}
 
-	for _, channelID := range channelIDs {
-		np := models.EPGNowPlaying{ChannelID: channelID}
-
-		// Normalize channel ID to lowercase for lookup (EPG data is stored lowercase)
-		lookupID := strings.ToLower(channelID)
-
-		// Try to find programs with normalized channel ID
-		programs := s.schedule.Programs[lookupID]
-
-		// If no direct match, use the per-batch normalized ID/name indexes.
+	return func(channelID string) []models.EPGProgram {
+		programs := s.schedule.Programs[strings.ToLower(channelID)]
 		if len(programs) == 0 {
 			key := normalizeChannelID(channelID)
 			programs = byNormalizedID[key]
@@ -1254,28 +1278,27 @@ func (s *Service) GetNowPlaying(channelIDs []string, timeOffset ...time.Duration
 				}
 			}
 		}
+		return programs
+	}
+}
 
-		for i, prog := range programs {
-			// Check if this is the current program
-			if prog.Start.Before(now) && prog.Stop.After(now) {
-				np.Current = &programs[i]
-				// Get next program
-				if i+1 < len(programs) {
-					np.Next = &programs[i+1]
-				}
-				break
-			}
-			// Check if this is the next upcoming program
-			if prog.Start.After(now) && np.Current == nil {
-				np.Next = &programs[i]
+// ChannelsAiring returns the channel IDs (as passed) with a programme whose
+// title satisfies match and that overlaps [from, to). The guide search uses it
+// so a show later tonight finds its channel, not only what is on now or next.
+func (s *Service) ChannelsAiring(channelIDs []string, from, to time.Time, match func(title string) bool) map[string]struct{} {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	programsFor := s.programResolverLocked()
+	found := make(map[string]struct{})
+	for _, channelID := range channelIDs {
+		for _, prog := range programsFor(channelID) {
+			if prog.Stop.After(from) && prog.Start.Before(to) && match(prog.Title) {
+				found[channelID] = struct{}{}
 				break
 			}
 		}
-
-		result = append(result, np)
 	}
-
-	return result
+	return found
 }
 
 // GetSchedule returns programs for a channel within a time range.
