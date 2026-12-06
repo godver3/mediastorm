@@ -147,6 +147,12 @@ type resolvedStremioStream struct {
 // "/manifest.json" suffix, preserving any addon config path segment.
 func normalizeStremioBaseURL(raw string) string {
 	base := strings.TrimSpace(raw)
+	// Resources hang off the path, so a query or fragment on the manifest URL
+	// (".../manifest.json?f=all") would swallow every resource path and each
+	// catalog request would come back as the manifest again.
+	if i := strings.IndexAny(base, "?#"); i >= 0 {
+		base = base[:i]
+	}
 	base = strings.TrimSuffix(base, "/")
 	base = strings.TrimSuffix(base, "/manifest.json")
 	return strings.TrimSuffix(base, "/")

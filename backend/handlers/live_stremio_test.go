@@ -380,6 +380,8 @@ func TestNormalizeStremioBaseURL(t *testing.T) {
 		"https://x.dev":                       "https://x.dev",
 		"https://x.dev/cfg/abc/manifest.json": "https://x.dev/cfg/abc",
 		"  https://x.dev/manifest.json  ":     "https://x.dev",
+		"https://x.dev/manifest.json?f=all":   "https://x.dev",
+		"https://x.dev/cfg/manifest.json#top": "https://x.dev/cfg",
 	}
 	for in, want := range cases {
 		if got := normalizeStremioBaseURL(in); got != want {
