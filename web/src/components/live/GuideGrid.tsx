@@ -1,5 +1,5 @@
 import { Icon } from '@/components/icons';
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { canReplay, guideKey, type EPGProgram, type LiveChannel } from '@/api/live';
 import { recordingFor, type Recording } from '@/api/recordings';
 import { Skeleton } from '@/components';
@@ -11,11 +11,14 @@ import {
   GUIDE_HOURS,
   halfHourTicks,
   HOUR,
+  visibleRows,
   xFor,
 } from '@/lib/guide';
 import { ChannelLogo, RecordingBadge } from './LiveBits';
 
 const ROW_H = 68;
+/** Until the grid is measured. */
+const DEFAULT_VIEWPORT = 800;
 
 export interface GuideGridProps {
   channels: LiveChannel[];
@@ -37,6 +40,8 @@ export interface GuideGridProps {
   /** Move the guide window by one page of hours; `onNow` returns to the live window. */
   onShift?: (dir: 1 | -1) => void;
   onNow?: () => void;
+  /** Channels [first, last) being drawn; the page loads listings for these. */
+  onRows?: (first: number, last: number) => void;
   footer?: ReactNode;
 }
 
@@ -58,6 +63,7 @@ export function GuideGrid({
   canLater,
   onShift,
   onNow,
+  onRows,
   footer,
 }: GuideGridProps) {
   const end = start + GUIDE_HOURS * HOUR;
@@ -65,6 +71,22 @@ export function GuideGrid({
   const ticks = halfHourTicks(start, end);
   const scroller = useRef<HTMLDivElement>(null);
   const nowX = xFor(now, start);
+
+  // Only the rows in view are drawn: a lineup can hold thousands of channels.
+  const [scrollRow, setScrollRow] = useState(0);
+  const [viewport, setViewport] = useState(DEFAULT_VIEWPORT);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => setViewport(el.clientHeight || DEFAULT_VIEWPORT);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const { first, last } = visibleRows(scrollRow * ROW_H, viewport, ROW_H, channels.length);
+  useLayoutEffect(() => onRows?.(first, last), [onRows, first, last]);
 
   const scrollToTime = (t: number, smooth = true) => {
     const el = scroller.current;
@@ -152,6 +174,7 @@ export function GuideGrid({
       <div
         ref={scroller}
         tabIndex={0}
+        onScroll={(e) => setScrollRow(Math.floor(e.currentTarget.scrollTop / ROW_H))}
         aria-label="Guide timeline, use arrow keys to scroll"
         className="relative max-h-[calc(100dvh-260px)] min-h-[320px] overflow-auto overscroll-contain focus:outline-none"
       >
@@ -180,7 +203,8 @@ export function GuideGrid({
             </div>
           </div>
 
-          {channels.map((channel) => {
+          <div aria-hidden="true" style={{ height: first * ROW_H }} />
+          {channels.slice(first, last).map((channel) => {
             const programs = schedules[guideKey(channel)];
             const fav = favorites.includes(channel.id);
             return (
@@ -278,6 +302,8 @@ export function GuideGrid({
               </div>
             );
           })}
+
+          <div aria-hidden="true" style={{ height: (channels.length - last) * ROW_H }} />
 
           {nowX >= 0 && nowX <= width && (
             <div

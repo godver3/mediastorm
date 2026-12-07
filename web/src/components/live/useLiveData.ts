@@ -126,15 +126,23 @@ export function useNowNext(profileId: string, channels: LiveChannel[], enabled: 
   }, [results]);
 }
 
-/** Guide schedules from `start` for `hours`, 40 keys a request (native batch size). */
+/**
+ * Guide schedules from `start` for `hours`, 40 keys a request (native batch size). Only
+ * batches holding one of the channels [rows.first, rows.last) are requested.
+ */
 export function useSchedules(
   profileId: string,
   channels: LiveChannel[],
   start: number,
   hours: number,
   enabled: boolean,
+  rows: { first: number; last: number },
 ) {
   const batches = useMemo(() => chunk(uniqueKeys(channels), 40), [channels]);
+  const wanted = useMemo(
+    () => new Set(channels.slice(rows.first, rows.last).map(guideKey)),
+    [channels, rows.first, rows.last],
+  );
   // Minutes from now (negative pages back into catch-up); fixed per guide start so the key
   // stays stable while time passes.
   const offset = useMemo(() => Math.floor((start - Date.now()) / 60_000), [start]);
@@ -143,7 +151,7 @@ export function useSchedules(
       queryKey: liveKeys.schedule(profileId, keys, start, hours),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         fetchSchedule(profileId, keys, offset, hours + 1, signal),
-      enabled,
+      enabled: enabled && keys.some((key) => wanted.has(key)),
       staleTime: 10 * 60_000,
     })),
   });

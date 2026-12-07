@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { guideHistory, guideKey, type ChannelQuery, type LiveChannel } from '@/api/live';
 import { useActiveProfile } from '@/auth/hooks';
 import { Button, EmptyState, ErrorState, Page, PageSpinner, Skeleton } from '@/components';
@@ -164,12 +164,15 @@ function LiveScreen({ profileId, profileName }: { profileId: string; profileName
   const recordings = useActiveRecordings(profileId);
   const rules = useRecordingRules(profileId);
   const nowNext = useNowNext(profileId, channels, epgEnabled && view === 'channels');
+  const [rows, setRows] = useState({ first: 0, last: 0 });
+  const showRows = useCallback((first: number, last: number) => setRows({ first, last }), []);
   const { schedules, loading: scheduleLoading } = useSchedules(
     profileId,
     channels,
     start,
     GUIDE_HOURS,
     epgEnabled && view === 'guide',
+    rows,
   );
 
   const history = useMemo(() => guideHistory(channels), [channels]);
@@ -293,6 +296,7 @@ function LiveScreen({ profileId, profileName }: { profileId: string; profileName
         canLater={canPageLater(start, now)}
         onShift={shiftGuide}
         onNow={() => setGuide({ start: guideStart(Date.now()) })}
+        onRows={showRows}
         footer={footer}
       />
     );

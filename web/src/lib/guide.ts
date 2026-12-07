@@ -53,6 +53,24 @@ export function formatDay(t: number, now = Date.now()): string {
   return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+/** Rows drawn above and below the visible ones. */
+const ROW_OVERSCAN = 6;
+
+/** Rows [first, last) to draw for a scroll position, kept inside the list. */
+export function visibleRows(
+  scrollTop: number,
+  viewport: number,
+  rowHeight: number,
+  count: number,
+): { first: number; last: number } {
+  const rows = Math.ceil(viewport / rowHeight) + 1;
+  const top = Math.min(Math.max(0, Math.floor(scrollTop / rowHeight)), Math.max(0, count - rows));
+  return {
+    first: Math.max(0, top - ROW_OVERSCAN),
+    last: Math.min(count, top + rows + ROW_OVERSCAN),
+  };
+}
+
 /** Split into chunks of `size`. */
 export function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
