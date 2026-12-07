@@ -5510,10 +5510,25 @@ func (s *Service) enrichTMDBEpisodeMetadata(ctx context.Context, details *models
 		return changeCount > 0, failedSeasons == 0
 	}
 
+	// TMDB episodes claimed by an exact season/episode match can't also be
+	// attached to another episode through a looser fallback (air date, title):
+	// a TVDB-only special airing alongside a regular episode would otherwise
+	// share its TMDB ID, and watch-history imports keyed by that ID then land
+	// on the special instead of the real episode.
+	claimed := make(map[int64]bool)
+	for i := range details.Seasons {
+		for _, episode := range details.Seasons[i].Episodes {
+			for _, candidate := range tmdbEpisodes {
+				if candidate.TMDBID > 0 && candidate.SeasonNumber == episode.SeasonNumber && candidate.EpisodeNumber == episode.EpisodeNumber {
+					claimed[candidate.TMDBID] = true
+				}
+			}
+		}
+	}
 	for i := range details.Seasons {
 		for j := range details.Seasons[i].Episodes {
 			episode := &details.Seasons[i].Episodes[j]
-			tmdbEpisode := matchTMDBEpisodeMetadata(*episode, tmdbEpisodes)
+			tmdbEpisode := matchTMDBEpisodeMetadata(*episode, tmdbEpisodes, claimed)
 			if tmdbEpisode == nil {
 				continue
 			}
@@ -5541,12 +5556,17 @@ func (s *Service) enrichTMDBEpisodeMetadata(ctx context.Context, details *models
 	return changeCount > 0, failedSeasons == 0
 }
 
-func matchTMDBEpisodeMetadata(episode models.SeriesEpisode, candidates []models.SeriesEpisode) *models.SeriesEpisode {
+func matchTMDBEpisodeMetadata(episode models.SeriesEpisode, candidates []models.SeriesEpisode, claimed map[int64]bool) *models.SeriesEpisode {
 	var absolute, airedDate, title *models.SeriesEpisode
 	for i := range candidates {
 		candidate := &candidates[i]
 		if candidate.SeasonNumber == episode.SeasonNumber && candidate.EpisodeNumber == episode.EpisodeNumber {
 			return candidate
+		}
+		// Fallbacks never cross between specials and regular seasons, and never
+		// reuse a TMDB episode another episode matched exactly.
+		if (candidate.SeasonNumber == 0) != (episode.SeasonNumber == 0) || claimed[candidate.TMDBID] {
+			continue
 		}
 		if absolute == nil && episode.AbsoluteEpisodeNumber > 0 && candidate.EpisodeNumber == episode.AbsoluteEpisodeNumber {
 			absolute = candidate

@@ -3966,43 +3966,41 @@ func (s *Service) canonicalizeProviderEpisodeCached(parent context.Context, cach
 
 	episodeTVDBID, hasEpisodeTVDBID := positiveIntFromMap(episodeIDs, "tvdb")
 	episodeTMDBID, hasEpisodeTMDBID := positiveIntFromMap(episodeIDs, "tmdb")
-	var exactMatch, absoluteMatch *models.SeriesEpisode
+	// Episode-ID matches are ranked: the provider's own slot first, then TVDB,
+	// then TMDB. Merged metadata can carry the same TMDB episode ID on two
+	// episodes (e.g. a TVDB-only special sharing a regular episode's air date),
+	// so the first ID hit in season order must not win outright.
+	var exactMatch, absoluteMatch, tvdbMatch, tmdbMatch *models.SeriesEpisode
 	for _, season := range details.Seasons {
 		for _, localEpisode := range season.Episodes {
-			matchesEpisodeID := false
-			if hasEpisodeTVDBID && localEpisode.TVDBID == int64(episodeTVDBID) {
-				matchesEpisodeID = true
+			matchesTVDB := hasEpisodeTVDBID && localEpisode.TVDBID == int64(episodeTVDBID)
+			matchesTMDB := hasEpisodeTMDBID && (localEpisode.TMDBID == int64(episodeTMDBID) || strings.TrimSpace(localEpisode.ID) == fmt.Sprintf("tmdb:episode:%d", episodeTMDBID))
+			// A TMDB hit on an episode whose TVDB ID contradicts the provider's is a collision.
+			if matchesTMDB && hasEpisodeTVDBID && localEpisode.TVDBID > 0 && !matchesTVDB {
+				matchesTMDB = false
 			}
-			if !matchesEpisodeID && hasEpisodeTMDBID && (localEpisode.TMDBID == int64(episodeTMDBID) || strings.TrimSpace(localEpisode.ID) == fmt.Sprintf("tmdb:episode:%d", episodeTMDBID)) {
-				matchesEpisodeID = true
-			}
-			if exactMatch == nil && localEpisode.SeasonNumber == originalSeason && localEpisode.EpisodeNumber == originalEpisode {
-				episodeCopy := localEpisode
+			isSlot := localEpisode.SeasonNumber == originalSeason && localEpisode.EpisodeNumber == originalEpisode
+			episodeCopy := localEpisode
+			if exactMatch == nil && isSlot {
 				exactMatch = &episodeCopy
 			}
-			matchesAbsolute := absoluteEpisode > 0 && localEpisode.AbsoluteEpisodeNumber == absoluteEpisode
-			if !matchesEpisodeID && !matchesAbsolute {
-				continue
+			if isSlot && (matchesTVDB || matchesTMDB) {
+				return s.applyCanonicalEpisode(provider, query.TitleID, originalSeason, originalEpisode, episodeIDs, localEpisode, absoluteEpisode, episodeTitle)
 			}
-			if !matchesEpisodeID && matchesAbsolute {
-				episodeCopy := localEpisode
+			if matchesTVDB && tvdbMatch == nil {
+				tvdbMatch = &episodeCopy
+			} else if matchesTMDB && tmdbMatch == nil {
+				tmdbMatch = &episodeCopy
+			} else if !matchesTVDB && !matchesTMDB && absoluteEpisode > 0 && localEpisode.AbsoluteEpisodeNumber == absoluteEpisode {
 				absoluteMatch = &episodeCopy
-				continue
 			}
-
-			addResolvedEpisodeExternalIDs(episodeIDs, localEpisode)
-			if localEpisode.AbsoluteEpisodeNumber > 0 {
-				absoluteEpisode = localEpisode.AbsoluteEpisodeNumber
-			}
-			if strings.TrimSpace(localEpisode.Name) != "" {
-				episodeTitle = localEpisode.Name
-			}
-			if localEpisode.SeasonNumber != originalSeason || localEpisode.EpisodeNumber != originalEpisode {
-				log.Printf("[scheduler] %s import: canonicalized episode %s S%02dE%02d abs=%d -> S%02dE%02d",
-					provider, query.TitleID, originalSeason, originalEpisode, absoluteEpisode, localEpisode.SeasonNumber, localEpisode.EpisodeNumber)
-			}
-			return localEpisode.SeasonNumber, localEpisode.EpisodeNumber, absoluteEpisode, episodeTitle
 		}
+	}
+	if tvdbMatch != nil {
+		return s.applyCanonicalEpisode(provider, query.TitleID, originalSeason, originalEpisode, episodeIDs, *tvdbMatch, absoluteEpisode, episodeTitle)
+	}
+	if tmdbMatch != nil {
+		return s.applyCanonicalEpisode(provider, query.TitleID, originalSeason, originalEpisode, episodeIDs, *tmdbMatch, absoluteEpisode, episodeTitle)
 	}
 	if absoluteMatch != nil {
 		addResolvedEpisodeExternalIDs(episodeIDs, *absoluteMatch)
@@ -4030,6 +4028,21 @@ func (s *Service) canonicalizeProviderEpisodeCached(parent context.Context, cach
 	}
 
 	return seasonNumber, episodeNumber, absoluteEpisode, episodeTitle
+}
+
+func (s *Service) applyCanonicalEpisode(provider, titleID string, originalSeason, originalEpisode int, episodeIDs map[string]string, localEpisode models.SeriesEpisode, absoluteEpisode int, episodeTitle string) (int, int, int, string) {
+	addResolvedEpisodeExternalIDs(episodeIDs, localEpisode)
+	if localEpisode.AbsoluteEpisodeNumber > 0 {
+		absoluteEpisode = localEpisode.AbsoluteEpisodeNumber
+	}
+	if strings.TrimSpace(localEpisode.Name) != "" {
+		episodeTitle = localEpisode.Name
+	}
+	if localEpisode.SeasonNumber != originalSeason || localEpisode.EpisodeNumber != originalEpisode {
+		log.Printf("[scheduler] %s import: canonicalized episode %s S%02dE%02d abs=%d -> S%02dE%02d",
+			provider, titleID, originalSeason, originalEpisode, absoluteEpisode, localEpisode.SeasonNumber, localEpisode.EpisodeNumber)
+	}
+	return localEpisode.SeasonNumber, localEpisode.EpisodeNumber, absoluteEpisode, episodeTitle
 }
 
 func addResolvedEpisodeExternalIDs(episodeIDs map[string]string, episode models.SeriesEpisode) {
