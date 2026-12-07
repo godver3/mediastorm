@@ -14,8 +14,7 @@ var pageHiddenSettings = [][2]string{
 	{"streaming", "maxAlternateTitleSearches"},
 	{"streaming", "maxDailyUsenetQueries"},
 
-	// Usenet engine and pool internals.
-	{"usenetPool", "loadMode"},
+	// Usenet engine internals.
 	{"usenetEngines", "apiPath"},
 	{"usenetEngines", "pollIntervalSeconds"},
 	{"usenetEngines", "timeoutSeconds"},
