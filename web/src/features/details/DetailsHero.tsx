@@ -28,7 +28,7 @@ export function DetailsHero({
   const ratings = ratingChips(title?.ratings);
 
   return (
-    <section className="relative isolate overflow-hidden">
+    <section className="hero-dark relative isolate overflow-hidden">
       <div className="relative h-[56vw] max-h-[420px] w-full md:absolute md:inset-0 md:h-auto md:max-h-none">
         {backdrop ? (
           <img
@@ -40,11 +40,13 @@ export function DetailsHero({
         ) : (
           <div className="h-full w-full bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--accent)_30%,transparent),transparent_60%)]" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/30 to-transparent md:via-bg/50" />
-        <div className="absolute inset-0 hidden bg-gradient-to-r from-bg via-bg/75 to-transparent md:block" />
+        <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/20 to-transparent md:via-bg/35" />
+        <div className="absolute inset-0 hidden bg-gradient-to-r from-bg via-bg/55 to-transparent md:block" />
       </div>
 
-      <div className="relative -mt-24 px-4 pb-8 sm:px-6 md:mt-0 md:flex md:min-h-[calc(100dvh-4rem)] md:items-end md:pt-8 md:pb-12 lg:px-10">
+      {/* Light themes: the dark band blends into the light page at its foot. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-page to-transparent" />
+      <div className="relative -mt-24 px-4 pb-16 sm:px-6 md:mt-0 md:flex md:min-h-[calc(100dvh-4rem)] md:items-end md:pt-8 md:pb-20 lg:px-10">
         <div className="max-w-3xl">
           <TitleLogo
             logoUrl={title?.logo?.url}

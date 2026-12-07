@@ -9,14 +9,39 @@
 @import '../../../backend/handlers/static/themes.css';
 
 :root {
+  /* The page background, kept as-is inside .hero-dark (which repaints --bg) so
+     hero art can still fade into the real page at its bottom edge. */
+  --page-bg: var(--bg);
   --shadow: 0 18px 40px -18px var(--shadow-color);
   --radius: 14px;
+}
+
+/* Heroes (home carousel, details) stay a dark "cinema" band on light themes:
+   fading art into a near-white --bg washes it out. Repaint the base tokens dark
+   and recompute the derived ones (they resolve where declared, at :root). */
+:root:is([data-theme='light'], [data-theme='mist']) .hero-dark {
+  --bg: #0b0b0f;
+  --bg-elevated: #16171d;
+  --text: #f5f6fa;
+  --text-secondary: #c3c7d4;
+  --text-faint: #8a8fa3;
+  --tint-rgb: 255 255 255;
+  --surface: rgb(var(--tint-rgb) / 0.08);
+  --surface-strong: rgb(var(--tint-rgb) / 0.12);
+  --surface-glass: color-mix(in srgb, var(--bg-elevated) 78%, transparent);
+  --line: rgb(var(--tint-rgb) / 0.1);
+  --line-strong: rgb(var(--tint-rgb) / 0.18);
+  --accent-hover: color-mix(in srgb, var(--accent) 75%, var(--text));
+  background-color: var(--bg);
+  color: var(--text);
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-accent: var(--accent);
   --color-accent-contrast: var(--accent-contrast);
   --color-bg: var(--bg);
+  --color-page: var(--page-bg);
   --color-elevated: var(--bg-elevated);
   --color-surface: var(--surface);
   --color-surface-strong: var(--surface-strong);

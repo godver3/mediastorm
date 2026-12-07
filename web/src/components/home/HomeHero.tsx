@@ -53,7 +53,7 @@ export function HomeHero({ cards, label }: { cards: HomeCardModel[]; label: stri
     <section
       aria-roledescription="carousel"
       aria-label={label}
-      className="group/hero relative isolate mb-2 h-[min(72vh,640px)] min-h-[420px] w-full overflow-hidden"
+      className="hero-dark group/hero relative isolate mb-2 h-[min(72vh,640px)] min-h-[420px] w-full overflow-hidden"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -86,8 +86,10 @@ export function HomeHero({ cards, label }: { cards: HomeCardModel[]; label: stri
           />
         </picture>
       ))}
-      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/70 to-transparent max-md:via-bg/40" />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-transparent to-bg/30" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/50 to-transparent max-md:via-bg/30" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-transparent to-bg/15" />
+      {/* Light themes: the dark band blends into the light page at its foot. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-32 bg-gradient-to-t from-page to-transparent" />
 
       <div
         key={slide.id}
