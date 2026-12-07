@@ -128,7 +128,8 @@ export function useNowNext(profileId: string, channels: LiveChannel[], enabled: 
 
 /**
  * Guide schedules from `start` for `hours`, 40 keys a request (native batch size). Only
- * batches holding one of the channels [rows.first, rows.last) are requested.
+ * batches holding one of the channels [rows.first, rows.last), or one of the `pinned` guide keys
+ * (a channel whose menu or source picker is open), are requested.
  */
 export function useSchedules(
   profileId: string,
@@ -137,11 +138,13 @@ export function useSchedules(
   hours: number,
   enabled: boolean,
   rows: { first: number; last: number },
+  pinned: readonly string[] = [],
 ) {
   const batches = useMemo(() => chunk(uniqueKeys(channels), 40), [channels]);
   const wanted = useMemo(
-    () => new Set(channels.slice(rows.first, rows.last).map(guideKey)),
-    [channels, rows.first, rows.last],
+    () => new Set([...channels.slice(rows.first, rows.last).map(guideKey), ...pinned]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pinned compared by value
+    [channels, rows.first, rows.last, pinned.join('\n')],
   );
   // Minutes from now (negative pages back into catch-up); fixed per guide start so the key
   // stays stable while time passes.

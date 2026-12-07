@@ -165,6 +165,11 @@ function LiveScreen({ profileId, profileName }: { profileId: string; profileName
   const rules = useRecordingRules(profileId);
   const nowNext = useNowNext(profileId, channels, epgEnabled && view === 'channels');
   const [rows, setRows] = useState({ first: 0, last: 0 });
+  // Listings for a channel whose menu or source picker is open, even once scrolled away.
+  const pinnedGuideKeys = useMemo(
+    () => [target?.channel, sourceFor].filter((c): c is LiveChannel => Boolean(c)).map(guideKey),
+    [target, sourceFor],
+  );
   const showRows = useCallback((first: number, last: number) => setRows({ first, last }), []);
   const { schedules, loading: scheduleLoading } = useSchedules(
     profileId,
@@ -173,6 +178,7 @@ function LiveScreen({ profileId, profileName }: { profileId: string; profileName
     GUIDE_HOURS,
     epgEnabled && view === 'guide',
     rows,
+    pinnedGuideKeys,
   );
 
   const history = useMemo(() => guideHistory(channels), [channels]);

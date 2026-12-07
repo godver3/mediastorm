@@ -2400,8 +2400,14 @@
     function updateWebPlayerStats() {
       const video = document.getElementById('webPlayer');
       const list = document.getElementById('statsList');
-      if (!list) return;
-      list.innerHTML = video ? renderInfoRows(webPlayerStatRows(video)) : '';
+      // The player was closed with the panel open: stop refreshing and polling.
+      if (!list || !video) {
+        if (webPlayerStatsTimer) clearInterval(webPlayerStatsTimer);
+        webPlayerStatsTimer = null;
+        if (list) list.innerHTML = '';
+        return;
+      }
+      list.innerHTML = renderInfoRows(webPlayerStatRows(video));
       const sessionId = hlsSessionId;
       if (webPlayerSessionStatus && webPlayerSessionStatus.sessionId !== sessionId) {
         webPlayerSessionStatus = null;

@@ -68,6 +68,47 @@ describe('GuideGrid', () => {
   });
 });
 
+describe('GuideGrid row virtualisation', () => {
+  const many: LiveChannel[] = Array.from({ length: 500 }, (_, i) => ({
+    id: `c${i}`,
+    name: `Channel ${i}`,
+    url: 'u',
+    tvgId: `t${i}`,
+  }));
+
+  it('draws only the visible channels and reports them', () => {
+    const onRows = vi.fn();
+    render(
+      <GuideGrid
+        channels={many}
+        schedules={{}}
+        scheduleLoading={false}
+        start={start}
+        now={now}
+        favorites={[]}
+        recordings={[]}
+        tuningId={null}
+        onTune={() => {}}
+        onProgram={() => {}}
+        onChannelMenu={() => {}}
+        onRows={onRows}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Watch Channel 0' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Watch Channel 499' })).toBeNull();
+    const [first, last] = onRows.mock.calls.at(-1)!;
+    expect(first).toBe(0);
+    expect(last).toBeLessThan(many.length);
+
+    const scroller = screen.getByLabelText('Guide timeline, use arrow keys to scroll');
+    Object.defineProperty(scroller, 'scrollTop', { value: 400 * 68, configurable: true });
+    fireEvent.scroll(scroller);
+    expect(screen.getByRole('button', { name: 'Watch Channel 400' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Watch Channel 0' })).toBeNull();
+    expect(onRows.mock.calls.at(-1)![0]).toBeGreaterThan(0);
+  });
+});
+
 describe('RecordingRow', () => {
   it('offers play and delete for a completed recording', async () => {
     const r = mapRecording({
