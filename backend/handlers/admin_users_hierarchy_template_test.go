@@ -236,3 +236,23 @@ func TestAdminSettingsSurfacesAndReviewsScopedCustomizations(t *testing.T) {
 		t.Fatal("profile reset still relies on an incomplete hand-maintained field list")
 	}
 }
+
+// Row action menus are absolutely positioned and would be clipped by the
+// shared .card overflow:hidden, hiding Delete for people in Needs attention.
+func TestAdminUsersPageCardsDoNotClipRowMenus(t *testing.T) {
+	templateBytes, err := adminTemplates.ReadFile("admin_templates/accounts.html")
+	if err != nil {
+		t.Fatalf("read accounts template: %v", err)
+	}
+	source := string(templateBytes)
+	for _, selector := range []string{".household-card", ".attention-card"} {
+		idx := strings.Index(source, "\n"+selector+" {")
+		if idx < 0 {
+			t.Fatalf("missing %s rule", selector)
+		}
+		rule := source[idx : idx+strings.Index(source[idx:], "}")]
+		if !strings.Contains(rule, "overflow: visible") {
+			t.Errorf("%s must set overflow: visible so row menus are not clipped: %s", selector, rule)
+		}
+	}
+}
