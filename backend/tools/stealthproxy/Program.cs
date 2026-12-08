@@ -8,8 +8,11 @@
 // Config via env:
 //   FP_LISTEN     e.g. http://+:8191/           (inbound, plaintext)
 //   FP_UPSTREAM   e.g. https://indexer.example   (real indexer origin)
-//   FP_PROWLARR_UA  default "Prowlarr/3.1.0.5799 (alpine 3.24.4)"
-//   FP_RADARR_UA    default "Radarr/7.0.3.10918 (alpine 3.24.4)"
+//   FP_PROWLARR_UA  default "Prowlarr/3.0.2.5777 (ubuntu 24.04)"
+//   FP_RADARR_UA    default "Radarr/6.0.4.10291 (ubuntu 24.04)"
+// (mediastorm's managed proxy always passes these via env from config defaults;
+//  the literals below are only the standalone fallback. Keep them in step with
+//  config.DefaultProwlarrUserAgent / config.DefaultRadarrUserAgent.)
 // Per-request override of the upstream origin: header "X-FP-Upstream".
 
 using System.Net;
@@ -19,8 +22,8 @@ using System.Text;
 
 string listen = Environment.GetEnvironmentVariable("FP_LISTEN") ?? "http://+:8191/";
 string upstream = (Environment.GetEnvironmentVariable("FP_UPSTREAM") ?? "").TrimEnd('/');
-string prowlarrUa = Environment.GetEnvironmentVariable("FP_PROWLARR_UA") ?? "Prowlarr/3.1.0.5799 (alpine 3.24.4)";
-string radarrUa = Environment.GetEnvironmentVariable("FP_RADARR_UA") ?? "Radarr/7.0.3.10918 (alpine 3.24.4)";
+string prowlarrUa = Environment.GetEnvironmentVariable("FP_PROWLARR_UA") ?? "Prowlarr/3.0.2.5777 (ubuntu 24.04)";
+string radarrUa = Environment.GetEnvironmentVariable("FP_RADARR_UA") ?? "Radarr/6.0.4.10291 (ubuntu 24.04)";
 // How mediastorm reaches this proxy. Search/caps responses have upstream
 // download links rewritten to this base, so NZB grabs come back through the
 // proxy (and get the Radarr profile) instead of hitting the indexer directly.

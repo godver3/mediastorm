@@ -480,6 +480,15 @@ func main() {
 	// endpoint is loopback), and stops it otherwise — so nothing runs when the
 	// feature is off. A no-op when the proxy binary is absent (plain image / dev).
 	stealthProxyManager := stealthproxy.NewManager()
+	stealthProxyManager.SetUAProvider(func() (string, string) {
+		current, err := cfgManager.Load()
+		if err != nil {
+			// Fall back to the sensible built-in identities rather than leaving the
+			// proxy's own fabricated defaults in place.
+			return config.DefaultProwlarrUserAgent, config.DefaultRadarrUserAgent
+		}
+		return current.UsenetStealth.EffectiveProwlarrUserAgent(), current.UsenetStealth.EffectiveRadarrUserAgent()
+	})
 	{
 		stealthCtx, stealthCancel := context.WithCancel(context.Background())
 		go stealthProxyManager.Run(stealthCtx, func() bool {

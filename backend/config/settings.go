@@ -376,6 +376,46 @@ type UsenetStealthSettings struct {
 	// remote URL to route through your own external proxy instead, in which case
 	// mediastorm does not run a local proxy process.
 	ProxyURL string `json:"proxyUrl,omitempty"`
+	// ProwlarrUserAgent overrides the User-Agent the built-in managed proxy sends
+	// on search/caps requests (its Prowlarr identity). Leave empty for the sensible
+	// default (DefaultProwlarrUserAgent). Set it to match the exact Prowlarr version
+	// you run so the identity is not a static giveaway. Applies only to the managed
+	// proxy, not to a remote ProxyURL (that proxy carries its own identity). A change
+	// takes effect when the proxy next (re)starts; mediastorm restarts it automatically.
+	ProwlarrUserAgent string `json:"prowlarrUserAgent,omitempty"`
+	// RadarrUserAgent overrides the User-Agent the built-in managed proxy sends on
+	// NZB grabs (its Radarr identity). Same rules as ProwlarrUserAgent; empty uses
+	// DefaultRadarrUserAgent.
+	RadarrUserAgent string `json:"radarrUserAgent,omitempty"`
+}
+
+// Default client identities the built-in managed stealth proxy presents when no
+// per-install override is set: a current LinuxServer.io-style Prowlarr (search/
+// caps) and Radarr (NZB grab) on Ubuntu 24.04 LTS, so the fingerprint matches a
+// typical *arr stack rather than a made-up one. Keep these in step with upstream
+// *arr releases; the same strings are mirrored in the fpproxy standalone fallback
+// (backend/tools/stealthproxy/Program.cs) and the admin-UI placeholders.
+const (
+	DefaultProwlarrUserAgent = "Prowlarr/3.0.2.5777 (ubuntu 24.04)"
+	DefaultRadarrUserAgent   = "Radarr/6.0.4.10291 (ubuntu 24.04)"
+)
+
+// EffectiveProwlarrUserAgent is the Prowlarr identity the managed proxy should
+// present: the configured override when set, otherwise DefaultProwlarrUserAgent.
+func (u UsenetStealthSettings) EffectiveProwlarrUserAgent() string {
+	if v := strings.TrimSpace(u.ProwlarrUserAgent); v != "" {
+		return v
+	}
+	return DefaultProwlarrUserAgent
+}
+
+// EffectiveRadarrUserAgent is the Radarr identity the managed proxy should
+// present: the configured override when set, otherwise DefaultRadarrUserAgent.
+func (u UsenetStealthSettings) EffectiveRadarrUserAgent() string {
+	if v := strings.TrimSpace(u.RadarrUserAgent); v != "" {
+		return v
+	}
+	return DefaultRadarrUserAgent
 }
 
 // IndexerUserAgent returns the User-Agent override configured for the named

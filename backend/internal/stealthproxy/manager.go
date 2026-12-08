@@ -38,6 +38,15 @@ type Manager struct {
 	running   bool
 	lastStart time.Time
 	lastErr   string
+
+	// uaProvider optionally supplies the Prowlarr (search/caps) and Radarr (grab)
+	// User-Agents the proxy should present, read fresh at each (re)start. nil or
+	// empty strings leave the proxy's built-in defaults in place.
+	uaProvider func() (search, grab string)
+	// appliedSearchUA/appliedGrabUA are the UAs the running process was started
+	// with, so Reconcile can restart it when the configured identity changes.
+	appliedSearchUA string
+	appliedGrabUA   string
 }
 
 // NewManager resolves the proxy binary and bundled OpenSSL location from the
@@ -57,6 +66,26 @@ func NewManager() *Manager {
 		m.binary = bin
 	}
 	return m
+}
+
+// SetUAProvider installs a source for the Prowlarr (search/caps) and Radarr
+// (grab) User-Agents the managed proxy should present. It is read at each
+// (re)start; a change to the returned values makes Reconcile restart the proxy
+// so the new identity takes effect. Pass nil to keep the proxy's own defaults.
+func (m *Manager) SetUAProvider(provider func() (search, grab string)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.uaProvider = provider
+}
+
+// ua returns the currently configured User-Agents (trimmed), or empty strings
+// when no provider is set. Caller holds m.mu.
+func (m *Manager) ua() (search, grab string) {
+	if m.uaProvider == nil {
+		return "", ""
+	}
+	s, g := m.uaProvider()
+	return strings.TrimSpace(s), strings.TrimSpace(g)
 }
 
 // Available reports whether a proxy binary is present to run.
@@ -79,19 +108,32 @@ func (m *Manager) Running() bool {
 func (m *Manager) Reconcile(desired bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if desired {
-		if m.binary == "" || m.running {
-			return
+	if !desired {
+		if m.running {
+			m.stopLocked()
 		}
-		if time.Since(m.lastStart) < restartBackoff {
-			return
-		}
-		m.startLocked()
 		return
 	}
-	if m.running {
-		m.stopLocked()
+	if m.binary == "" {
+		return
 	}
+	search, grab := m.ua()
+	if m.running {
+		if search == m.appliedSearchUA && grab == m.appliedGrabUA {
+			return // already running with the configured identity
+		}
+		// Operator-driven identity change (rare), not a crash: restart immediately
+		// to apply, without the crash backoff.
+		log.Printf("[stealthproxy] user-agent changed, restarting proxy to apply")
+		m.stopLocked()
+		m.startLocked(search, grab)
+		return
+	}
+	// Not running: relaunch (first start, or after a crash) honouring the backoff.
+	if time.Since(m.lastStart) < restartBackoff {
+		return
+	}
+	m.startLocked(search, grab)
 }
 
 // Run reconciles once immediately, then on every tick, until ctx is cancelled;
@@ -128,17 +170,32 @@ func eval(desired func() bool) bool {
 	return desired()
 }
 
-func (m *Manager) startLocked() {
+// proxyEnv builds the environment for the proxy process. The User-Agent
+// overrides are added only when non-empty so the proxy keeps its built-in
+// Prowlarr/Radarr defaults otherwise.
+func proxyEnv(base []string, ldPath, listen, searchUA, grabUA string) []string {
+	env := append(base,
+		"LD_LIBRARY_PATH="+ldPath,
+		"FP_LISTEN=http://"+listen+"/",
+	)
+	if searchUA != "" {
+		env = append(env, "FP_PROWLARR_UA="+searchUA)
+	}
+	if grabUA != "" {
+		env = append(env, "FP_RADARR_UA="+grabUA)
+	}
+	return env
+}
+
+func (m *Manager) startLocked(searchUA, grabUA string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, m.binary)
 	// LD_LIBRARY_PATH is per-process: only the proxy loads the bundled OpenSSL
 	// 3.5.x, so its TLS fingerprint matches Prowlarr/Radarr while mediastorm's
 	// own process is untouched. FP_LISTEN binds loopback; the upstream origin is
-	// supplied per request via the X-FP-Upstream header.
-	cmd.Env = append(os.Environ(),
-		"LD_LIBRARY_PATH="+m.ldPath,
-		"FP_LISTEN=http://"+m.listen+"/",
-	)
+	// supplied per request via the X-FP-Upstream header. FP_PROWLARR_UA/
+	// FP_RADARR_UA, when set, override the proxy's default client identities.
+	cmd.Env = proxyEnv(os.Environ(), m.ldPath, m.listen, searchUA, grabUA)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
@@ -162,6 +219,8 @@ func (m *Manager) startLocked() {
 	m.running = true
 	m.lastStart = time.Now()
 	m.lastErr = ""
+	m.appliedSearchUA = searchUA
+	m.appliedGrabUA = grabUA
 	log.Printf("[stealthproxy] started %s on %s", m.binary, m.listen)
 	go scanProxyOutput(stdout)
 	go scanProxyOutput(stderr)

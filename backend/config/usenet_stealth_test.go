@@ -82,8 +82,18 @@ func TestStealthProxyEnabledAndManaged(t *testing.T) {
 
 func TestUsenetStealthJSONRoundTrip(t *testing.T) {
 	in := Settings{
-		UsenetStealth: UsenetStealthSettings{ProxyURL: "http://proxy:8191"},
-		Indexers:      []IndexerConfig{{Name: "A", StealthProxy: true}},
+		UsenetStealth: UsenetStealthSettings{
+			ProxyURL:          "http://proxy:8191",
+			ProwlarrUserAgent: "Prowlarr/9.9 (alpine)",
+			RadarrUserAgent:   "Radarr/9.9 (alpine)",
+		},
+		Indexers: []IndexerConfig{{
+			Name:                  "A",
+			StealthProxy:          true,
+			StealthMovieIDSearch:  true,
+			StealthAutoCategories: true,
+			StealthCapsHandshake:  true,
+		}},
 	}
 	b, err := json.Marshal(in)
 	if err != nil {
@@ -96,7 +106,46 @@ func TestUsenetStealthJSONRoundTrip(t *testing.T) {
 	if out.UsenetStealth.ProxyURL != "http://proxy:8191" {
 		t.Fatalf("proxyUrl lost: %q", out.UsenetStealth.ProxyURL)
 	}
-	if len(out.Indexers) != 1 || !out.Indexers[0].StealthProxy {
-		t.Fatalf("per-indexer stealthProxy lost: %+v", out.Indexers)
+	if out.UsenetStealth.ProwlarrUserAgent != "Prowlarr/9.9 (alpine)" {
+		t.Fatalf("prowlarrUserAgent lost: %q", out.UsenetStealth.ProwlarrUserAgent)
+	}
+	if out.UsenetStealth.RadarrUserAgent != "Radarr/9.9 (alpine)" {
+		t.Fatalf("radarrUserAgent lost: %q", out.UsenetStealth.RadarrUserAgent)
+	}
+	if len(out.Indexers) != 1 {
+		t.Fatalf("indexer lost: %+v", out.Indexers)
+	}
+	got := out.Indexers[0]
+	if !got.StealthProxy || !got.StealthMovieIDSearch || !got.StealthAutoCategories || !got.StealthCapsHandshake {
+		t.Fatalf("per-indexer stealth flags lost: %+v", got)
+	}
+	if !got.StealthMovieIDSearchEnabled() || !got.StealthAutoCategoriesEnabled() || !got.StealthCapsHandshakeEnabled() {
+		t.Fatalf("stealth enabled-helpers disagree: %+v", got)
+	}
+}
+
+func TestEffectiveUserAgents(t *testing.T) {
+	// No override: fall back to the sensible built-in identities.
+	empty := UsenetStealthSettings{}
+	if got := empty.EffectiveProwlarrUserAgent(); got != DefaultProwlarrUserAgent {
+		t.Fatalf("empty prowlarr UA => %q, want %q", got, DefaultProwlarrUserAgent)
+	}
+	if got := empty.EffectiveRadarrUserAgent(); got != DefaultRadarrUserAgent {
+		t.Fatalf("empty radarr UA => %q, want %q", got, DefaultRadarrUserAgent)
+	}
+
+	// Whitespace-only override is treated as unset.
+	ws := UsenetStealthSettings{ProwlarrUserAgent: "   ", RadarrUserAgent: "\t "}
+	if ws.EffectiveProwlarrUserAgent() != DefaultProwlarrUserAgent || ws.EffectiveRadarrUserAgent() != DefaultRadarrUserAgent {
+		t.Fatal("whitespace-only override should fall back to the default")
+	}
+
+	// An explicit override wins.
+	set := UsenetStealthSettings{ProwlarrUserAgent: "Prowlarr/9.9 (x)", RadarrUserAgent: "Radarr/9.9 (x)"}
+	if got := set.EffectiveProwlarrUserAgent(); got != "Prowlarr/9.9 (x)" {
+		t.Fatalf("override prowlarr => %q", got)
+	}
+	if got := set.EffectiveRadarrUserAgent(); got != "Radarr/9.9 (x)" {
+		t.Fatalf("override radarr => %q", got)
 	}
 }
