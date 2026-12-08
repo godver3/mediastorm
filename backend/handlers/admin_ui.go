@@ -41,6 +41,7 @@ import (
 	"novastream/internal/profileaccess"
 	"novastream/internal/requestsecurity"
 	"novastream/internal/runtimepaths"
+	"novastream/internal/stealthproxy"
 	internalusenet "novastream/internal/usenet"
 
 	"github.com/google/uuid"
@@ -465,6 +466,16 @@ var SettingsSchema = map[string]interface{}{
 			"backup":      map[string]interface{}{"type": "boolean", "label": "Backup", "description": "Only used when the other servers are missing an article or failing"},
 		},
 	},
+	"usenetStealth": map[string]interface{}{
+		"label":       "Stealth Proxy",
+		"description": "Optional. Route selected usenet indexers' traffic through an outbound proxy so searches and NZB downloads present the proxy's client profile (TLS/HTTP/headers) instead of mediastorm's — for indexers that only accept *arr-style clients. The proxy is a separate process; enable it per indexer under Indexers > Route via stealth proxy.",
+		"icon":        "shield",
+		"group":       "providers",
+		"order":       3,
+		"fields": map[string]interface{}{
+			"proxyUrl": map[string]interface{}{"type": "text", "label": "Proxy URL", "description": "Optional override. Leave empty to use the built-in managed proxy on loopback (mediastorm starts it automatically when an indexer opts in). Set a remote URL to route through your own external proxy instead. Turn routing on/off per indexer under Indexers > Route via stealth proxy.", "placeholder": "http://127.0.0.1:8191", "order": 0},
+		},
+	},
 	"usenetPool": map[string]interface{}{
 		"label":       "Usenet Server Load",
 		"description": "How playback and imports share connections between your Usenet servers.",
@@ -847,7 +858,8 @@ var SettingsSchema = map[string]interface{}{
 				"optionsFrom": "profiles",
 				"order":       6,
 			},
-			"userAgent": map[string]interface{}{"type": "text", "label": "User-Agent Override", "description": "Optional User-Agent sent for searches and NZB downloads from this indexer. Use when an indexer rejects requests that don't come from a current *arr tool (e.g. 403 \"tool is not on the newest version\"). Leave empty for the default.", "placeholder": "Sonarr/4.0.20.3014 (ubuntu 24.04)", "order": 7},
+			"userAgent":    map[string]interface{}{"type": "text", "label": "User-Agent Override", "description": "Optional User-Agent sent for searches and NZB downloads from this indexer. Use when an indexer rejects requests that don't come from a current *arr tool (e.g. 403 \"tool is not on the newest version\"). Leave empty for the default.", "placeholder": "Sonarr/4.0.20.3014 (ubuntu 24.04)", "order": 7},
+			"stealthProxy": map[string]interface{}{"type": "boolean", "label": "Route via stealth proxy", "description": "Route this indexer's searches and NZB downloads through the Usenet stealth proxy (set its URL under Usenet > Stealth Proxy), so they present the proxy's client profile instead of mediastorm's. Needs the global proxy URL set.", "order": 8},
 		},
 	},
 	"torrentScrapers": map[string]interface{}{
@@ -4998,11 +5010,12 @@ func (h *AdminUIHandler) renderLoginError(w http.ResponseWriter, errMsg string) 
 
 // TestIndexerRequest represents a request to test an indexer
 type TestIndexerRequest struct {
-	URL       string `json:"url"`
-	APIKey    string `json:"apiKey"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	UserAgent string `json:"userAgent"`
+	URL          string `json:"url"`
+	APIKey       string `json:"apiKey"`
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	UserAgent    string `json:"userAgent"`
+	StealthProxy bool   `json:"stealthProxy"`
 }
 
 // TestIndexer tests an indexer by running a search
@@ -5065,6 +5078,30 @@ func (h *AdminUIHandler) TestIndexer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpheaders.SetIndexerSearchHeaders(searchReq, req.UserAgent)
+	// Mirror the live search path: if stealth routing is on for this indexer,
+	// run the test through the proxy too, so an indexer that only accepts the
+	// proxy's client profile is not reported as unreachable.
+	if req.StealthProxy {
+		// Resolve the endpoint fail-closed: fall back to the managed default when
+		// settings cannot be read, so an opted-in indexer is never tested over a
+		// direct (unproxied) connection.
+		proxy := stealthproxy.DefaultEndpoint()
+		if h.configManager != nil {
+			if settings, err := h.configManager.Load(); err == nil {
+				proxy = settings.EffectiveStealthProxyURL()
+			}
+		}
+		if err := stealthproxy.Rewrite(searchReq, proxy); err != nil {
+			// Fail closed, like the live search path: report the failure instead
+			// of testing a direct (unproxied) connection.
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"success": false,
+				"error":   fmt.Sprintf("Stealth proxy required but request could not be routed: %v", err),
+			})
+			return
+		}
+	}
 	resp, err := apiusage.Do(client, displayName(req.Name, "Indexer"), "Indexer search test", searchReq)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

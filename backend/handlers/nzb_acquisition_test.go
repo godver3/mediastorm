@@ -55,7 +55,7 @@ func TestNZBAcquisitionIdentityOnResolveHealthAndTrackProbe(t *testing.T) {
 		t.Fatalf("health status: %d", recorder.Code)
 	}
 	prober := &usenetTrackProber{httpClient: &http.Client{}}
-	if _, _, err := prober.fetchNZB(t.Context(), candidate.DownloadURL, "", candidate); err == nil {
+	if _, _, err := prober.fetchNZB(t.Context(), candidate.DownloadURL, "", "", candidate); err == nil {
 		t.Fatal("probe bypassed budget")
 	}
 	if len(store.keys) != 3 {

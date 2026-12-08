@@ -29,6 +29,7 @@ import (
 	"novastream/internal/mediaidentity"
 	"novastream/internal/mediaresolve"
 	"novastream/internal/providerbreaker"
+	"novastream/internal/stealthproxy"
 	"novastream/models"
 	"novastream/services/debrid"
 	"novastream/services/demomedia"
@@ -4507,6 +4508,23 @@ func feedAttributes(item rssItem) map[string]string {
 
 // fetchTorznab makes one Newznab/Torznab API search; callers go through
 // searchTorznab, which shares identical calls.
+// stealthProxyEndpoint resolves the stealth-proxy endpoint for an indexer that
+// has opted in. It never returns "" for an opted-in indexer: when settings
+// cannot be read it falls back to the managed default endpoint, so routing stays
+// fail-closed — the request goes through the proxy (or fails), but an opted-in
+// indexer is never contacted directly with mediastorm's own fingerprint. The
+// opt-in decision itself is taken from the IndexerConfig the caller already
+// holds, not re-derived from a name lookup that could miss or resolve to the
+// wrong entry.
+func (s *Service) stealthProxyEndpoint() string {
+	if s.cfg != nil {
+		if settings, err := s.cfg.Load(); err == nil {
+			return settings.EffectiveStealthProxyURL()
+		}
+	}
+	return stealthproxy.DefaultEndpoint()
+}
+
 func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, opts SearchOptions) ([]models.NZBResult, error) {
 	breaker := s.providerBreaker
 	if breaker == nil {
@@ -4593,6 +4611,18 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 	}
 	httpheaders.SetIndexerSearchHeaders(req, idx.UserAgent)
 	req.URL.RawQuery = params.Encode()
+
+	// Kill switch: an opted-in indexer must never reach the indexer directly. The
+	// opt-in is taken from idx (authoritative), not re-derived from a name lookup
+	// that could resolve to the wrong entry or fail open when settings cannot be
+	// read. If the request cannot be routed through the stealth proxy, fail the
+	// search rather than leaking mediastorm's own fingerprint.
+	if idx.StealthProxy {
+		if err := stealthproxy.Rewrite(req, s.stealthProxyEndpoint()); err != nil {
+			breaker.ReleaseProbe(idx.Name, probe)
+			return nil, fmt.Errorf("indexer %s: stealth proxy required but request could not be routed: %w", idx.Name, err)
+		}
+	}
 
 	resp, err := apiusage.Do(s.httpc, idx.Name, "Newznab search", req)
 	if err != nil {

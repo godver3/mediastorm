@@ -35,6 +35,7 @@ import (
 	"novastream/internal/pool"
 	"novastream/internal/providerbreaker"
 	"novastream/internal/slogutil"
+	"novastream/internal/stealthproxy"
 	internalusenet "novastream/internal/usenet"
 	"novastream/internal/webdav"
 	"novastream/models"
@@ -466,6 +467,31 @@ func main() {
 		}
 		return current.IndexerUserAgent(indexer)
 	})
+	usenetHandler.SetIndexerStealthProxyLookup(func(indexer string) string {
+		current, err := cfgManager.Load()
+		if err != nil {
+			return ""
+		}
+		return current.StealthProxyForIndexer(indexer)
+	})
+
+	// Supervise the built-in stealth proxy: mediastorm runs the bundled proxy
+	// process only while the feature is enabled (an indexer opted in and the
+	// endpoint is loopback), and stops it otherwise — so nothing runs when the
+	// feature is off. A no-op when the proxy binary is absent (plain image / dev).
+	stealthProxyManager := stealthproxy.NewManager()
+	{
+		stealthCtx, stealthCancel := context.WithCancel(context.Background())
+		go stealthProxyManager.Run(stealthCtx, func() bool {
+			current, err := cfgManager.Load()
+			if err != nil {
+				return false
+			}
+			return current.ManageBuiltInStealthProxy()
+		}, 10*time.Second)
+		defer stealthCancel()
+		defer stealthProxyManager.Stop()
+	}
 
 	// Initialize accounts before users — users table has a foreign key on accounts,
 	// so the master account must exist before the default user can be created.

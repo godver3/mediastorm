@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"novastream/internal/stealthproxy"
 )
 
 func floatPtr(v float64) *float64 { return &v }
@@ -23,6 +25,7 @@ type Settings struct {
 	UsenetEngines   []UsenetEngineSettings  `json:"usenetEngines,omitempty"`
 	UsenetPool      UsenetPoolSettings      `json:"usenetPool"`
 	Indexers        []IndexerConfig         `json:"indexers"`
+	UsenetStealth   UsenetStealthSettings   `json:"usenetStealth"`
 	TorrentScrapers []TorrentScraperConfig  `json:"torrentScrapers"`
 	Metadata        MetadataSettings        `json:"metadata"`
 	Cache           CacheSettings           `json:"cache"`
@@ -316,6 +319,26 @@ type IndexerConfig struct {
 	// UserAgent overrides the User-Agent sent for searches and NZB downloads.
 	// Some indexers reject requests unless they come from a recent *arr tool.
 	UserAgent string `json:"userAgent,omitempty"`
+	// StealthProxy opts this indexer into stealth routing: its searches and NZB
+	// downloads go through the stealth proxy so they present that proxy's client
+	// profile (e.g. Prowlarr/Radarr) instead of mediastorm's. This is the master
+	// switch — enabling it on any indexer makes mediastorm run the built-in proxy
+	// (UsenetStealth.ProxyURL overrides the endpoint). Routing is fail-closed: an
+	// opted-in indexer whose request cannot be proxied fails rather than
+	// connecting directly.
+	StealthProxy bool `json:"stealthProxy,omitempty"`
+}
+
+// UsenetStealthSettings configures the stealth proxy that opted-in usenet
+// indexer traffic is routed through so it presents a different client
+// fingerprint (TLS/HTTP/headers). Per-indexer opt-in is IndexerConfig.StealthProxy.
+type UsenetStealthSettings struct {
+	// ProxyURL optionally overrides the stealth-proxy endpoint. Leave empty to
+	// use the built-in, mediastorm-managed proxy on loopback
+	// (stealthproxy.DefaultEndpoint, e.g. http://127.0.0.1:8191). Set it to a
+	// remote URL to route through your own external proxy instead, in which case
+	// mediastorm does not run a local proxy process.
+	ProxyURL string `json:"proxyUrl,omitempty"`
 }
 
 // IndexerUserAgent returns the User-Agent override configured for the named
@@ -331,6 +354,56 @@ func (s Settings) IndexerUserAgent(name string) string {
 		}
 	}
 	return ""
+}
+
+// StealthProxyForIndexer returns the stealth proxy endpoint to route the named
+// indexer's usenet traffic through, or "" when the indexer did not opt in (or is
+// unknown). An opted-in indexer always yields a non-empty endpoint — the
+// configured ProxyURL, else the built-in managed endpoint — so routing never
+// falls back to a direct connection (the kill switch is enforced at the call
+// sites, which fail when this endpoint cannot be used).
+func (s Settings) StealthProxyForIndexer(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	for _, idx := range s.Indexers {
+		if strings.EqualFold(strings.TrimSpace(idx.Name), name) {
+			if idx.StealthProxy {
+				return s.EffectiveStealthProxyURL()
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// EffectiveStealthProxyURL is the stealth-proxy endpoint in effect: the
+// configured ProxyURL when set, otherwise the built-in managed endpoint.
+func (s Settings) EffectiveStealthProxyURL() string {
+	if u := strings.TrimSpace(s.UsenetStealth.ProxyURL); u != "" {
+		return u
+	}
+	return stealthproxy.DefaultEndpoint()
+}
+
+// StealthProxyEnabled reports whether any indexer opted into stealth routing.
+// This is the master switch mediastorm uses to decide whether to run the
+// built-in proxy process.
+func (s Settings) StealthProxyEnabled() bool {
+	for _, idx := range s.Indexers {
+		if idx.StealthProxy {
+			return true
+		}
+	}
+	return false
+}
+
+// ManageBuiltInStealthProxy reports whether mediastorm should run its own proxy
+// process: the feature is enabled and the effective endpoint is loopback (a
+// remote ProxyURL means the operator runs their own proxy).
+func (s Settings) ManageBuiltInStealthProxy() bool {
+	return s.StealthProxyEnabled() && stealthproxy.IsLoopback(s.EffectiveStealthProxyURL())
 }
 
 type TorrentScraperConfig struct {

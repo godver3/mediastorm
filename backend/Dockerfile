@@ -214,6 +214,40 @@ RUN git clone --filter=blob:none https://github.com/erikkaashoek/Comskip /tmp/co
 	&& mkdir -p /out && cp comskip /out/comskip \
 	&& /out/comskip --help 2>&1 | grep -qi comskip
 
+# Usenet stealth proxy (optional feature, inert unless an indexer opts in). It
+# lets opted-in usenet indexers present a Prowlarr/Radarr client fingerprint
+# instead of mediastorm's Go HTTP client. Published self-contained so the final
+# image needs no .NET runtime; mediastorm supervises the process at runtime.
+# Cross-published from the native builder (output is per-RID, not emulated).
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS stealthproxy-build
+ARG TARGETARCH
+WORKDIR /src
+COPY backend/tools/stealthproxy/fpproxy.csproj .
+RUN case "$TARGETARCH" in \
+		arm64) echo linux-arm64 > /rid ;; \
+		*)     echo linux-x64   > /rid ;; \
+	esac \
+	&& dotnet restore -r "$(cat /rid)"
+COPY backend/tools/stealthproxy/Program.cs .
+RUN dotnet publish -c Release -r "$(cat /rid)" --self-contained true \
+	-p:PublishSingleFile=false -o /out
+
+# OpenSSL 3.5.x for the proxy's TLS, built from source so it links the final
+# image's glibc (bookworm 2.36 — trixie's prebuilt 3.5 needs 2.38 and will not
+# load here). The proxy must present OpenSSL 3.5.x's ClientHello (JA3/JA4) to
+# match Prowlarr; bookworm's system libssl3 (3.0.x) is left untouched because
+# LD_LIBRARY_PATH is per-process. Runs under TARGETARCH so the .so match the arch.
+FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818 AS stealthproxy-ossl
+RUN apt-get update && apt-get install -y --no-install-recommends \
+	build-essential perl wget ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG STEALTH_OPENSSL_VERSION=3.5.9
+WORKDIR /b
+RUN wget -q "https://github.com/openssl/openssl/releases/download/openssl-${STEALTH_OPENSSL_VERSION}/openssl-${STEALTH_OPENSSL_VERSION}.tar.gz" \
+	&& tar xzf "openssl-${STEALTH_OPENSSL_VERSION}.tar.gz" \
+	&& cd "openssl-${STEALTH_OPENSSL_VERSION}" \
+	&& ./Configure --prefix=/opt/ossl35 --libdir=lib --openssldir=/opt/ossl35/ssl shared no-tests \
+	&& make -j"$(nproc)" >/dev/null && make install_sw >/dev/null
+
 # Final stage
 FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818
 ARG TARGETARCH
@@ -338,6 +372,15 @@ ENV STRMR_WEB_APP_DIR=/opt/strmr-web
 # host manager at this dir; it runs <dir>/iroh-direct-spike directly (no cargo needed).
 COPY --from=iroh-builder /iroh/iroh-direct-spike /opt/iroh/iroh-direct-spike
 ENV MEDIASTORM_IROH_DIRECT_DIR=/opt/iroh
+
+# Usenet stealth proxy: the self-contained binary plus its bundled OpenSSL 3.5.x.
+# mediastorm discovers it via MEDIASTORM_STEALTH_PROXY_DIR and supervises the
+# process, running it only while the feature is enabled (an indexer opted in).
+# Inert otherwise — nothing runs and no indexer traffic is affected.
+COPY --from=stealthproxy-build --chown=root:root --chmod=0755 /out /opt/stealthproxy
+COPY --from=stealthproxy-ossl /opt/ossl35/lib/libssl.so.3 /opt/ossl35/lib/libcrypto.so.3 \
+	/opt/stealthproxy/openssl35/
+ENV MEDIASTORM_STEALTH_PROXY_DIR=/opt/stealthproxy
 
 # Copy version file
 COPY --chown=root:root --chmod=0444 backend/version.txt /app/version.txt

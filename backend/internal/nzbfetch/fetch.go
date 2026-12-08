@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"novastream/internal/apiusage"
+	"novastream/internal/stealthproxy"
 	"strings"
 	"sync"
 	"time"
@@ -83,6 +84,12 @@ func NewToggled(store BudgetStore, enabled func() bool) *Fetcher {
 var Shared = New(nil)
 
 func (f *Fetcher) Fetch(ctx context.Context, client *http.Client, breaker *providerbreaker.Breaker, downloadURL string, candidate models.NZBResult, userAgent string) ([]byte, http.Header, error) {
+	return f.FetchVia(ctx, client, breaker, downloadURL, candidate, userAgent, "")
+}
+
+// FetchVia behaves like Fetch but, when stealthProxyURL is non-empty, routes the
+// NZB grab through that proxy so it presents the proxy's client profile.
+func (f *Fetcher) FetchVia(ctx context.Context, client *http.Client, breaker *providerbreaker.Breaker, downloadURL string, candidate models.NZBResult, userAgent, stealthProxyURL string) ([]byte, http.Header, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -102,7 +109,7 @@ func (f *Fetcher) Fetch(ctx context.Context, client *http.Client, breaker *provi
 			if p, ok := f.disk.get(diskKey); ok {
 				return p, nil
 			}
-			p, err := f.download(context.WithoutCancel(ctx), client, breaker, downloadURL, provider, candidate.Indexer, "", userAgent, "")
+			p, err := f.download(context.WithoutCancel(ctx), client, breaker, downloadURL, provider, candidate.Indexer, "", userAgent, stealthProxyURL, "")
 			if err == nil {
 				f.disk.put(diskKey, provider, candidate.Title, p)
 			}
@@ -144,7 +151,7 @@ func (f *Fetcher) Fetch(ctx context.Context, client *http.Client, breaker *provi
 		// Each waiter can cancel independently; the shared grab has its own bound.
 		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		p, err := f.download(callCtx, client, breaker, downloadURL, provider, candidate.Indexer, release, userAgent, titleKey)
+		p, err := f.download(callCtx, client, breaker, downloadURL, provider, candidate.Indexer, release, userAgent, stealthProxyURL, titleKey)
 		if err == nil {
 			f.remember(key, p)
 			f.disk.put(diskKey, provider, candidate.Title, p)
@@ -222,7 +229,7 @@ func redactURL(raw string) string {
 	return u.String()
 }
 
-func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *providerbreaker.Breaker, downloadURL, provider, displayName, release, userAgent, titleKey string) (payload, error) {
+func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *providerbreaker.Breaker, downloadURL, provider, displayName, release, userAgent, stealthProxyURL, titleKey string) (payload, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
@@ -245,6 +252,13 @@ func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *pr
 		}
 	}
 	httpheaders.SetNZBDownloadHeaders(req, userAgent)
+	// Kill switch: an opted-in indexer's grab must go through the stealth proxy
+	// or fail — never fall back to a direct connection to the indexer.
+	if stealthProxyURL != "" {
+		if err := stealthproxy.Rewrite(req, stealthProxyURL); err != nil {
+			return payload{}, fmt.Errorf("stealth proxy required for %q but request could not be routed: %w", provider, err)
+		}
+	}
 	startedAt := time.Now()
 	resp, err := client.Do(req)
 	// Every request that reaches the indexer is a grab it may count, failures

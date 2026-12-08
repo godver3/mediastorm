@@ -2392,6 +2392,17 @@ func (s *Service) indexerUserAgent(indexer string) string {
 	return settings.IndexerUserAgent(indexer)
 }
 
+func (s *Service) stealthProxyURL(indexer string) string {
+	if s.cfg == nil {
+		return ""
+	}
+	settings, err := s.cfg.Load()
+	if err != nil {
+		return ""
+	}
+	return settings.StealthProxyForIndexer(indexer)
+}
+
 func externalUsenetEnabledForCandidate(settings config.Settings, candidate models.NZBResult) bool {
 	return externalUsenetEnabledForProfile(settings, strings.TrimSpace(candidate.Attributes["profileId"]))
 }
@@ -2402,7 +2413,7 @@ func externalUsenetEnabledForProfile(settings config.Settings, profileID string)
 
 func (s *Service) fetchNZB(ctx context.Context, downloadURL string, candidate models.NZBResult) ([]byte, string, error) {
 	s.nzbFetchCount.Add(1)
-	data, header, err := nzbfetch.Shared.Fetch(ctx, s.httpClient, s.providerBreaker, downloadURL, candidate, s.indexerUserAgent(candidate.Indexer))
+	data, header, err := nzbfetch.Shared.FetchVia(ctx, s.httpClient, s.providerBreaker, downloadURL, candidate, s.indexerUserAgent(candidate.Indexer), s.stealthProxyURL(candidate.Indexer))
 	if err != nil {
 		return nil, "", err
 	}

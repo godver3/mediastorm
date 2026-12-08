@@ -50,6 +50,8 @@ type usenetTrackProber struct {
 	webdavPrefix     string // e.g. "/webdav"
 	// userAgentFor returns the per-indexer User-Agent override, if any.
 	userAgentFor func(indexer string) string
+	// stealthProxyFor returns the per-indexer stealth proxy URL, if any.
+	stealthProxyFor func(indexer string) string
 }
 
 type usenetProbeMediaCandidate struct {
@@ -86,7 +88,11 @@ func (p *usenetTrackProber) probe(ctx context.Context, candidate models.NZBResul
 	if p.userAgentFor != nil {
 		userAgent = p.userAgentFor(candidate.Indexer)
 	}
-	nzbBytes, fileName, err := p.fetchNZB(ctx, downloadURL, userAgent, candidate)
+	stealthProxyURL := ""
+	if p.stealthProxyFor != nil {
+		stealthProxyURL = p.stealthProxyFor(candidate.Indexer)
+	}
+	nzbBytes, fileName, err := p.fetchNZB(ctx, downloadURL, userAgent, stealthProxyURL, candidate)
 	if err != nil {
 		return nil, nil, fmt.Sprintf("fetch NZB: %v", err)
 	}
@@ -280,8 +286,8 @@ func (p *usenetTrackProber) findBestProbeMediaFile(dirPath string, hints mediare
 	return candidates[0].path, nil
 }
 
-func (p *usenetTrackProber) fetchNZB(ctx context.Context, downloadURL, userAgent string, candidate models.NZBResult) ([]byte, string, error) {
-	data, header, err := nzbfetch.Shared.Fetch(ctx, p.httpClient, nil, downloadURL, candidate, userAgent)
+func (p *usenetTrackProber) fetchNZB(ctx context.Context, downloadURL, userAgent, stealthProxyURL string, candidate models.NZBResult) ([]byte, string, error) {
+	data, header, err := nzbfetch.Shared.FetchVia(ctx, p.httpClient, nil, downloadURL, candidate, userAgent, stealthProxyURL)
 	if err != nil {
 		return nil, "", err
 	}
@@ -436,10 +442,11 @@ func nzbFileNameFromResponse(resp *http.Response, downloadURL string) string {
 
 // UsenetHandler exposes endpoints for NNTP-backed NZB health checks.
 type UsenetHandler struct {
-	Service      usenetHealthService
-	trackProber  *usenetTrackProber
-	healthMemory usenetHealthRecorder
-	userAgentFor func(indexer string) string
+	Service         usenetHealthService
+	trackProber     *usenetTrackProber
+	healthMemory    usenetHealthRecorder
+	userAgentFor    func(indexer string) string
+	stealthProxyFor func(indexer string) string
 }
 
 // usenetHealthRecorder remembers explicit health check outcomes so search
@@ -465,6 +472,15 @@ func (h *UsenetHandler) SetIndexerUserAgentLookup(fn func(indexer string) string
 	h.userAgentFor = fn
 	if h.trackProber != nil {
 		h.trackProber.userAgentFor = fn
+	}
+}
+
+// SetIndexerStealthProxyLookup supplies per-indexer stealth proxy URLs for
+// NZB fetches made by track probing. Call before ConfigureTrackProbing.
+func (h *UsenetHandler) SetIndexerStealthProxyLookup(fn func(indexer string) string) {
+	h.stealthProxyFor = fn
+	if h.trackProber != nil {
+		h.trackProber.stealthProxyFor = fn
 	}
 }
 
@@ -497,6 +513,7 @@ func (h *UsenetHandler) ConfigureTrackProbing(importer nzbImporter, metadata use
 		webdavBase:       strings.TrimRight(parsed.String(), "/"),
 		webdavPrefix:     "/" + strings.Trim(prefix, "/"),
 		userAgentFor:     h.userAgentFor,
+		stealthProxyFor:  h.stealthProxyFor,
 	}
 	log.Printf("[usenet-tracks] track probing configured via WebDAV")
 }
