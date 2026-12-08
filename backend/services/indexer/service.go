@@ -116,6 +116,39 @@ func sanitizeNewznabQuery(query string) string {
 	return cleaned
 }
 
+// newznabIMDBID normalises an IMDb id to the digits Newznab expects for the
+// imdbid parameter — no leading "tt", e.g. "tt0133093" -> "0133093". Returns ""
+// when the input is empty or not a plain IMDb id, so the caller can fall back to
+// a free-text search.
+func newznabIMDBID(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) >= 2 && strings.EqualFold(s[:2], "tt") {
+		s = s[2:]
+	}
+	if s == "" {
+		return ""
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	return s
+}
+
+// defaultNewznabCategory returns the standard Newznab parent category for a
+// media type (as Radarr/Sonarr scope their searches), or "" when unknown.
+func defaultNewznabCategory(mediaType string) string {
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
+	case "movie", "movies", "film":
+		return "2000"
+	case "series", "tv", "show", "episode":
+		return "5000"
+	default:
+		return ""
+	}
+}
+
 // userSettingsProvider retrieves per-user settings.
 type userSettingsProvider interface {
 	Get(userID string) (*models.UserSettings, error)
@@ -175,6 +208,11 @@ type Service struct {
 
 	dailyUsenetMu          sync.RWMutex
 	dailyUsenetPreferences map[string]dailyUsenetPreference
+
+	// stealthCapsAt throttles the per-indexer t=caps handshake (see
+	// stealth_caps.go). Lazily initialised under stealthCapsMu.
+	stealthCapsMu sync.Mutex
+	stealthCapsAt map[string]time.Time
 
 	// Usenet search call counters for diagnostics (atomic, safe for concurrent use).
 	// Grep logs for [search-stats] to see totals during playback.
@@ -1316,6 +1354,10 @@ type SearchOptions struct {
 	usenetUseID           bool
 	disableSeasonFallback bool
 	requiredSearchTitles  []string
+	// usenetPreferMovieID marks the primary movie query so a stealth indexer with
+	// movie id-search enabled queries it as t=movie&imdbid (alternate queries stay
+	// free-text and act as the fallback). Set only on the primary (priority 0).
+	usenetPreferMovieID bool
 }
 
 type searchCacheKeyPayload struct {
@@ -4124,10 +4166,19 @@ func (s *Service) searchUsenetWithFilter(ctx context.Context, settings config.Se
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// A stealth indexer with movie id-search on queries the primary movie request
+	// as t=movie&imdbid; the alternate queries stay free-text and act as the
+	// fallback for indexers without movie-search support (this parallel path only
+	// runs with >1 query, so a free-text fallback is always present).
+	movieIDPrimary := strings.EqualFold(strings.TrimSpace(opts.MediaType), "movie") && newznabIMDBID(opts.IMDBID) != ""
+
 	// Launch all searches in parallel
 	for idx, query := range validQueries {
 		go func(priority int, q string) {
 			queryOpts := mappedQueryOptions(opts, q)
+			if priority == 0 && movieIDPrimary {
+				queryOpts.usenetPreferMovieID = true
+			}
 
 			if priority > 0 {
 				log.Printf("[indexer/usenet] parallel search with alternate query: %q", q)
@@ -4535,6 +4586,11 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 		return nil, fmt.Errorf("indexer %s is cooling down after rate limiting until %s", idx.Name, blockedUntil.Format(time.RFC3339))
 	}
 
+	// Stealth caps handshake: occasionally fetch the indexer's capabilities
+	// through the proxy, like a real Prowlarr. Detached and throttled; never
+	// affects this search.
+	s.maybeStealthCapsHandshake(idx)
+
 	apiCallNum := s.usenetAPICallCount.Add(1)
 	log.Printf("[search-stats] usenet API call #%d to indexer=%q (query=%q)", apiCallNum, idx.Name, opts.Query)
 
@@ -4572,16 +4628,30 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 	if searchType == "" {
 		searchType = "search"
 	}
+	// Stealth movie id-search: a stealth indexer with the toggle on queries the
+	// primary movie request as t=movie&imdbid (like Radarr). Needs a usable IMDb
+	// id; without one it stays a free-text search so nothing breaks.
+	movieIMDB := ""
+	if opts.usenetPreferMovieID && idx.StealthMovieIDSearchEnabled() &&
+		strings.EqualFold(strings.TrimSpace(opts.MediaType), "movie") {
+		movieIMDB = newznabIMDBID(opts.IMDBID)
+	}
+	if movieIMDB != "" {
+		searchType = "movie"
+	}
 	params.Set("t", searchType)
-	if opts.usenetUseID && searchType == "tvsearch" {
+	switch {
+	case searchType == "movie" && movieIMDB != "":
+		params.Set("imdbid", movieIMDB)
+	case opts.usenetUseID && searchType == "tvsearch":
 		if opts.TVDBID > 0 {
 			params.Set("tvdbid", strconv.FormatInt(opts.TVDBID, 10))
 		} else if imdbID := strings.TrimSpace(opts.IMDBID); imdbID != "" {
 			params.Set("imdbid", imdbID)
 		}
-	} else if title := strings.TrimSpace(opts.usenetTitle); title != "" {
-		params.Set("q", sanitizeNewznabQuery(title))
-	} else if opts.Query != "" {
+	case strings.TrimSpace(opts.usenetTitle) != "":
+		params.Set("q", sanitizeNewznabQuery(strings.TrimSpace(opts.usenetTitle)))
+	case opts.Query != "":
 		// Sanitize query to remove special characters that break newznab/torznab searches
 		sanitizedQuery := sanitizeNewznabQuery(opts.Query)
 		params.Set("q", sanitizedQuery)
@@ -4595,12 +4665,19 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 	if episode := strings.TrimSpace(opts.usenetEpisode); episode != "" {
 		params.Set("ep", episode)
 	}
-	// Use indexer-specific categories if configured, otherwise fall back to search options
+	// Categories: indexer-specific if configured, else the caller's, else — for a
+	// stealth indexer with auto-categories on — the standard Newznab parent for
+	// the media type, since Radarr/Sonarr always scope by category and an
+	// uncategorised search is a mediastorm tell.
 	if cats := strings.TrimSpace(idx.Categories); cats != "" {
 		params.Set("cat", cats)
 		log.Printf("[indexer/newznab] using configured categories for %s: %s", idx.Name, cats)
 	} else if len(opts.Categories) > 0 {
 		params.Set("cat", strings.Join(opts.Categories, ","))
+	} else if idx.StealthAutoCategoriesEnabled() {
+		if def := defaultNewznabCategory(opts.MediaType); def != "" {
+			params.Set("cat", def)
+		}
 	}
 
 	searchURL := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: path.Join(u.Path, "")}

@@ -860,6 +860,9 @@ var SettingsSchema = map[string]interface{}{
 			},
 			"userAgent":    map[string]interface{}{"type": "text", "label": "User-Agent Override", "description": "Optional User-Agent sent for searches and NZB downloads from this indexer. Use when an indexer rejects requests that don't come from a current *arr tool (e.g. 403 \"tool is not on the newest version\"). Leave empty for the default.", "placeholder": "Sonarr/4.0.20.3014 (ubuntu 24.04)", "order": 7},
 			"stealthProxy": map[string]interface{}{"type": "boolean", "label": "Route via stealth proxy", "description": "Route this indexer's searches and NZB downloads through the Usenet stealth proxy (set its URL under Usenet > Stealth Proxy), so they present the proxy's client profile instead of mediastorm's. Needs the global proxy URL set.", "order": 8},
+			"stealthMovieIdSearch":  map[string]interface{}{"type": "boolean", "label": "Stealth: movie ID search", "description": "Only with stealth routing on. Search movies by ID (t=movie&imdbid) like Radarr instead of a free-text title query, so the indexer sees an *arr-style request. A free-text query still runs in parallel as a fallback for indexers without movie-search support.", "order": 9},
+			"stealthAutoCategories": map[string]interface{}{"type": "boolean", "label": "Stealth: auto categories", "description": "Only with stealth routing on and no Categories set above. Scope searches to the standard Newznab category for the media type (movies 2000 / TV 5000) like Radarr/Sonarr, instead of an uncategorised search.", "order": 10},
+			"stealthCapsHandshake":  map[string]interface{}{"type": "boolean", "label": "Stealth: caps handshake", "description": "Only with stealth routing on. Occasionally fetch the indexer's capabilities (t=caps) through the proxy, like a real Prowlarr. Throttled to once per indexer every few hours; best-effort and never affects a search.", "order": 11},
 		},
 	},
 	"torrentScrapers": map[string]interface{}{

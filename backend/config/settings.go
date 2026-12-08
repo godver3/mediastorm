@@ -327,6 +327,43 @@ type IndexerConfig struct {
 	// opted-in indexer whose request cannot be proxied fails rather than
 	// connecting directly.
 	StealthProxy bool `json:"stealthProxy,omitempty"`
+	// StealthMovieIDSearch (only honoured when StealthProxy is set) searches
+	// movies by Newznab id (t=movie&imdbid=…) like Radarr instead of a free-text
+	// title query, so the indexer sees an *arr-style request. A free-text query
+	// still runs in parallel as a fallback, so indexers without movie-search keep
+	// working.
+	StealthMovieIDSearch bool `json:"stealthMovieIdSearch,omitempty"`
+	// StealthAutoCategories (only honoured when StealthProxy is set, and only when
+	// no Categories are configured above) scopes searches to the standard Newznab
+	// parent category for the media type (movies 2000 / TV 5000) like
+	// Radarr/Sonarr, instead of an uncategorised search.
+	StealthAutoCategories bool `json:"stealthAutoCategories,omitempty"`
+	// StealthCapsHandshake (only honoured when StealthProxy is set) performs an
+	// occasional Newznab t=caps handshake through the proxy, like a real Prowlarr
+	// that fetches an indexer's capabilities. mediastorm historically never issued
+	// caps, which was a residual tell. Throttled to one handshake per indexer per
+	// interval; best-effort and never blocks or fails a search.
+	StealthCapsHandshake bool `json:"stealthCapsHandshake,omitempty"`
+}
+
+// StealthMovieIDSearchEnabled reports whether movie id-search (t=movie&imdbid)
+// should be used for this indexer: it requires stealth routing plus the
+// per-indexer toggle.
+func (c IndexerConfig) StealthMovieIDSearchEnabled() bool {
+	return c.StealthProxy && c.StealthMovieIDSearch
+}
+
+// StealthAutoCategoriesEnabled reports whether a default Newznab category should
+// be sent for this indexer when none is configured: it requires stealth routing
+// plus the per-indexer toggle.
+func (c IndexerConfig) StealthAutoCategoriesEnabled() bool {
+	return c.StealthProxy && c.StealthAutoCategories
+}
+
+// StealthCapsHandshakeEnabled reports whether a periodic t=caps handshake should
+// run for this indexer: it requires stealth routing plus the per-indexer toggle.
+func (c IndexerConfig) StealthCapsHandshakeEnabled() bool {
+	return c.StealthProxy && c.StealthCapsHandshake
 }
 
 // UsenetStealthSettings configures the stealth proxy that opted-in usenet
