@@ -168,9 +168,9 @@ ARG JELLYFIN_FFMPEG_VERSION=7.1.4-3
 ARG JELLYFIN_FFMPEG_AMD64_SHA256=0cf62bc2423822c9ec7a38dbc8f526d9a58671bd01843daa7817ece35619fc1c
 # BtbN retains the final build of each month for two years; use that durable
 # release instead of a daily artifact that is pruned after 14 days.
-ARG BTBN_FFMPEG_RELEASE=autobuild-2026-07-31-14-10
-ARG BTBN_FFMPEG_ARM64_ARCHIVE=ffmpeg-N-125875-g5d4d3bdc61-linuxarm64-gpl.tar.xz
-ARG BTBN_FFMPEG_ARM64_SHA256=a38f9976ff6377ed0a1117ed726c580da968cc8a0e9dc1328297cc60673e6f92
+ARG BTBN_FFMPEG_RELEASE=autobuild-2026-11-30-12-45
+ARG BTBN_FFMPEG_ARM64_ARCHIVE=ffmpeg-N-129410-g7deb6639f9-linuxarm64-gpl.tar.xz
+ARG BTBN_FFMPEG_ARM64_SHA256=6845ae01fb79bd25224c27d63a201eff24888c7c59e7e533c6e4ce07da3fa8ea
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /out
@@ -205,7 +205,7 @@ RUN wget -q "https://ffmpeg.org/releases/ffmpeg-${COMSKIP_FFMPEG_VERSION}.tar.xz
 		--enable-decoder=h264,hevc,mpeg2video,mpeg1video,mp2,mp3,ac3,eac3,aac,aac_latm \
 		--enable-parser=h264,hevc,mpegvideo,mpegaudio,ac3,aac,aac_latm \
 	&& make -j"$(nproc)" && make install
-ARG COMSKIP_COMMIT=a140b6ac8bc8f596729e9052819affc779c3b377
+ARG COMSKIP_COMMIT=0b0785b320dc15a3cf497a7ed6731a930debee94
 RUN git clone --filter=blob:none https://github.com/erikkaashoek/Comskip /tmp/comskip \
 	&& cd /tmp/comskip && git checkout "${COMSKIP_COMMIT}" \
 	&& ./autogen.sh \

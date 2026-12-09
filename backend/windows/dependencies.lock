@@ -7,8 +7,8 @@ PYTHON_SHA256=4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3
 POSTGRES_URL=https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64-binaries.zip
 POSTGRES_SHA256=5c0d06f3d26a929ecb36dd931409f1e51a4181355794a259b90aae8bffc57a9f
 
-FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-07-31-14-10/ffmpeg-n8.1.2-34-g9b6c8969e0-win64-gpl-8.1.zip
-FFMPEG_SHA256=cc4156d51387566ea8ba653fc3a04897bdf812fddf652428d9030bbf7ae24835
+FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip
+FFMPEG_SHA256=69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264
 
 YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe
 YTDLP_SHA256=ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5
