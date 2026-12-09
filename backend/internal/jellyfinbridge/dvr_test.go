@@ -91,6 +91,14 @@ func (f *fakeRecordings) install(h *harness) {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		// Like the recordings service: an equivalent rule, paused or not, is
+		// a duplicate.
+		for _, rule := range f.rules {
+			if rule.UserID == in.ProfileID && rule.MatchType == in.MatchType && strings.EqualFold(rule.Pattern, in.Pattern) && rule.ChannelID == in.ChannelID {
+				writeError(w, http.StatusBadRequest, "an equivalent recording rule already exists")
+				return
+			}
+		}
 		f.n++
 		rule := models.RecordingRule{ID: fmt.Sprintf("1111111-0000-0000-0000-%012d", f.n), UserID: in.ProfileID, MatchType: in.MatchType, Pattern: in.Pattern,
 			ChannelID: in.ChannelID, TvgID: in.TvgID, AllChannels: in.AllChannels, NewOnly: in.NewOnly, Enabled: true}
@@ -115,8 +123,14 @@ func (f *fakeRecordings) install(h *harness) {
 		defer f.mu.Unlock()
 		for i := range f.rules {
 			if f.rules[i].ID == mux.Vars(r)["ruleID"] {
+				if in.Enabled != nil {
+					f.rules[i].Enabled = *in.Enabled
+				}
 				if in.NewOnly != nil {
 					f.rules[i].NewOnly = *in.NewOnly
+				}
+				if in.PaddingBeforeSeconds != nil {
+					f.rules[i].PaddingBeforeSeconds = *in.PaddingBeforeSeconds
 				}
 				if in.PaddingAfterSeconds != nil {
 					f.rules[i].PaddingAfterSeconds = *in.PaddingAfterSeconds
@@ -408,6 +422,65 @@ func TestSeriesTimerEditsAndMatching(t *testing.T) {
 	timers := decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/Timers", tok, nil))
 	if len(timers.Items) != 1 || timers.Items[0].SeriesTimerID != "" {
 		t.Fatalf("timer of a deleted rule = %+v", timers.Items)
+	}
+}
+
+// A paused rule is not a series timer: it is not listed, cannot be fetched
+// and does not mark the guide.
+func TestPausedRuleHidden(t *testing.T) {
+	h, f, tok := dvrHarness(t)
+	prog := firstProgram(t, h, tok)
+	f.rules = []models.RecordingRule{{ID: "4444444-0000-0000-0000-000000000001", UserID: h.alice.ID, MatchType: models.RecordingRuleMatchTitle,
+		Pattern: "News at Now", ChannelID: "ch-1", Enabled: false}}
+	if series := decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/SeriesTimers", tok, nil)); len(series.Items) != 0 {
+		t.Fatalf("paused rule listed: %+v", series.Items)
+	}
+	if rec := h.do(http.MethodGet, "/LiveTv/SeriesTimers/"+compactID(f.rules[0].ID), tok, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("paused rule fetched: %d", rec.Code)
+	}
+	if marked := decode[dto.BaseItemDto](t, h.do(http.MethodGet, "/LiveTv/Programs/"+prog.ID, tok, nil)); marked.SeriesTimerID != "" {
+		t.Fatalf("paused rule marks the guide: %q", marked.SeriesTimerID)
+	}
+	// A recording the paused rule started shows without a series.
+	start := time.Now().Add(-time.Minute).UTC()
+	f.recs = []models.Recording{{ID: "aaaaaaaa-0000-0000-0000-00000000000b", UserID: h.alice.ID, RuleID: f.rules[0].ID, Status: models.RecordingStatusRunning,
+		ChannelID: "ch-1", ChannelName: "Channel One", Title: "News at Now", StartAt: start, EndAt: start.Add(time.Hour)}}
+	if timers := decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/Timers", tok, nil)); len(timers.Items) != 1 || timers.Items[0].SeriesTimerID != "" {
+		t.Fatalf("timer of a paused rule = %+v", timers.Items)
+	}
+	f.rules[0].Enabled = true
+	if series := decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/SeriesTimers", tok, nil)); len(series.Items) != 1 {
+		t.Fatalf("resumed rule not listed: %+v", series.Items)
+	}
+}
+
+// "Record series" on a programme a hidden paused rule covers switches that
+// rule back on with the client's settings, instead of failing as a duplicate.
+func TestRecordSeriesResumesPausedRule(t *testing.T) {
+	h, f, tok := dvrHarness(t)
+	prog := firstProgram(t, h, tok)
+	f.rules = []models.RecordingRule{{ID: "5555555-0000-0000-0000-000000000001", UserID: h.alice.ID, MatchType: models.RecordingRuleMatchTitle,
+		Pattern: "news at now", ChannelID: "ch-1", TvgID: "one", NewOnly: true, Enabled: false}}
+	defaults := decode[timerInfo](t, h.do(http.MethodGet, "/LiveTv/Timers/Defaults?programId="+prog.ID, tok, nil))
+	defaults.RecordNewOnly = boolPtr(false)
+	defaults.PostPaddingSeconds = 600
+	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, defaults); rec.Code != http.StatusNoContent {
+		t.Fatalf("record series: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(f.rules) != 1 || !f.rules[0].Enabled || f.rules[0].NewOnly || f.rules[0].PaddingAfterSeconds != 600 {
+		t.Fatalf("rules = %+v", f.rules)
+	}
+	if series := decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/SeriesTimers", tok, nil)); len(series.Items) != 1 || series.Items[0].ID != compactID(f.rules[0].ID) {
+		t.Fatalf("series timers = %+v", series.Items)
+	}
+	// A paused rule of another title is left alone.
+	f.rules = []models.RecordingRule{{ID: "5555555-0000-0000-0000-000000000002", UserID: h.alice.ID, MatchType: models.RecordingRuleMatchTitle,
+		Pattern: "Other Show", ChannelID: "ch-1", Enabled: false}}
+	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, defaults); rec.Code != http.StatusNoContent {
+		t.Fatalf("record series next to an unrelated paused rule: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(f.rules) != 2 || f.rules[0].Enabled || !f.rules[1].Enabled {
+		t.Fatalf("rules = %+v", f.rules)
 	}
 }
 
