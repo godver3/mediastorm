@@ -1,0 +1,67 @@
+{
+  "http_version": "h2",
+  "method": "GET",
+  "user_agent": "Radarr/7.0.3.10918 (alpine 3.24.4)",
+  "tls": {
+    "ja4": "t13d1113h2_c5d436628c5c_2bdf419a9709",
+    "extensions": [
+      {
+        "name": "extensionRenegotiationInfo (boringssl) (65281)"
+      },
+      {
+        "name": "server_name (0)"
+      },
+      {
+        "name": "ec_point_formats (11)"
+      },
+      {
+        "name": "supported_groups (10)"
+      },
+      {
+        "name": "session_ticket (35)"
+      },
+      {
+        "name": "status_request (5)"
+      },
+      {
+        "name": "application_layer_protocol_negotiation (16)"
+      },
+      {
+        "name": "encrypt_then_mac (22)"
+      },
+      {
+        "name": "extended_master_secret (23)"
+      },
+      {
+        "name": "signature_algorithms (13)"
+      },
+      {
+        "name": "supported_versions (43)"
+      },
+      {
+        "name": "psk_key_exchange_modes (45)"
+      },
+      {
+        "name": "key_share (51)"
+      }
+    ]
+  },
+  "http2": {
+    "akamai_fingerprint": "2:0;4:65535|67043329|0|m,s,a,p",
+    "sent_frames": [
+      {
+        "frame_type": "HEADERS",
+        "headers": [
+          ":method: GET",
+          ":scheme: https",
+          ":authority: tls.peet.ws",
+          ":path: /api/all?t=caps&apikey=dummykey",
+          "user-agent: Radarr/7.0.3.10918 (alpine 3.24.4)",
+          "accept: application/rss+xml, text/rss+xml, application/xml, text/xml",
+          "accept-encoding: gzip, br",
+          "traceparent: 00-bea5d0a38e93cb88e9d16c7c84972804-03fa8479dbfa147d-00"
+        ]
+      }
+    ]
+  }
+}

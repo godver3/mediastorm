@@ -1,0 +1,17 @@
+{
+  "capturedFrom": "search: real Prowlarr 3.1.0.5799 indexer test (LinuxServer.io image, alpine 3.24.4, OpenSSL 3.5.10) via tls.peet.ws, 2026-12-09 (Radarr 7.0.3.10918 gives the same); grab: JA4/Akamai of the same runtime, JA4H header set user-agent, accept-encoding as a real Radarr 7.0.3.10918 automatic grab sends it (observed 2026-12-09; interactive grabs add traceparent)",
+  "capturedAt": "2026-12-09",
+  "userAgentOS": "alpine 3.24.4",
+  "search": {
+    "ja4": "t13d1113h2_c5d436628c5c_2bdf419a9709",
+    "ja4Resumed": "t13d1114h2_c5d436628c5c_ad30a7ab7733",
+    "ja4hPrefix": "ge20nn040000_c076be715af6",
+    "akamaiH2": "2:0;4:65535|67043329|0|m,s,a,p"
+  },
+  "grab": {
+    "ja4": "t13d1113h2_c5d436628c5c_2bdf419a9709",
+    "ja4Resumed": "t13d1114h2_c5d436628c5c_ad30a7ab7733",
+    "ja4hPrefix": "ge20nn020000_fb4f949fd323",
+    "akamaiH2": "2:0;4:65535|67043329|0|m,s,a,p"
+  }
+}

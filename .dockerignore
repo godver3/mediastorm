@@ -37,3 +37,6 @@ backend/coverage.out
 backend/server.log
 backend/*.log
 backend/*.tmp
+
+# stealthfp captures (raw reflector answers contain your public IP)
+backend/stealthfp-*/
