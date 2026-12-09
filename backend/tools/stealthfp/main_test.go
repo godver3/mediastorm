@@ -8,8 +8,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"novastream/config"
 )
 
 func reflectorJSON(ja4, ja4h, akamai string) string {
@@ -269,6 +272,53 @@ func TestUpdateGoldenFromRealCaptures(t *testing.T) {
 	}
 	if _, err := legFromCaptures(Leg{}, []Capture{{JA4: "x", Resumed: true}}); err == nil {
 		t.Error("a leg from resumed captures only must be refused")
+	}
+}
+
+// The default identities live in three places that must say the same, and
+// their OS must be the reference stack's (it ships the OpenSSL behind the JA4).
+func TestUserAgentCopiesAgree(t *testing.T) {
+	g, err := loadGolden("golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"Prowlarr": config.DefaultProwlarrUserAgent, "Radarr": config.DefaultRadarrUserAgent}
+	for product, ua := range want {
+		if releaseLine(userAgentOS(ua)) != releaseLine(g.UserAgentOS) {
+			t.Errorf("%s: OS is not the reference stack's %q", ua, g.UserAgentOS)
+		}
+		if !strings.HasPrefix(ua, product+"/") {
+			t.Errorf("default %s User-Agent is %q", product, ua)
+		}
+	}
+	// The standalone proxy's fallbacks: the code literals, not the comments.
+	program, err := os.ReadFile("../stealthproxy/Program.cs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for env, product := range map[string]string{"FP_PROWLARR_UA": "Prowlarr", "FP_RADARR_UA": "Radarr"} {
+		m := regexp.MustCompile(`GetEnvironmentVariable\("` + env + `"\) \?\? "([^"]*)"`).FindSubmatch(program)
+		if m == nil || string(m[1]) != want[product] {
+			t.Errorf("Program.cs %s fallback = %q, want %q", env, m, want[product])
+		}
+	}
+	admin, err := os.ReadFile("../../handlers/admin_ui.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for product, ua := range want {
+		if !strings.Contains(string(admin), ua) {
+			t.Errorf("admin UI does not show the default %s User-Agent %q", product, ua)
+		}
+		if others := regexp.MustCompile(product+`/[0-9.]+ \([^)]*\)`).FindAllString(string(admin), -1); len(others) == 0 {
+			t.Errorf("admin UI names no %s User-Agent", product)
+		} else {
+			for _, s := range others {
+				if s != ua {
+					t.Errorf("admin UI shows %q, not the default %q", s, ua)
+				}
+			}
+		}
 	}
 }
 
