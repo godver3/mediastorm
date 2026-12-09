@@ -3,10 +3,12 @@ import { invalidateWatchlist } from '@/api/invalidate';
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
+import { getHomeSettings, homeKeys } from '@/api/home';
 import { useMemo, type ReactNode } from 'react';
 import {
   browsePage,
@@ -86,12 +88,21 @@ export function BrowseView({
 }: BrowseViewProps) {
   const options = useMemo(() => searchToOptions(search), [search]);
   const key = listKey(list);
-  const queryKey = listsKeys.browse(profileId, key, options);
   const queryClient = useQueryClient();
+  // Home's "hide watched" setting applies to every list except the watchlist.
+  const homeSettings = useQuery({
+    queryKey: homeKeys.settings(profileId),
+    queryFn: ({ signal }) => getHomeSettings(profileId, signal),
+    enabled: !!profileId && list.kind !== 'watchlist',
+    staleTime: 60_000,
+  });
+  const hideWatched = list.kind !== 'watchlist' && !!homeSettings.data?.hideWatched;
+  const queryKey = [...listsKeys.browse(profileId, key, options), { hideWatched }];
   const navigate = useNavigate();
   const query = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam, signal }) => browsePage(profileId, list, options, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => browsePage(profileId, list, options, pageParam, signal, undefined, hideWatched),
+    enabled: list.kind === 'watchlist' || !homeSettings.isPending,
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const fetched = pages.reduce((n, p) => n + p.entries.length, 0);

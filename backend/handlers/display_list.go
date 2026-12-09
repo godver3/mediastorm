@@ -290,15 +290,9 @@ func (h *DisplayListHandler) get(w http.ResponseWriter, r *http.Request) {
 		if strings.EqualFold(r.URL.Query().Get("hideUnreleased"), "true") {
 			items = filterWatchlistItemsByUnreleasedVisibility(items, unreleasedVisibilityPolicy{})
 		}
-		if strings.EqualFold(r.URL.Query().Get("hideWatched"), "true") {
-			visible := make([]models.WatchlistItem, 0, len(items))
-			for _, item := range items {
-				if item.WatchState != "complete" {
-					visible = append(visible, item)
-				}
-			}
-			items = visible
-		}
+	}
+	if displayListHidesWatched(r, source) {
+		items = filterWatchedWatchlistItems(items)
 	}
 	items, genres, alphabet := queryWatchlistItems(items, parseDisplayListQuery(r))
 	total := len(items)
@@ -549,6 +543,22 @@ func (h *DisplayListHandler) delegateMetadata(
 	delegatedURL := *r.URL
 	delegatedURL.RawQuery = query.Encode()
 	delegated.URL = &delegatedURL
+
+	if displayListHidesWatched(r, source) && !sourceFiltersWatched(source) && h.MetadataHandler != nil {
+		if payload, status, ok := h.watchedFilteredWindow(delegated, handler, source, query); ok {
+			normalised := payload
+			if h.HiddenItemsService != nil && !filters.applied {
+				normalised = h.filterHiddenPayload(query.Get("userId"), normalised)
+			}
+			capDisplayListPayload(normalised, query)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(normalised)
+			return
+		} else if status != 0 {
+			http.Error(w, "failed to load display list source", status)
+			return
+		}
+	}
 
 	rec := httptest.NewRecorder()
 	handler(rec, delegated)

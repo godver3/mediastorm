@@ -465,6 +465,7 @@ export async function browsePage(
   offset: number,
   signal?: AbortSignal,
   limit = BROWSE_PAGE_SIZE,
+  hideWatched = false,
 ): Promise<BrowsePage> {
   const raw = await apiRequest<DisplayListPage<unknown>>(`${userPath(profileId)}/display-list`, {
     query: {
@@ -472,6 +473,7 @@ export async function browsePage(
       ...optionsQuery(list, options),
       limit,
       offset,
+      ...(hideWatched && list.kind !== 'watchlist' ? { hideWatched: 'true' } : {}),
     },
     signal,
   });
