@@ -2958,11 +2958,10 @@
                 <a href="{{.BasePath}}" class="sidebar-nav-link sidebar-primary-link {{if or (onPage .CurrentPath "/status") (eq .CurrentPath .BasePath)}}active{{end}}" {{if or (onPage .CurrentPath "/status") (eq .CurrentPath .BasePath)}}aria-current="page"{{end}} data-walkthrough-target="dashboard"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-7h6v7"/></svg><span>Dashboard</span></a>
                 <a href="{{.ServerBasePath}}/watch" class="sidebar-nav-link sidebar-primary-link"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg><span>Web App</span></a>
 
-                <details class="sidebar-group {{if onPage .CurrentPath "/library" "/history" "/schedule" "/calendar" "/recordings"}}current{{end}}" {{if onPage .CurrentPath "/library" "/history" "/schedule" "/calendar" "/recordings"}}open{{end}}>
+                <details class="sidebar-group {{if onPage .CurrentPath "/library" "/schedule" "/calendar" "/recordings"}}current{{end}}" {{if onPage .CurrentPath "/library" "/schedule" "/calendar" "/recordings"}}open{{end}}>
                     <summary data-walkthrough-target="media" data-walkthrough-mobile-target="media"><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4Z"/></svg><span>Library</span></span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
                         {{if .IsAdmin}}<a href="{{.BasePath}}/library" class="sidebar-nav-link {{if (onPage .CurrentPath "/library")}}active{{end}}" {{if (onPage .CurrentPath "/library")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4Z"/></svg><span>Library</span></a>{{end}}
-                        <a href="{{.BasePath}}/history" class="sidebar-nav-link {{if (onPage .CurrentPath "/history")}}active{{end}}" {{if (onPage .CurrentPath "/history")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Watch history</span></a>
                         <a href="{{.BasePath}}/schedule" class="sidebar-nav-link {{if (onPage .CurrentPath "/schedule" "/calendar")}}active{{end}}" {{if (onPage .CurrentPath "/schedule" "/calendar")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Schedule</span></a>
                         <a href="{{.BasePath}}/recordings" class="sidebar-nav-link {{if (onPage .CurrentPath "/recordings")}}active{{end}}" {{if (onPage .CurrentPath "/recordings")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Recordings</span></a>
                     </div>
@@ -2976,10 +2975,11 @@
                     </div>
                 </details>
 
-                <details class="sidebar-group {{if onPage .CurrentPath "/accounts" "/invitations" "/remote-access" "/paired-devices" "/jellyfin-devices"}}current{{end}}" {{if onPage .CurrentPath "/accounts" "/invitations" "/remote-access" "/paired-devices" "/jellyfin-devices"}}open{{end}}>
+                <details class="sidebar-group {{if onPage .CurrentPath "/accounts" "/history" "/invitations" "/remote-access" "/paired-devices" "/jellyfin-devices"}}current{{end}}" {{if onPage .CurrentPath "/accounts" "/history" "/invitations" "/remote-access" "/paired-devices" "/jellyfin-devices"}}open{{end}}>
                     <summary><span class="sidebar-group-summary-main"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>People &amp; devices</span></span><span class="sidebar-group-chevron">›</span></summary>
                     <div class="sidebar-group-items">
                         <a href="{{.BasePath}}/accounts" class="sidebar-nav-link {{if (onPage .CurrentPath "/accounts")}}active{{end}}" {{if (onPage .CurrentPath "/accounts")}}aria-current="page"{{end}} data-walkthrough-target="accounts"><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="4"/><path d="M17 11a3 3 0 0 1 0 6M20 20v-1.5a3.5 3.5 0 0 0-2-3.2"/></svg><span>Households &amp; people</span></a>
+                        <a href="{{.BasePath}}/history" class="sidebar-nav-link {{if (onPage .CurrentPath "/history")}}active{{end}}" {{if (onPage .CurrentPath "/history")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Watch history</span></a>
                         {{if .IsAdmin}}<a href="{{.BasePath}}/invitations" class="sidebar-nav-link {{if (onPage .CurrentPath "/invitations")}}active{{end}}" {{if (onPage .CurrentPath "/invitations")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg><span>Invitations</span></a>{{end}}
                         {{if .IsAdmin}}<a href="{{.BasePath}}/remote-access" class="sidebar-nav-link {{if (onPage .CurrentPath "/remote-access" "/paired-devices")}}active{{end}}" {{if (onPage .CurrentPath "/remote-access" "/paired-devices")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Remote access</span></a>{{end}}
                         <a href="{{.BasePath}}/jellyfin-devices" class="sidebar-nav-link {{if (onPage .CurrentPath "/jellyfin-devices")}}active{{end}}" {{if (onPage .CurrentPath "/jellyfin-devices")}}aria-current="page"{{end}}><svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Jellyfin devices</span></a>
@@ -3492,7 +3492,6 @@
                     selector: '[data-walkthrough-target="media"]',
                     text: 'Library groups the pages used to inspect content activity and library data.',
                     items: [
-                        '<strong>History</strong> shows watched items and continue-watching state.',
                         '<strong>Schedule and recordings</strong> manage live TV guide data and recorded programs.',
                         '<strong>Library</strong> manages local media libraries.'
                     ]
@@ -3570,7 +3569,7 @@
                 }
                 const target = document.querySelector(step.selector);
                 if (target && target.offsetParent !== null) return target;
-                if (step.title === 'Media') return document.querySelector('a[href="' + basePath + '/history"]');
+                if (step.title === 'Media') return document.querySelector('a[href="' + basePath + '/schedule"]');
                 if (step.title === 'System') return document.querySelector('a[href="' + basePath + '/connections"]');
                 return target;
             }
