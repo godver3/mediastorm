@@ -114,7 +114,8 @@ dev.sh
 frontend/.claude
 frontend/.github
 frontend/.husky
-.claude
+**/.claude/*
+!/.claude/skills
 .cursor
 .gocache
 .logs

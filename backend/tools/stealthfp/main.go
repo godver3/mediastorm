@@ -6,8 +6,9 @@
 // and compares them against a recorded reference (golden.json) captured from a
 // real Prowlarr/Radarr instance.
 //
-// See README.md for usage and ../stealthproxy/README.md for the fingerprint
-// background.
+// It is the verification tool of the chore-stealth-proxy-refresh skill. See
+// that skill, README.md for usage and ../stealthproxy/README.md for the
+// fingerprint background.
 //
 //	go run ./tools/stealthfp verify -proxy http://127.0.0.1:8191 -reflector https://tls.peet.ws
 //	go run ./tools/stealthfp verify -search search.json -grab grab.json      # offline, from files
@@ -203,7 +204,7 @@ func cmdVerify(args []string) error {
 	}
 	if len(searchMiss)+len(grabMiss) > 0 {
 		if !*asJSON {
-			fmt.Println("\nFINGERPRINT DRIFT — the proxy no longer matches golden. See tools/stealthfp/README.md.")
+			fmt.Println("\nFINGERPRINT DRIFT — the proxy no longer matches golden. See chore-stealth-proxy-refresh.")
 		}
 		return errDrift
 	}

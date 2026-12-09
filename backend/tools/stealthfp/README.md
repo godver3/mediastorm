@@ -2,8 +2,9 @@
 
 Checks that mediastorm's usenet stealth proxy still presents the TLS/HTTP
 fingerprint of a real **Prowlarr** (search/caps) and **Radarr** (NZB grab)
-stack. See [`../stealthproxy/README.md`](../stealthproxy/README.md) for the
-fingerprint background (JA4 / JA4H / Akamai HTTP/2).
+stack. It is the verification tool of the `chore-stealth-proxy-refresh` skill;
+see that skill and [`../stealthproxy/README.md`](../stealthproxy/README.md) for
+the fingerprint background (JA4 / JA4H / Akamai HTTP/2).
 
 `golden.json` holds the reference fingerprint captured from a real instance. The grab leg is the exception until a real TLS grab is captured: its JA4/Akamai are the shared Servarr runtime's, its JA4H header set comes from a plain-HTTP capture of a real Radarr grab.
 `stealthfp` drives the two legs mediastorm routes — a Newznab search and an NZB
