@@ -11,7 +11,10 @@ import (
 // reject automated requests. Keep the original verification date in responses;
 // never roll a calendar into another year or promote elapsed races to final/live.
 //
-//go:embed calendars/organizer-2026.json
+// One file per season: calendars/organizer-<year>.json. A year without a file
+// simply has no organizer schedule.
+//
+//go:embed calendars/organizer-*.json
 var organizerCalendars embed.FS
 
 type publishedCyclingCalendar struct {
@@ -32,9 +35,9 @@ type publishedCyclingCalendar struct {
 }
 
 func publishedCyclingRace(id string, year int, now time.Time) (CyclingRace, error) {
-	raw, err := organizerCalendars.ReadFile("calendars/organizer-2026.json")
+	raw, err := organizerCalendars.ReadFile(fmt.Sprintf("calendars/organizer-%d.json", year))
 	if err != nil {
-		return CyclingRace{}, err
+		return CyclingRace{}, fmt.Errorf("no published organizer calendar for %d", year)
 	}
 	var calendars []publishedCyclingCalendar
 	if err = json.Unmarshal(raw, &calendars); err != nil {

@@ -5,37 +5,43 @@ import (
 	"encoding/json"
 	"math"
 	"novastream/models"
+	"strings"
 )
 
-//go:embed circuits/2026.geojson
+// Track geometry is not tied to a season. Events are linked through ESPN's own
+// circuit ID (stable across seasons), and the provider's circuit name must
+// still match so a reused or reassigned ID never draws the wrong track. A new
+// venue gets no map until it is added here and to f1-circuits.geojson.
+//
+//go:embed circuits/f1-circuits.geojson
 var circuitGeometry []byte
 
 var referenceCircuits = loadCircuitGeometry(circuitGeometry)
-var circuitEventLinks = map[string]struct{ title, circuit string }{
-	"600057427": {"Qatar Airways Australian Grand Prix", "au-1953"},
-	"600057428": {"Heineken Chinese Grand Prix", "cn-2004"},
-	"600057429": {"Aramco Japanese Grand Prix", "jp-1962"},
-	"600057430": {"Gulf Air Bahrain Grand Prix", "bh-2002"},
-	"600057431": {"STC Saudi Arabian Grand Prix", "sa-2021"},
-	"600057432": {"Crypto.com Miami Grand Prix", "us-2022"},
-	"600057433": {"Lenovo Canadian Grand Prix", "ca-1978"},
-	"600057434": {"Monaco Grand Prix", "mc-1929"},
-	"600057435": {"MSC Cruises Barcelona-Catalunya Grand Prix", "es-1991"},
-	"600057436": {"Lenovo Austrian Grand Prix", "at-1969"},
-	"600057437": {"Pirelli British Grand Prix", "gb-1948"},
-	"600057439": {"Moët & Chandon Belgian Grand Prix", "be-1925"},
-	"600057440": {"AWS Hungarian Grand Prix", "hu-1986"},
-	"600057441": {"Heineken Dutch Grand Prix", "nl-1948"},
-	"600057442": {"Pirelli Italian Grand Prix", "it-1922"},
-	"600057443": {"Tag Heuer Spanish Grand Prix", "es-2026"},
-	"600057444": {"Qatar Airways Azerbaijan Grand Prix", "az-2016"},
-	"600057445": {"Singapore Airlines Singapore Grand Prix", "sg-2008"},
-	"600057446": {"MSC Cruises United States Grand Prix", "us-2012"},
-	"600057447": {"Mexico City Grand Prix", "mx-1962"},
-	"600057448": {"MSC Cruises São Paulo Grand Prix", "br-1940"},
-	"600057449": {"Heineken Las Vegas Grand Prix", "us-2023"},
-	"600057450": {"Qatar Airways Qatar Grand Prix", "qa-2004"},
-	"600057451": {"Etihad Airways Abu Dhabi Grand Prix", "ae-2009"},
+var espnCircuitLinks = map[string]struct{ name, circuit string }{
+	"601":  {"Melbourne Grand Prix Circuit", "au-1953"},
+	"619":  {"Shanghai International Circuit", "cn-2004"},
+	"618":  {"Suzuka International Racing Course", "jp-1962"},
+	"603":  {"Bahrain International Circuit", "bh-2002"},
+	"4069": {"Jeddah Street Circuit", "sa-2021"},
+	"4243": {"Miami International Autodrome", "us-2022"},
+	"608":  {"Circuit Gilles-Villeneuve", "ca-1978"},
+	"606":  {"Circuit de Monaco", "mc-1929"},
+	"5826": {"Circuit de Catalunya", "es-1991"},
+	"779":  {"Red Bull Ring", "at-1969"},
+	"611":  {"Silverstone Circuit", "gb-1948"},
+	"616":  {"Circuit de Spa-Francorchamps", "be-1925"},
+	"613":  {"Hungaroring", "hu-1986"},
+	"1102": {"Circuit Park Zandvoort", "nl-1948"},
+	"615":  {"Autodromo Nazionale Monza", "it-1922"},
+	"605":  {"Madring", "es-2026"},
+	"607":  {"Baku City Circuit", "az-2016"},
+	"740":  {"Marina Bay Street Circuit", "sg-2008"},
+	"609":  {"Circuit of the Americas", "us-2012"},
+	"782":  {"Autodromo Hermanos Rodriguez", "mx-1962"},
+	"617":  {"Autodromo Jose Carlos Pace", "br-1940"},
+	"4250": {"Las Vegas Street Circuit", "us-2023"},
+	"4211": {"Lusail International Circuit", "qa-2004"},
+	"744":  {"Yas Marina Circuit", "ae-2009"},
 }
 
 func loadCircuitGeometry(data []byte) map[string]*models.SportsCircuit {
@@ -75,12 +81,12 @@ func loadCircuitGeometry(data []byte) map[string]*models.SportsCircuit {
 	}
 	return circuits
 }
-func attachRaceCircuit(event *models.SportsEvent) {
-	if event.League != "f1" || event.StartTime.Year() != 2026 {
+func attachRaceCircuit(event *models.SportsEvent, espnCircuitID, espnCircuitName string) {
+	if event.League != "f1" {
 		return
 	}
-	link, ok := circuitEventLinks[event.ProviderEventID]
-	if !ok || event.Title != link.title {
+	link, ok := espnCircuitLinks[espnCircuitID]
+	if !ok || !strings.EqualFold(strings.TrimSpace(espnCircuitName), link.name) {
 		return
 	}
 	event.Circuit = referenceCircuits[link.circuit]

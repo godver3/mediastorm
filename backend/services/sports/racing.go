@@ -31,8 +31,12 @@ type raceScoreboard struct {
 	Events []raceEvent `json:"events"`
 }
 type raceEvent struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Circuit *struct {
+		ID       string `json:"id"`
+		FullName string `json:"fullName"`
+	} `json:"circuit"`
 	Competitions []raceCompetition `json:"competitions"`
 }
 type raceCompetition struct {
@@ -125,7 +129,9 @@ func normalizeRaceBoard(raw raceScoreboard, league string, now time.Time) []mode
 		parent.Status = main.Status
 		parent.StatusDetail = main.StatusDetail
 		parent.VenueName = main.VenueName
-		attachRaceCircuit(&parent)
+		if event.Circuit != nil {
+			attachRaceCircuit(&parent, event.Circuit.ID, event.Circuit.FullName)
+		}
 		for i := range parent.SubEvents {
 			parent.SubEvents[i].Circuit = parent.Circuit
 		}
