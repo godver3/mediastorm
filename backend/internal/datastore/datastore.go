@@ -27,7 +27,7 @@ type DataStore struct {
 
 // New connects to PostgreSQL, runs migrations, and returns a ready DataStore.
 func New(ctx context.Context, databaseURL string, opts ...Option) (*DataStore, error) {
-	cfg, err := pgxpool.ParseConfig(databaseURL)
+	cfg, err := pgxpool.ParseConfig(escapeURLUserinfo(databaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
