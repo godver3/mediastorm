@@ -16,7 +16,7 @@ COPY backend/handlers/static/themes.css /backend/handlers/static/themes.css
 RUN npm run build
 
 # Build stage
-FROM golang:1.26.5-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651 AS builder
+FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS builder
 
 # Set working directory
 WORKDIR /app

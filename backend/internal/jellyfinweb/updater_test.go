@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ulikunitz/xz"
-	"golang.org/x/crypto/openpgp"
 )
 
 // fakeRelease is a jellyfin-web package as Jellyfin publishes it.
