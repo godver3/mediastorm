@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"novastream/internal/stealthproxy"
 )
 
 func floatPtr(v float64) *float64 { return &v }
@@ -23,6 +25,7 @@ type Settings struct {
 	UsenetEngines   []UsenetEngineSettings  `json:"usenetEngines,omitempty"`
 	UsenetPool      UsenetPoolSettings      `json:"usenetPool"`
 	Indexers        []IndexerConfig         `json:"indexers"`
+	UsenetStealth   UsenetStealthSettings   `json:"usenetStealth"`
 	TorrentScrapers []TorrentScraperConfig  `json:"torrentScrapers"`
 	Metadata        MetadataSettings        `json:"metadata"`
 	Cache           CacheSettings           `json:"cache"`
@@ -316,6 +319,103 @@ type IndexerConfig struct {
 	// UserAgent overrides the User-Agent sent for searches and NZB downloads.
 	// Some indexers reject requests unless they come from a recent *arr tool.
 	UserAgent string `json:"userAgent,omitempty"`
+	// StealthProxy opts this indexer into stealth routing: its searches and NZB
+	// downloads go through the stealth proxy so they present that proxy's client
+	// profile (e.g. Prowlarr/Radarr) instead of mediastorm's. This is the master
+	// switch — enabling it on any indexer makes mediastorm run the built-in proxy
+	// (UsenetStealth.ProxyURL overrides the endpoint). Routing is fail-closed: an
+	// opted-in indexer whose request cannot be proxied fails rather than
+	// connecting directly.
+	StealthProxy bool `json:"stealthProxy,omitempty"`
+	// StealthMovieIDSearch (only honoured when StealthProxy is set) searches
+	// movies by Newznab id (t=movie&imdbid=…) like Radarr instead of a free-text
+	// title query, so the indexer sees an *arr-style request. A free-text query
+	// still runs in parallel as a fallback, so indexers without movie-search keep
+	// working.
+	StealthMovieIDSearch bool `json:"stealthMovieIdSearch,omitempty"`
+	// StealthAutoCategories (only honoured when StealthProxy is set, and only when
+	// no Categories are configured above) scopes searches to the standard Newznab
+	// parent category for the media type (movies 2000 / TV 5000) like
+	// Radarr/Sonarr, instead of an uncategorised search.
+	StealthAutoCategories bool `json:"stealthAutoCategories,omitempty"`
+	// StealthCapsHandshake (only honoured when StealthProxy is set) performs an
+	// occasional Newznab t=caps handshake through the proxy, like a real Prowlarr
+	// that fetches an indexer's capabilities. mediastorm historically never issued
+	// caps, which was a residual tell. Throttled to one handshake per indexer per
+	// interval; best-effort and never blocks or fails a search.
+	StealthCapsHandshake bool `json:"stealthCapsHandshake,omitempty"`
+}
+
+// StealthMovieIDSearchEnabled reports whether movie id-search (t=movie&imdbid)
+// should be used for this indexer: it requires stealth routing plus the
+// per-indexer toggle.
+func (c IndexerConfig) StealthMovieIDSearchEnabled() bool {
+	return c.StealthProxy && c.StealthMovieIDSearch
+}
+
+// StealthAutoCategoriesEnabled reports whether a default Newznab category should
+// be sent for this indexer when none is configured: it requires stealth routing
+// plus the per-indexer toggle.
+func (c IndexerConfig) StealthAutoCategoriesEnabled() bool {
+	return c.StealthProxy && c.StealthAutoCategories
+}
+
+// StealthCapsHandshakeEnabled reports whether a periodic t=caps handshake should
+// run for this indexer: it requires stealth routing plus the per-indexer toggle.
+func (c IndexerConfig) StealthCapsHandshakeEnabled() bool {
+	return c.StealthProxy && c.StealthCapsHandshake
+}
+
+// UsenetStealthSettings configures the stealth proxy that opted-in usenet
+// indexer traffic is routed through so it presents a different client
+// fingerprint (TLS/HTTP/headers). Per-indexer opt-in is IndexerConfig.StealthProxy.
+type UsenetStealthSettings struct {
+	// ProxyURL optionally overrides the stealth-proxy endpoint. Leave empty to
+	// use the built-in, mediastorm-managed proxy on loopback
+	// (stealthproxy.DefaultEndpoint, e.g. http://127.0.0.1:8191). Set it to a
+	// remote URL to route through your own external proxy instead, in which case
+	// mediastorm does not run a local proxy process.
+	ProxyURL string `json:"proxyUrl,omitempty"`
+	// ProwlarrUserAgent overrides the User-Agent the built-in managed proxy sends
+	// on search/caps requests (its Prowlarr identity). Leave empty for the sensible
+	// default (DefaultProwlarrUserAgent). Set it to match the exact Prowlarr version
+	// you run so the identity is not a static giveaway. Applies only to the managed
+	// proxy, not to a remote ProxyURL (that proxy carries its own identity). A change
+	// takes effect when the proxy next (re)starts; mediastorm restarts it automatically.
+	ProwlarrUserAgent string `json:"prowlarrUserAgent,omitempty"`
+	// RadarrUserAgent overrides the User-Agent the built-in managed proxy sends on
+	// NZB grabs (its Radarr identity). Same rules as ProwlarrUserAgent; empty uses
+	// DefaultRadarrUserAgent.
+	RadarrUserAgent string `json:"radarrUserAgent,omitempty"`
+}
+
+// Default client identities the built-in managed stealth proxy presents when no
+// per-install override is set: a current LinuxServer.io-style Prowlarr (search/
+// caps) and Radarr (NZB grab) on Ubuntu 24.04 LTS, so the fingerprint matches a
+// typical *arr stack rather than a made-up one. Keep these in step with upstream
+// *arr releases; the same strings are mirrored in the fpproxy standalone fallback
+// (backend/tools/stealthproxy/Program.cs) and the admin-UI placeholders.
+const (
+	DefaultProwlarrUserAgent = "Prowlarr/3.0.2.5777 (ubuntu 24.04)"
+	DefaultRadarrUserAgent   = "Radarr/6.0.4.10291 (ubuntu 24.04)"
+)
+
+// EffectiveProwlarrUserAgent is the Prowlarr identity the managed proxy should
+// present: the configured override when set, otherwise DefaultProwlarrUserAgent.
+func (u UsenetStealthSettings) EffectiveProwlarrUserAgent() string {
+	if v := strings.TrimSpace(u.ProwlarrUserAgent); v != "" {
+		return v
+	}
+	return DefaultProwlarrUserAgent
+}
+
+// EffectiveRadarrUserAgent is the Radarr identity the managed proxy should
+// present: the configured override when set, otherwise DefaultRadarrUserAgent.
+func (u UsenetStealthSettings) EffectiveRadarrUserAgent() string {
+	if v := strings.TrimSpace(u.RadarrUserAgent); v != "" {
+		return v
+	}
+	return DefaultRadarrUserAgent
 }
 
 // IndexerUserAgent returns the User-Agent override configured for the named
@@ -331,6 +431,56 @@ func (s Settings) IndexerUserAgent(name string) string {
 		}
 	}
 	return ""
+}
+
+// StealthProxyForIndexer returns the stealth proxy endpoint to route the named
+// indexer's usenet traffic through, or "" when the indexer did not opt in (or is
+// unknown). An opted-in indexer always yields a non-empty endpoint — the
+// configured ProxyURL, else the built-in managed endpoint — so routing never
+// falls back to a direct connection (the kill switch is enforced at the call
+// sites, which fail when this endpoint cannot be used).
+func (s Settings) StealthProxyForIndexer(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	for _, idx := range s.Indexers {
+		if strings.EqualFold(strings.TrimSpace(idx.Name), name) {
+			if idx.StealthProxy {
+				return s.EffectiveStealthProxyURL()
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// EffectiveStealthProxyURL is the stealth-proxy endpoint in effect: the
+// configured ProxyURL when set, otherwise the built-in managed endpoint.
+func (s Settings) EffectiveStealthProxyURL() string {
+	if u := strings.TrimSpace(s.UsenetStealth.ProxyURL); u != "" {
+		return u
+	}
+	return stealthproxy.DefaultEndpoint()
+}
+
+// StealthProxyEnabled reports whether any indexer opted into stealth routing.
+// This is the master switch mediastorm uses to decide whether to run the
+// built-in proxy process.
+func (s Settings) StealthProxyEnabled() bool {
+	for _, idx := range s.Indexers {
+		if idx.StealthProxy {
+			return true
+		}
+	}
+	return false
+}
+
+// ManageBuiltInStealthProxy reports whether mediastorm should run its own proxy
+// process: the feature is enabled and the effective endpoint is loopback (a
+// remote ProxyURL means the operator runs their own proxy).
+func (s Settings) ManageBuiltInStealthProxy() bool {
+	return s.StealthProxyEnabled() && stealthproxy.IsLoopback(s.EffectiveStealthProxyURL())
 }
 
 type TorrentScraperConfig struct {

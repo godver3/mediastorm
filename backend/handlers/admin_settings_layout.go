@@ -62,7 +62,7 @@ var SettingsLayout = []SettingsLayoutCategory{
 		Panels: []SettingsLayoutPanel{
 			{ID: "debrid", Label: "Debrid services", Description: "Real-Debrid, TorBox, AllDebrid, Debrid-Link, Premiumize and Torrin accounts.", Items: []SettingsLayoutItem{layoutSection("debridProviders")}},
 			{ID: "usenet", Label: "Usenet", Description: "Servers, indexers and download apps.", Items: []SettingsLayoutItem{
-				layoutSection("indexers"), layoutSection("usenet"), layoutSection("usenetPool"), layoutSection("usenetEngines"),
+				layoutSection("indexers"), layoutSection("usenet"), layoutSection("usenetStealth"), layoutSection("usenetPool"), layoutSection("usenetEngines"),
 			}},
 			{ID: "torrent", Label: "Torrent & addon sources", Description: "Torrent indexers and streaming addons.", Items: []SettingsLayoutItem{layoutSection("torrentScrapers")}},
 		},

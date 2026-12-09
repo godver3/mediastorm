@@ -183,6 +183,17 @@ func (s *Service) indexerUserAgent(indexer string) string {
 	return settings.IndexerUserAgent(indexer)
 }
 
+func (s *Service) stealthProxyURL(indexer string) string {
+	if s.cfg == nil {
+		return ""
+	}
+	settings, err := s.cfg.Load()
+	if err != nil {
+		return ""
+	}
+	return settings.StealthProxyForIndexer(indexer)
+}
+
 func (s *Service) loadUsenetSettings() (config.Settings, error) {
 	settings, err := s.cfg.Load()
 	if err != nil {
@@ -216,7 +227,7 @@ func externalEngineHealthCheck(candidate models.NZBResult, fileName string) (*mo
 }
 
 func (s *Service) fetchNZB(ctx context.Context, downloadURL string, candidate models.NZBResult) ([]byte, string, error) {
-	data, header, err := nzbfetch.Shared.Fetch(ctx, s.httpClient, nil, downloadURL, candidate, s.indexerUserAgent(candidate.Indexer))
+	data, header, err := nzbfetch.Shared.FetchVia(ctx, s.httpClient, nil, downloadURL, candidate, s.indexerUserAgent(candidate.Indexer), s.stealthProxyURL(candidate.Indexer))
 	if err != nil {
 		return nil, "", err
 	}
