@@ -4,7 +4,7 @@
 # Web client (web/), served at /watch. Its output is static and architecture
 # independent, so build it once on the native builder platform instead of per
 # target platform in multi-arch buildx jobs.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3 AS web-builder
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web-builder
 
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
@@ -55,7 +55,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
 
 # iroh bridge build stage. The Go backend shells out to this Rust binary to host
 # the iroh remote-access endpoint, so the image needs a Linux build of it.
-FROM rust:1-bookworm@sha256:77fac8b98f9f46062bb680b6d25d5bcaabfc400143952ebc572e924bcbedc3fa AS iroh-builder
+FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS iroh-builder
 WORKDIR /iroh
 COPY backend/iroh-host/ ./
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
@@ -66,7 +66,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 # ccextractor builder. Live TV EIA-608 extraction prefers this bitstream tool
 # over re-decoding segments with ffmpeg. Built from a checksum-pinned source
 # tarball for multi-arch (amd64/arm64); minimal feature set (no OCR/hardsubx).
-FROM rust:1-bookworm@sha256:77fac8b98f9f46062bb680b6d25d5bcaabfc400143952ebc572e924bcbedc3fa AS ccextractor-builder
+FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS ccextractor-builder
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates wget xz-utils gcc g++ make cmake pkg-config bash \
@@ -162,7 +162,7 @@ RUN BLD_FLAGS="-std=gnu99 -Wno-write-strings -Wno-pointer-sign -D_FILE_OFFSET_BI
 # drivers, so one build covers legacy R535 vGPU deployments and current GPUs.
 # Keep this package pinned: moving to an FFmpeg build compiled against a newer
 # nv-codec-headers release can silently raise the minimum NVIDIA driver.
-FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818 AS ffmpeg-downloader
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS ffmpeg-downloader
 ARG TARGETARCH
 ARG JELLYFIN_FFMPEG_VERSION=7.1.4-3
 ARG JELLYFIN_FFMPEG_AMD64_SHA256=0cf62bc2423822c9ec7a38dbc8f526d9a58671bd01843daa7817ece35619fc1c
@@ -187,13 +187,13 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
 # Detection, off by default). Linked statically against a minimal FFmpeg (the
 # decoders and parsers of broadcast MPEG-TS only), so the image needs no
 # second set of FFmpeg libraries next to jellyfin-ffmpeg.
-FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818 AS comskip-builder
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS comskip-builder
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates wget xz-utils git build-essential autoconf automake libtool pkg-config nasm libargtable2-dev \
     && rm -rf /var/lib/apt/lists/*
-ARG COMSKIP_FFMPEG_VERSION=5.1.6
-ARG COMSKIP_FFMPEG_SHA256=f4fa066278f7a47feab316fef905f4db0d5e9b589451949740f83972b30901bd
+ARG COMSKIP_FFMPEG_VERSION=5.1.11
+ARG COMSKIP_FFMPEG_SHA256=e64f1d22416723f672da97db6f962d04e778f1826e46992d7ae10314d09ec999
 RUN wget -q "https://ffmpeg.org/releases/ffmpeg-${COMSKIP_FFMPEG_VERSION}.tar.xz" -O /tmp/ffmpeg.tar.xz \
 	&& echo "${COMSKIP_FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
 	&& mkdir /tmp/ffmpeg && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components=1 \
@@ -237,12 +237,12 @@ RUN dotnet publish -c Release -r "$(cat /rid)" --self-contained true \
 # load here). The proxy must present OpenSSL 3.5.x's ClientHello (JA3/JA4) to
 # match Prowlarr; bookworm's system libssl3 (3.0.x) is left untouched because
 # LD_LIBRARY_PATH is per-process. Runs under TARGETARCH so the .so match the arch.
-FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818 AS stealthproxy-ossl
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS stealthproxy-ossl
 RUN apt-get update && apt-get install -y --no-install-recommends \
 	build-essential perl wget ca-certificates && rm -rf /var/lib/apt/lists/*
-ARG STEALTH_OPENSSL_VERSION=3.5.9
+ARG STEALTH_OPENSSL_VERSION=3.5.10
 # Bump together with the version (from the release's .tar.gz.sha256).
-ARG STEALTH_OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+ARG STEALTH_OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 WORKDIR /b
 RUN wget -q "https://github.com/openssl/openssl/releases/download/openssl-${STEALTH_OPENSSL_VERSION}/openssl-${STEALTH_OPENSSL_VERSION}.tar.gz" \
 	&& echo "${STEALTH_OPENSSL_SHA256}  openssl-${STEALTH_OPENSSL_VERSION}.tar.gz" | sha256sum -c - \
@@ -252,7 +252,7 @@ RUN wget -q "https://github.com/openssl/openssl/releases/download/openssl-${STEA
 	&& make -j"$(nproc)" >/dev/null && make install_sw >/dev/null
 
 # Final stage
-FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG TARGETARCH
 
 COPY --from=ffmpeg-downloader /out/ffmpeg-package.* /tmp/
@@ -330,8 +330,8 @@ RUN comskip --help 2>&1 | grep -qi comskip
 
 # The release build resolves latest stable once and passes the version/checksum
 # as build args. Keep verified defaults for direct Docker builds and rollback.
-ARG YTDLP_VERSION=2026.08.19
-ARG YTDLP_SHA256=1fa6733c37ea6fb51c99ad8fe785e7b7e5f3246c9b980230329d4fb72ed8d4d6
+ARG YTDLP_VERSION=2026.12.06
+ARG YTDLP_SHA256=72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d
 LABEL io.mediastorm.ytdlp.version="${YTDLP_VERSION}"
 RUN wget -q "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/yt-dlp" -O /usr/local/bin/yt-dlp \
 	&& echo "${YTDLP_SHA256}  /usr/local/bin/yt-dlp" | sha256sum -c - \
