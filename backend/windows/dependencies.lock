@@ -13,8 +13,8 @@ FFMPEG_SHA256=69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264
 YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe
 YTDLP_SHA256=ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5
 
-DENO_URL=https://github.com/denoland/deno/releases/download/v2.9.3/deno-x86_64-pc-windows-msvc.zip
-DENO_SHA256=60343461ac5fe3a31f4ef12667f2946bb852e20655c8610aeb7e751e87f7df3a
+DENO_URL=https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip
+DENO_SHA256=efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade
 
 CCEXTRACTOR_URL=https://github.com/CCExtractor/ccextractor/releases/download/v0.96.6/CCExtractor.0.96.6_win_portable.zip
 CCEXTRACTOR_SHA256=c9b14cd356c7ada66b294426ba25c52d7654396a31b8b115b789e4d5e73f62bc

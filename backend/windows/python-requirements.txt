@@ -28,7 +28,7 @@ six==1.17.0
 soupsieve==4.1.4
 srt==3.5.3
 stevedore==5.9.1
-subliminal==2.6.0
+subliminal==2.8.0
 tomlkit==0.15.1
 trakit==0.4.0
 typing_extensions==4.16.0
