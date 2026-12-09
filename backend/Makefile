@@ -1,6 +1,6 @@
 # NovaStream Backend Makefile
 
-.PHONY: build run test clean deps fmt lint recover-account
+.PHONY: build run test clean deps fmt lint check recover-account dev build-all docker-build docker-run install-tools
 
 # Build the application
 build:
@@ -28,9 +28,9 @@ deps:
 fmt:
 	go fmt ./...
 
-# Lint code
+# Lint code (golint is deprecated and no longer maintained)
 lint:
-	golint ./...
+	go vet ./...
 
 # Run all checks
 check: fmt lint test
@@ -53,9 +53,10 @@ build-all:
 	GOOS=darwin GOARCH=amd64 go build -o bin/mediastorm-darwin-amd64 ./main.go
 	GOOS=darwin GOARCH=arm64 go build -o bin/mediastorm-darwin-arm64 ./main.go
 
-# Docker build
+# Docker build (the Dockerfile copies backend/ and web/, so the context is the
+# repository root)
 docker-build:
-	docker build -t mediastorm .
+	docker build -t mediastorm -f Dockerfile ..
 
 # Docker run
 docker-run:
@@ -63,6 +64,5 @@ docker-run:
 
 # Install development tools
 install-tools:
-	go install github.com/cosmtrek/air@latest
-	go install golang.org/x/lint/golint@latest
+	go install github.com/air-verse/air@latest
 	go install github.com/go-delve/delve/cmd/dlv@latest

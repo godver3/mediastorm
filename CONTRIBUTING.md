@@ -17,11 +17,14 @@ npm run dev        # http://localhost:5180/watch/, proxies /api to the backend o
 npm run typecheck && npm run lint && npm run test
 npm run build      # -> web/dist; reload /watch on the backend, no restart needed
 
-# Full local stack, from the repository root
-./dev.sh start
-./dev.sh restart backend
-./dev.sh stop
+# Container image, from the repository root (or `make docker-build` in backend/)
+docker build -t mediastorm -f backend/Dockerfile .
+# Full stack with Postgres: docker-compose.yml (set the cache volume path;
+# use image: mediastorm for a locally built image)
+docker compose up -d
 ```
+
+The backend uses cgo (`rapidyenc`) and needs a C toolchain; without one, build and test in the `golang:` image of the Dockerfile's builder stage.
 
 `STRMR_WEB_APP_DIR` points the backend at another web client build (the image sets it to `/opt/strmr-web`).
 
