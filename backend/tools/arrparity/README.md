@@ -7,7 +7,7 @@ engine are written from their documented behaviour, and this tool checks the
 result against a running instance used as an oracle.
 
 The committed fixtures in `internal/arr/testdata/parity/` record what Sonarr
-4.0.20 and Radarr 6.4.4 reported through `/api/v3/parse` for every title in
+4.0.20 and Radarr 7.0.3 reported through `/api/v3/parse` for every title in
 `*-synthetic.txt` and `*-handpicked.txt`, with all custom formats of the
 bundled TRaSH snapshot installed. `TestParityWithRecordedOracle` replays them
 on every `go test` run and fails when a field drops below its threshold, so

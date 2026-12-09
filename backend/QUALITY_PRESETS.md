@@ -373,7 +373,7 @@ Search results ranked by a preset carry `qualityPreset`, `qualityPresetId`,
 - **Indexer flags** (freeleech, internal and so on) are torrent-indexer data
   that usenet results don't have; conditions on them count as not matched
   and the preset lists them as unsupported.
-- **Parity** with Sonarr 4 and Radarr 6 is measured on about 3,200 release
+- **Parity** with Sonarr 4 and Radarr 7 is measured on about 3,200 release
   names and enforced by tests (see `tools/arrparity`): quality, revision,
   languages, release group and matched custom formats agree on 99.6% or
   more. Radarr's edition parsing is the weakest field at about 98%. Ranked
