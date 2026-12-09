@@ -31,9 +31,15 @@ import (
 	"novastream/models"
 )
 
-// ServerVersion is the Jellyfin version the bridge reports. Android TV refuses
-// servers older than 10.11.0, jellyfin-web older than 10.10.0.
-const ServerVersion = "10.11.11"
+// ServerVersion is the Jellyfin version the bridge reports: the release whose
+// API it follows, which also serves its web client (jellyfinweb). Clients
+// refuse servers below their SDK's minimum: jellyfin-web's @jellyfin/sdk says
+// 10.10.0, Android TV uses the Kotlin SDK's Jellyfin.minimumVersion. Neither
+// client enables anything at 12 (checked: jellyfin-web 12.4, Android TV
+// 0.20.2). Keep three parts like the real server ("12.4.0"): the Kotlin SDK
+// parses only 3 or 4 numeric parts and treats anything else as a missing
+// version, so Android TV would refuse it.
+const ServerVersion = "12.4.0"
 
 const productName = "Jellyfin Server"
 

@@ -137,3 +137,44 @@ func TestListPermissionsForJellyfinWeb(t *testing.T) {
 		t.Fatalf("another account's permission check: %d", rec.Code)
 	}
 }
+
+// jellyfin-web's playlist editor renames a playlist with POST /Playlists/{id};
+// sharing settings in the same body don't apply, and another account's
+// list stays out of reach.
+func TestRenamePlaylist(t *testing.T) {
+	h, lists := listHarness(t)
+	tok := h.login("Living Room", "alice-pass")
+	created := decode[map[string]string](t, h.do(http.MethodPost, "/Playlists", tok, map[string]any{"Name": "Mine"}))
+	id := created["Id"]
+
+	if rec := h.do(http.MethodPost, "/Playlists/"+id, tok, map[string]any{"Name": " Weekend ", "IsPublic": true}); rec.Code != http.StatusNoContent {
+		t.Fatalf("rename: %d %s", rec.Code, rec.Body.String())
+	}
+	own, _ := lists.ListLists(h.alice.ID)
+	if len(own) != 1 || own[0].Name != "Weekend" {
+		t.Fatalf("lists = %+v", own)
+	}
+	if item := decode[dto.BaseItemDto](t, h.do(http.MethodGet, "/Items/"+id, tok, nil)); item.Name != "Weekend" {
+		t.Fatalf("item name after rename = %q", item.Name)
+	}
+	if rec := h.do(http.MethodPost, "/Playlists/"+id, tok, map[string]any{"Name": "X", "Ids": []string{id}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("replacing entries: %d", rec.Code)
+	}
+	if rec := h.do(http.MethodPost, "/Playlists/"+id, tok, map[string]any{"Name": "X", "Ids": []string{}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("clearing entries: %d", rec.Code)
+	}
+
+	if rec := h.do(http.MethodPost, "/Playlists/"+id, tok, map[string]any{"Name": "  "}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty name: %d", rec.Code)
+	}
+	if rec := h.do(http.MethodPost, "/Playlists/"+id, tok, map[string]any{"IsPublic": true}); rec.Code != http.StatusNoContent {
+		t.Fatalf("update without a name: %d", rec.Code)
+	}
+	bob := h.login("Living Room", "bob-pass")
+	if rec := h.do(http.MethodPost, "/Playlists/"+id, bob, map[string]any{"Name": "Bob's"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("another account's rename: %d", rec.Code)
+	}
+	if own, _ := lists.ListLists(h.alice.ID); own[0].Name != "Weekend" {
+		t.Fatalf("name after foreign rename = %q", own[0].Name)
+	}
+}

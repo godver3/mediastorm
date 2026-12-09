@@ -703,7 +703,24 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 			if st.IsTextSubtitleStream {
 				st.DeliveryMethod = "External"
 				sq := url.Values{"ApiKey": {p.Session.Token}, "PlaySessionId": {sess.ID}}
-				st.DeliveryURL = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.vtt?%s", sess.ItemID, sess.MediaSourceID, st.Index, sq.Encode())
+				// As on the server, the URL's extension names the delivered
+				// format: ASS/SSA go out as ASS to clients that render it
+				// (jellyfin-web picks libass from the codec), every other text
+				// track as WebVTT. jellyfin-web fetches the same URL with .js
+				// for its JSON cues.
+				ext := "vtt"
+				if codec := strings.ToLower(st.Codec); codec == "ass" || codec == "ssa" {
+					if takesExternalSubtitle(req.DeviceProfile, codec) {
+						ext = codec
+					} else {
+						// Converted for this client. Unlike the server, which
+						// keeps the source codec, the bridge reports webvtt:
+						// an "ass" codec would send jellyfin-web's libass
+						// renderer a VTT file.
+						st.Codec = "webvtt"
+					}
+				}
+				st.DeliveryURL = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.%s?%s", sess.ItemID, sess.MediaSourceID, st.Index, ext, sq.Encode())
 				st.SupportsExternalStream = true
 				st.IsExternal = false
 			} else {

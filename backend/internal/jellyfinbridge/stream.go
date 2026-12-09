@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -598,7 +599,14 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Unknown subtitle stream")
 		return
 	}
-	q := url.Values{"path": {status.StreamPath}, "subtitleTrack": {strconv.Itoa(relative)}, "format": {"vtt"}}
+	// Stream.vtt and Stream.js (jellyfin-web's JSON cues) come from a WebVTT
+	// extraction, Stream.ass/.ssa keep the track's own format.
+	format, file := "vtt", "subtitles.vtt"
+	want := strings.ToLower(pathVar(r, "fmt"))
+	if want == "ass" || want == "ssa" {
+		format, file = "ass", "subtitles.ass"
+	}
+	q := url.Values{"path": {status.StreamPath}, "subtitleTrack": {strconv.Itoa(relative)}, "format": {format}}
 	var started subtitleStartResponse
 	if _, err := callJSON(s.deps.Handlers.SubtitleStart, internalRequest(r.Context(), p, http.MethodGet, "/api/video/subtitles/start?"+q.Encode(), nil, nil), &started); err != nil || started.SessionID == "" {
 		log.Printf("[jellyfin-bridge] subtitle extract: %v", err)
@@ -621,5 +629,95 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	vars := map[string]string{"sessionID": started.SessionID}
-	forward(w, r, p, s.deps.Handlers.SubtitleServe, "/api/video/subtitles/"+started.SessionID+"/subtitles.vtt", vars)
+	target := "/api/video/subtitles/" + started.SessionID + "/" + file
+	if want != "js" {
+		forward(w, r, p, s.deps.Handlers.SubtitleServe, target, vars)
+		return
+	}
+	rec := httptest.NewRecorder()
+	forward(rec, r, p, s.deps.Handlers.SubtitleServe, target, vars)
+	if rec.Code != http.StatusOK {
+		writeError(w, rec.Code, "Subtitles not available")
+		return
+	}
+	writeJSON(w, http.StatusOK, subtitleTrackInfo{TrackEvents: vttTrackEvents(rec.Body.String())})
+}
+
+// subtitleTrackInfo is Jellyfin's SubtitleTrackInfo, what Stream.js returns:
+// jellyfin-web loads every text track (other than ASS/SSA) this way.
+type subtitleTrackInfo struct {
+	TrackEvents []subtitleTrackEvent `json:"TrackEvents"`
+}
+
+type subtitleTrackEvent struct {
+	ID                 string `json:"Id"`
+	Text               string `json:"Text"`
+	StartPositionTicks int64  `json:"StartPositionTicks"`
+	EndPositionTicks   int64  `json:"EndPositionTicks"`
+}
+
+// vttTrackEvents turns WebVTT cues into track events. Cue lines are joined
+// with "\n" (jellyfin-web splits on it); cue settings, NOTE/STYLE/REGION
+// blocks and cue identifiers are dropped. Inline tags stay: the client
+// strips or renders them as it does for the server's own output.
+func vttTrackEvents(vtt string) []subtitleTrackEvent {
+	vtt = strings.ReplaceAll(strings.TrimPrefix(vtt, string(rune(0xFEFF))), "\r\n", "\n")
+	events := []subtitleTrackEvent{}
+	for _, block := range strings.Split(vtt, "\n\n") {
+		lines := strings.Split(strings.Trim(block, "\n"), "\n")
+		timing := -1
+		for i, line := range lines {
+			if strings.Contains(line, "-->") {
+				timing = i
+				break
+			}
+		}
+		if timing < 0 {
+			continue
+		}
+		parts := strings.SplitN(lines[timing], "-->", 2)
+		start, ok1 := vttTicks(parts[0])
+		end, ok2 := vttTicks(parts[1])
+		text := strings.TrimSpace(strings.Join(lines[timing+1:], "\n"))
+		if !ok1 || !ok2 || text == "" {
+			continue
+		}
+		events = append(events, subtitleTrackEvent{
+			ID: strconv.Itoa(len(events) + 1), Text: text,
+			StartPositionTicks: start, EndPositionTicks: end,
+		})
+	}
+	return events
+}
+
+// vttTicks parses a WebVTT timestamp ("01:02:03.456" or "02:03.456", cue
+// settings after it ignored) into 100 ns ticks.
+func vttTicks(s string) (int64, bool) {
+	fields := strings.Fields(s)
+	if len(fields) == 0 {
+		return 0, false
+	}
+	clock, frac, _ := strings.Cut(strings.Replace(fields[0], ",", ".", 1), ".")
+	units := strings.Split(clock, ":")
+	if len(units) < 2 || len(units) > 3 {
+		return 0, false
+	}
+	var seconds int64
+	for _, u := range units {
+		n, err := strconv.ParseInt(u, 10, 64)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		seconds = seconds*60 + n
+	}
+	var ms int64
+	if frac != "" {
+		frac = (frac + "000")[:3]
+		n, err := strconv.ParseInt(frac, 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		ms = n
+	}
+	return (seconds*1000 + ms) * 10_000, true
 }

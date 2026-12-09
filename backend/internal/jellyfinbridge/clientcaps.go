@@ -113,6 +113,28 @@ func capsFromProfile(raw json.RawMessage) *hlsClientCaps {
 	return caps
 }
 
+// takesExternalSubtitle reports whether a DeviceProfile lists format as an
+// external subtitle (SubtitleProfiles Method "External"), as the server's
+// stream builder decides: jellyfin-web lists ass/ssa there when it renders
+// them with libass, Android TV when "ASS direct play" is on.
+func takesExternalSubtitle(raw json.RawMessage, format string) bool {
+	var profile struct {
+		SubtitleProfiles []struct {
+			Format string `json:"Format"`
+			Method string `json:"Method"`
+		} `json:"SubtitleProfiles"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &profile) != nil {
+		return false
+	}
+	for _, sp := range profile.SubtitleProfiles {
+		if strings.EqualFold(sp.Method, "External") && strings.EqualFold(strings.TrimSpace(sp.Format), format) {
+			return true
+		}
+	}
+	return false
+}
+
 // restrict applies the bridge settings and the selected audio track to the
 // caps: codecs the admin disabled are dropped, HDR and Dolby Vision ranges
 // likewise, and audio other than AAC is dropped when the track has more

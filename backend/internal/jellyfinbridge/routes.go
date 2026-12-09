@@ -123,6 +123,7 @@ func (s *Server) routes(r *mux.Router) {
 	h("/playlists", auth(emptyQueryResult), get)
 	h("/playlists", auth(s.handleCreateList), post)
 	h("/playlists/{id}", auth(s.handlePlaylist), get)
+	h("/playlists/{id}", auth(s.handleUpdatePlaylist), post)
 	h("/playlists/{id}/users", auth(s.handlePlaylistUsers), get)
 	h("/playlists/{id}/users/{uid}", auth(s.handlePlaylistUser), get)
 	h("/playlists/{id}/items", auth(s.handlePlaylistItems), get)
@@ -156,6 +157,9 @@ func (s *Server) routes(r *mux.Router) {
 	h("/items/{id}/collections", auth(emptyQueryResult), get)
 	h("/web/configurationpages", auth(emptyArray), get)
 	h("/system/configuration", auth(emptyObject), get)
+	// jellyfin-web reads "encoding" before rendering ASS/SSA (EnableFallbackFont:
+	// absent = off); no other named configuration applies to the bridge.
+	h("/system/configuration/{key}", auth(emptyObject), get)
 	h("/localization/options", auth(emptyArray), get)
 	h("/localization/countries", auth(emptyArray), get)
 	h("/localization/cultures", auth(emptyArray), get)

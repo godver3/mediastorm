@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"novastream/config"
 	"novastream/internal/jellyfinbridge/dto"
+	"novastream/internal/jellyfinweb"
 	"novastream/models"
 	"novastream/services/accounts"
 	"novastream/services/sessions"
@@ -365,6 +367,20 @@ func TestPublicSystemInfoShape(t *testing.T) {
 	}
 	if id, _ := raw["Id"].(string); normalizeID(id) != id || id == "" {
 		t.Fatalf("server id %q is not an N-format GUID", id)
+	}
+	// Android TV's SDK parses only "a.b.c" or "a.b.c.d"; anything else is a
+	// missing version and the server is refused.
+	parts := strings.Split(ServerVersion, ".")
+	if len(parts) != 3 && len(parts) != 4 {
+		t.Fatalf("ServerVersion %q must have 3 or 4 parts", ServerVersion)
+	}
+	for _, part := range parts {
+		if _, err := strconv.Atoi(part); err != nil {
+			t.Fatalf("ServerVersion %q has a non-numeric part %q", ServerVersion, part)
+		}
+	}
+	if major, _ := strconv.Atoi(parts[0]); major != jellyfinweb.SupportedMajor {
+		t.Fatalf("ServerVersion %q and the served web client's major %d differ", ServerVersion, jellyfinweb.SupportedMajor)
 	}
 	// Branding must be 200 (Android TV fails "add server" on 404).
 	if rec := h.do(http.MethodGet, "/Branding/Configuration", "", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"SplashscreenEnabled":false`) {
