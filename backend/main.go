@@ -467,13 +467,7 @@ func main() {
 		}
 		return current.IndexerUserAgent(indexer)
 	})
-	usenetHandler.SetIndexerStealthProxyLookup(func(indexer string) string {
-		current, err := cfgManager.Load()
-		if err != nil {
-			return ""
-		}
-		return current.StealthProxyForIndexer(indexer)
-	})
+	usenetHandler.SetIndexerStealthProxyLookup(cfgManager.StealthProxyForIndexer)
 
 	// Supervise the built-in stealth proxy: mediastorm runs the bundled proxy
 	// process only while the feature is enabled (an indexer opted in and the
@@ -488,6 +482,20 @@ func main() {
 			return config.DefaultProwlarrUserAgent, config.DefaultRadarrUserAgent
 		}
 		return current.UsenetStealth.EffectiveProwlarrUserAgent(), current.UsenetStealth.EffectiveRadarrUserAgent()
+	})
+	stealthProxyManager.SetListenProvider(func() string {
+		current, err := cfgManager.Load()
+		if err != nil {
+			return ""
+		}
+		return current.EffectiveStealthProxyURL()
+	})
+	stealthProxyManager.SetAllowedHostsProvider(func() []string {
+		current, err := cfgManager.Load()
+		if err != nil {
+			return nil
+		}
+		return current.StealthAllowedHosts()
 	})
 	{
 		stealthCtx, stealthCancel := context.WithCancel(context.Background())

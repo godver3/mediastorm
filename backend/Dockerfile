@@ -241,8 +241,11 @@ FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bb
 RUN apt-get update && apt-get install -y --no-install-recommends \
 	build-essential perl wget ca-certificates && rm -rf /var/lib/apt/lists/*
 ARG STEALTH_OPENSSL_VERSION=3.5.9
+# Bump together with the version (from the release's .tar.gz.sha256).
+ARG STEALTH_OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 WORKDIR /b
 RUN wget -q "https://github.com/openssl/openssl/releases/download/openssl-${STEALTH_OPENSSL_VERSION}/openssl-${STEALTH_OPENSSL_VERSION}.tar.gz" \
+	&& echo "${STEALTH_OPENSSL_SHA256}  openssl-${STEALTH_OPENSSL_VERSION}.tar.gz" | sha256sum -c - \
 	&& tar xzf "openssl-${STEALTH_OPENSSL_VERSION}.tar.gz" \
 	&& cd "openssl-${STEALTH_OPENSSL_VERSION}" \
 	&& ./Configure --prefix=/opt/ossl35 --libdir=lib --openssldir=/opt/ossl35/ssl shared no-tests \

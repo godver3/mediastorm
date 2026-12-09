@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,58 @@ type Manager struct {
 	// with, so Reconcile can restart it when the configured identity changes.
 	appliedSearchUA string
 	appliedGrabUA   string
+
+	// listenProvider optionally supplies the endpoint URL the proxy should serve
+	// (the configured loopback ProxyURL); its host:port is the bind address.
+	// hostsProvider optionally supplies the upstream hosts the proxy may forward
+	// to (the opted-in indexers), so it cannot be used as an open forwarder.
+	// Changes to either restart the proxy.
+	listenProvider func() string
+	hostsProvider  func() []string
+	appliedListen  string
+	appliedHosts   string
+
+	// done is closed when the current process exits, so a stop can wait for the
+	// port to be released before a restart binds it again.
+	done chan struct{}
+}
+
+// SetListenProvider installs a source for the endpoint URL the managed proxy
+// serves. A change makes Reconcile restart the proxy on the new address.
+func (m *Manager) SetListenProvider(provider func() string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.listenProvider = provider
+}
+
+// SetAllowedHostsProvider installs a source for the upstream hosts the proxy is
+// allowed to forward to. Empty means no restriction (standalone behaviour).
+func (m *Manager) SetAllowedHostsProvider(provider func() []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.hostsProvider = provider
+}
+
+// target returns the listen address and allowed-host list currently configured.
+// Caller holds m.mu.
+func (m *Manager) target() (listen, hosts string) {
+	listen = m.listen
+	if m.listenProvider != nil {
+		if ep := strings.TrimSpace(m.listenProvider()); ep != "" {
+			listen = listenAddr(ep)
+		}
+	}
+	if m.hostsProvider != nil {
+		var clean []string
+		for _, h := range m.hostsProvider() {
+			if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
+				clean = append(clean, h)
+			}
+		}
+		sort.Strings(clean)
+		hosts = strings.Join(clean, ",")
+	}
+	return listen, hosts
 }
 
 // NewManager resolves the proxy binary and bundled OpenSSL location from the
@@ -118,22 +171,24 @@ func (m *Manager) Reconcile(desired bool) {
 		return
 	}
 	search, grab := m.ua()
+	listen, hosts := m.target()
 	if m.running {
-		if search == m.appliedSearchUA && grab == m.appliedGrabUA {
+		if search == m.appliedSearchUA && grab == m.appliedGrabUA &&
+			listen == m.appliedListen && hosts == m.appliedHosts {
 			return // already running with the configured identity
 		}
-		// Operator-driven identity change (rare), not a crash: restart immediately
+		// Operator-driven config change (rare), not a crash: restart immediately
 		// to apply, without the crash backoff.
-		log.Printf("[stealthproxy] user-agent changed, restarting proxy to apply")
+		log.Printf("[stealthproxy] configuration changed, restarting proxy to apply")
 		m.stopLocked()
-		m.startLocked(search, grab)
+		m.startLocked(search, grab, listen, hosts)
 		return
 	}
 	// Not running: relaunch (first start, or after a crash) honouring the backoff.
 	if time.Since(m.lastStart) < restartBackoff {
 		return
 	}
-	m.startLocked(search, grab)
+	m.startLocked(search, grab, listen, hosts)
 }
 
 // Run reconciles once immediately, then on every tick, until ctx is cancelled;
@@ -173,7 +228,7 @@ func eval(desired func() bool) bool {
 // proxyEnv builds the environment for the proxy process. The User-Agent
 // overrides are added only when non-empty so the proxy keeps its built-in
 // Prowlarr/Radarr defaults otherwise.
-func proxyEnv(base []string, ldPath, listen, searchUA, grabUA string) []string {
+func proxyEnv(base []string, ldPath, listen, searchUA, grabUA, hosts string) []string {
 	env := append(base,
 		"LD_LIBRARY_PATH="+ldPath,
 		"FP_LISTEN=http://"+listen+"/",
@@ -184,10 +239,13 @@ func proxyEnv(base []string, ldPath, listen, searchUA, grabUA string) []string {
 	if grabUA != "" {
 		env = append(env, "FP_RADARR_UA="+grabUA)
 	}
+	if hosts != "" {
+		env = append(env, "FP_ALLOWED_HOSTS="+hosts)
+	}
 	return env
 }
 
-func (m *Manager) startLocked(searchUA, grabUA string) {
+func (m *Manager) startLocked(searchUA, grabUA, listen, hosts string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, m.binary)
 	// LD_LIBRARY_PATH is per-process: only the proxy loads the bundled OpenSSL
@@ -195,7 +253,7 @@ func (m *Manager) startLocked(searchUA, grabUA string) {
 	// own process is untouched. FP_LISTEN binds loopback; the upstream origin is
 	// supplied per request via the X-FP-Upstream header. FP_PROWLARR_UA/
 	// FP_RADARR_UA, when set, override the proxy's default client identities.
-	cmd.Env = proxyEnv(os.Environ(), m.ldPath, m.listen, searchUA, grabUA)
+	cmd.Env = proxyEnv(os.Environ(), m.ldPath, listen, searchUA, grabUA, hosts)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
@@ -221,14 +279,19 @@ func (m *Manager) startLocked(searchUA, grabUA string) {
 	m.lastErr = ""
 	m.appliedSearchUA = searchUA
 	m.appliedGrabUA = grabUA
-	log.Printf("[stealthproxy] started %s on %s", m.binary, m.listen)
+	m.appliedListen = listen
+	m.appliedHosts = hosts
+	done := make(chan struct{})
+	m.done = done
+	log.Printf("[stealthproxy] started %s on %s", m.binary, listen)
 	go scanProxyOutput(stdout)
 	go scanProxyOutput(stderr)
-	go m.wait(cmd)
+	go m.wait(cmd, done)
 }
 
-func (m *Manager) wait(cmd *exec.Cmd) {
+func (m *Manager) wait(cmd *exec.Cmd, done chan struct{}) {
 	err := cmd.Wait()
+	close(done) // before taking m.mu: stopLocked may be waiting on it
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cmd != cmd {
@@ -252,6 +315,16 @@ func (m *Manager) stopLocked() {
 	}
 	if m.cmd != nil && m.cmd.Process != nil {
 		_ = m.cmd.Process.Kill()
+	}
+	// Wait for the process to exit so its listening port is free before a
+	// restart binds it again.
+	if m.done != nil {
+		select {
+		case <-m.done:
+		case <-time.After(5 * time.Second):
+			log.Printf("[stealthproxy] timed out waiting for proxy to exit")
+		}
+		m.done = nil
 	}
 	m.cmd = nil
 	m.running = false

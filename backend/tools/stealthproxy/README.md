@@ -94,7 +94,7 @@ run it by hand. It sets `LD_LIBRARY_PATH` (bundled OpenSSL 3.5.x) and
 
 The proxy binary itself still reads `FP_LISTEN`, `FP_UPSTREAM` (empty →
 per-request via `X-FP-Upstream`), `FP_PROWLARR_UA`, `FP_RADARR_UA` and
-`FP_PUBLIC_BASE` (left unset — mediastorm routes each leg itself). To run the
+`FP_PUBLIC_BASE` (left unset — mediastorm routes each leg itself) and `FP_ALLOWED_HOSTS` (comma-separated upstream hosts it may forward to; mediastorm sets it to the opted-in indexers, empty = unrestricted). To run the
 standalone image by hand for testing:
 
 ```sh

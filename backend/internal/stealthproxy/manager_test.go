@@ -33,7 +33,7 @@ func envHasPrefix(env []string, prefix string) bool {
 func TestProxyEnv(t *testing.T) {
 	base := []string{"EXISTING=1"}
 
-	env := proxyEnv(base, "/opt/ld", "127.0.0.1:8191", "", "")
+	env := proxyEnv(base, "/opt/ld", "127.0.0.1:8191", "", "", "")
 	if !envHas(env, "EXISTING=1") {
 		t.Error("base env not preserved")
 	}
@@ -47,7 +47,7 @@ func TestProxyEnv(t *testing.T) {
 		t.Error("UA vars must be absent when overrides are empty")
 	}
 
-	env = proxyEnv(base, "/opt/ld", "127.0.0.1:8191", "Prowlarr/9 (x)", "Radarr/9 (x)")
+	env = proxyEnv(base, "/opt/ld", "127.0.0.1:8191", "Prowlarr/9 (x)", "Radarr/9 (x)", "")
 	if !envHas(env, "FP_PROWLARR_UA=Prowlarr/9 (x)") {
 		t.Error("missing FP_PROWLARR_UA override")
 	}

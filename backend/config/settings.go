@@ -2903,6 +2903,11 @@ type Manager struct {
 	path   string
 	cache  settingsCache
 	saveMu sync.Mutex // serialises Save/Update so writers never interleave
+	// stealthLastGood is the last successfully loaded settings, used only to
+	// keep stealth routing fail-closed when a later Load fails (see
+	// StealthProxyForIndexer).
+	stealthMu       sync.Mutex
+	stealthLastGood *Settings
 }
 
 func NewManager(configPath string) *Manager {

@@ -13,6 +13,7 @@ import (
 	"novastream/config"
 	"novastream/internal/httpheaders"
 	"novastream/internal/stealthproxy"
+	"novastream/internal/urlredact"
 )
 
 // stealthCapsInterval bounds how often a stealth indexer performs a t=caps
@@ -98,7 +99,7 @@ func (s *Service) doStealthCapsHandshake(idx config.IndexerConfig, proxy string)
 
 	resp, err := s.httpc.Do(req)
 	if err != nil {
-		log.Printf("[stealthproxy] caps handshake for %s failed: %v", idx.Name, err)
+		log.Printf("[stealthproxy] caps handshake for %s failed: %v", idx.Name, urlredact.Error(err))
 		return
 	}
 	defer resp.Body.Close()

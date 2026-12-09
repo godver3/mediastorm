@@ -30,6 +30,7 @@ import (
 	"novastream/internal/mediaresolve"
 	"novastream/internal/providerbreaker"
 	"novastream/internal/stealthproxy"
+	"novastream/internal/urlredact"
 	"novastream/models"
 	"novastream/services/debrid"
 	"novastream/services/demomedia"
@@ -4704,7 +4705,8 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 	resp, err := apiusage.Do(s.httpc, idx.Name, "Newznab search", req)
 	if err != nil {
 		breaker.ReleaseProbe(idx.Name, probe)
-		return nil, err
+		// The request URL carries the indexer API key; keep it out of logs.
+		return nil, urlredact.Error(err)
 	}
 	defer resp.Body.Close()
 

@@ -28,6 +28,13 @@ string radarrUa = Environment.GetEnvironmentVariable("FP_RADARR_UA") ?? "Radarr/
 // download links rewritten to this base, so NZB grabs come back through the
 // proxy (and get the Radarr profile) instead of hitting the indexer directly.
 string publicBase = (Environment.GetEnvironmentVariable("FP_PUBLIC_BASE") ?? "").TrimEnd('/');
+// Upstream hosts this proxy may forward to (comma-separated). mediastorm's
+// managed proxy sets it to the opted-in indexers, so the proxy is never an open
+// forwarder. Empty (standalone use) means no restriction.
+var allowedHosts = new HashSet<string>(
+    (Environment.GetEnvironmentVariable("FP_ALLOWED_HOSTS") ?? "")
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+    StringComparer.OrdinalIgnoreCase);
 
 // One shared client, HTTP/2 preferred via ALPN (offers h2 + http/1.1, exactly
 // like Prowlarr). AutomaticDecompression advertises "gzip, br" and transparently
@@ -69,6 +76,19 @@ async Task Handle(HttpListenerContext ctx)
     {
         string origin = req.Headers["X-FP-Upstream"]?.TrimEnd('/')
                         ?? (upstream != "" ? upstream : throw new InvalidOperationException("no upstream"));
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri)
+            || (originUri.Scheme != Uri.UriSchemeHttps && originUri.Scheme != Uri.UriSchemeHttp))
+            throw new InvalidOperationException("invalid upstream origin");
+        if (allowedHosts.Count > 0 && !allowedHosts.Contains(originUri.Host))
+        {
+            Console.WriteLine($"rejected upstream host {originUri.Host} (not an opted-in indexer)");
+            resp.StatusCode = 403;
+            var deny = Encoding.UTF8.GetBytes("fpproxy: upstream host not allowed");
+            resp.ContentLength64 = deny.Length;
+            await resp.OutputStream.WriteAsync(deny);
+            return;
+        }
+        origin = originUri.GetLeftPart(UriPartial.Authority);
         string path = req.Url!.AbsolutePath;
         var q = new Query(req.Url!.Query);
 
@@ -139,14 +159,22 @@ async Task Handle(HttpListenerContext ctx)
         if (cd != null) resp.AddHeader("Content-Disposition", cd);
         resp.ContentLength64 = body.Length;
         await resp.OutputStream.WriteAsync(body);
-        Console.WriteLine($"{(isNzb ? "NZB " : isCaps ? "CAPS" : "SRCH")} {req.HttpMethod} {path} -> {(int)upResp.StatusCode} {upResp.Version} {body.Length}b");
+        Console.WriteLine($"{(isNzb ? "NZB " : isCaps ? "CAPS" : "SRCH")} {req.HttpMethod} {SafePath(path)} -> {(int)upResp.StatusCode} {upResp.Version} {body.Length}b");
     }
     catch (Exception e)
     {
-        Console.WriteLine($"error {req.Url}: {e.Message}");
+        Console.WriteLine($"error {SafePath(req.Url?.AbsolutePath ?? "")}: {e.Message.Replace(req.Url?.Query ?? "\0", "")}");
         try { resp.StatusCode = 502; var b = Encoding.UTF8.GetBytes("fpproxy: " + e.Message); resp.ContentLength64 = b.Length; await resp.OutputStream.WriteAsync(b); } catch { }
     }
     finally { try { resp.OutputStream.Close(); } catch { } }
+}
+
+// Logged paths drop anything after "&": some indexers (Ninja) carry the API key
+// as "&r=..." inside the path. Query strings are never logged.
+static string SafePath(string path)
+{
+    int i = path.IndexOf('&');
+    return i < 0 ? path : path[..i];
 }
 
 static byte[] Decompress(byte[] data, IEnumerable<string> encodings)

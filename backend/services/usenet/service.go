@@ -184,14 +184,7 @@ func (s *Service) indexerUserAgent(indexer string) string {
 }
 
 func (s *Service) stealthProxyURL(indexer string) string {
-	if s.cfg == nil {
-		return ""
-	}
-	settings, err := s.cfg.Load()
-	if err != nil {
-		return ""
-	}
-	return settings.StealthProxyForIndexer(indexer)
+	return s.cfg.StealthProxyForIndexer(indexer)
 }
 
 func (s *Service) loadUsenetSettings() (config.Settings, error) {
