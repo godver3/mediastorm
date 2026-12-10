@@ -5,9 +5,11 @@ import (
 	"crypto/aes"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"reflect"
+	"sync"
 	"unicode/utf16"
 
 	"github.com/bodgit/sevenzip"
@@ -50,15 +52,32 @@ var copyMethodID = []byte{0x00}
 // parse7zHeaders parses a 7z archive and extracts file entries with byte offsets.
 // This uses the bodgit/sevenzip library with reflection to access internal fields.
 // Returns an error if the archive uses compression (only store/Copy mode is supported).
-func parse7zHeaders(r io.ReaderAt, size int64, password string) (*sevenZipArchiveInfo, error) {
+func parse7zHeaders(r io.ReaderAt, size int64, password string) (info *sevenZipArchiveInfo, err error) {
+	// The header comes from an untrusted upload; a decoder panic must fail
+	// this import, not the process.
+	defer func() {
+		if p := recover(); p != nil {
+			info, err = nil, NewNonRetryableError(fmt.Sprintf("7z header parsing panicked: %v", p), nil)
+		}
+	}()
+	if units := len(utf16.Encode([]rune(password))); units > max7zPasswordUTF16 {
+		return nil, errLong7zPassword(units)
+	}
+
 	// NewReaderWithPassword also handles archives whose next-header stream is
 	// encrypted. An empty password is equivalent to the ordinary reader path.
-	reader, err := sevenzip.NewReaderWithPassword(r, size, password)
+	tracked := &ioErrorTracker{r: r}
+	reader, err := sevenzip.NewReaderWithPassword(tracked, size, password)
 	if err != nil {
+		if tracked.failed() == nil {
+			// Every read succeeded, so a retry reads the same bytes and fails
+			// the same way (corrupt or crafted header, wrong password).
+			return nil, NewNonRetryableError("failed to open 7z archive", err)
+		}
 		return nil, fmt.Errorf("failed to open 7z archive: %w", err)
 	}
 
-	info := &sevenZipArchiveInfo{
+	info = &sevenZipArchiveInfo{
 		Files:          make([]sevenZipFileEntry, 0, len(reader.File)),
 		IsUncompressed: true,
 	}
@@ -91,6 +110,7 @@ func parse7zHeaders(r io.ReaderAt, size int64, password string) (*sevenZipArchiv
 	info.IsUncompressed = isUncompressed
 
 	folderCrypto := make(map[int]*sevenZipAESInfo)
+	keys := newSevenZipKeyCache(password)
 
 	// Process each file
 	for _, file := range reader.File {
@@ -125,7 +145,7 @@ func parse7zHeaders(r io.ReaderAt, size int64, password string) (*sevenZipArchiv
 
 		cryptoInfo, ok := folderCrypto[folderIndex]
 		if !ok {
-			cryptoInfo, err = get7zFolderAESInfo(siField, folderIndex, password)
+			cryptoInfo, err = get7zFolderAESInfo(siField, folderIndex, keys)
 			if err != nil {
 				return nil, err
 			}
@@ -227,12 +247,40 @@ func check7zCompressionMethod(siField reflect.Value) (bool, string) {
 
 var sevenZipAESMethodID = []byte{0x06, 0xf1, 0x07, 0x01}
 
+// max7zAESCyclesPower caps the key derivation at 2^24 SHA-256 rounds, the
+// limit 7-Zip itself enforces (7-Zip writes 19). The power comes from the
+// archive, so without a cap a crafted header asks for up to 2^62 rounds and
+// the import never returns. 0x3f is the separate "no hashing" marker.
+const max7zAESCyclesPower = 24
+
+// max7zPasswordUTF16 caps the archive password taken from the NZB. Every
+// derivation round hashes the whole password, so its length multiplies the
+// work just like the cycle count.
+const max7zPasswordUTF16 = 256
+
+// max7zAESDerivations caps the distinct keys derived for one archive. Real
+// archives use one; each folder can carry its own salt and cycle count, so
+// a crafted header could otherwise repeat the maximal derivation per folder.
+const max7zAESDerivations = 4
+
 type sevenZipAESInfo struct {
 	key []byte
 	iv  []byte
 }
 
-func get7zFolderAESInfo(siField reflect.Value, folderIndex int, password string) (*sevenZipAESInfo, error) {
+// sevenZipKeyCache derives 7z AES keys for one archive. The key depends only
+// on the password, the cycle count and the salt (not the IV), so folders
+// that share them share one derivation.
+type sevenZipKeyCache struct {
+	password string
+	keys     map[string][]byte
+}
+
+func newSevenZipKeyCache(password string) *sevenZipKeyCache {
+	return &sevenZipKeyCache{password: password, keys: make(map[string][]byte)}
+}
+
+func get7zFolderAESInfo(siField reflect.Value, folderIndex int, keys *sevenZipKeyCache) (*sevenZipAESInfo, error) {
 	siVal := siField.Elem()
 	unpackInfoField := siVal.FieldByName("unpackInfo")
 	if !unpackInfoField.IsValid() || unpackInfoField.IsNil() {
@@ -240,7 +288,7 @@ func get7zFolderAESInfo(siField reflect.Value, folderIndex int, password string)
 	}
 	folders := unpackInfoField.Elem().FieldByName("folder")
 	if folderIndex < 0 || folderIndex >= folders.Len() || folders.Index(folderIndex).IsNil() {
-		return nil, fmt.Errorf("invalid 7z folder index %d", folderIndex)
+		return nil, NewNonRetryableError(fmt.Sprintf("invalid 7z folder index %d", folderIndex), nil)
 	}
 	coders := folders.Index(folderIndex).Elem().FieldByName("coder")
 	for i := 0; i < coders.Len(); i++ {
@@ -252,30 +300,53 @@ func get7zFolderAESInfo(siField reflect.Value, folderIndex int, password string)
 		if !bytes.Equal(coder.FieldByName("id").Bytes(), sevenZipAESMethodID) {
 			continue
 		}
-		if password == "" {
+		if keys.password == "" {
 			return nil, Err7zEncrypted
 		}
 		properties := append([]byte(nil), coder.FieldByName("properties").Bytes()...)
-		return derive7zAESInfo(password, properties)
+		return keys.derive(properties)
 	}
 	return nil, nil
 }
 
+// derive7zAESInfo derives the key and IV for one set of AES coder properties.
 func derive7zAESInfo(password string, properties []byte) (*sevenZipAESInfo, error) {
+	return newSevenZipKeyCache(password).derive(properties)
+}
+
+func (c *sevenZipKeyCache) derive(properties []byte) (*sevenZipAESInfo, error) {
 	if len(properties) < 2 {
-		return nil, fmt.Errorf("invalid 7z AES properties")
+		return nil, NewNonRetryableError("invalid 7z AES properties", nil)
 	}
 	cycles := int(properties[0] & 0x3f)
+	if cycles > max7zAESCyclesPower && cycles != 0x3f {
+		return nil, NewNonRetryableError(
+			fmt.Sprintf("7z AES key derivation asks for 2^%d SHA-256 rounds (7-Zip allows at most 2^%d)", cycles, max7zAESCyclesPower),
+			nil,
+		)
+	}
 	saltSize := int((properties[0]>>7)&1) + int(properties[1]>>4)
 	ivSize := int((properties[0]>>6)&1) + int(properties[1]&0x0f)
 	if len(properties) != 2+saltSize+ivSize || ivSize > aes.BlockSize {
-		return nil, fmt.Errorf("invalid 7z AES property lengths")
+		return nil, NewNonRetryableError("invalid 7z AES property lengths", nil)
 	}
 	salt := properties[2 : 2+saltSize]
 	iv := make([]byte, aes.BlockSize)
 	copy(iv, properties[2+saltSize:])
 
-	passwordRunes := utf16.Encode([]rune(password))
+	cacheKey := string(rune(cycles)) + string(salt)
+	if key, ok := c.keys[cacheKey]; ok {
+		return &sevenZipAESInfo{key: append([]byte(nil), key...), iv: iv}, nil
+	}
+	if len(c.keys) >= max7zAESDerivations {
+		return nil, NewNonRetryableError(
+			fmt.Sprintf("7z archive needs more than %d different AES keys", max7zAESDerivations), nil)
+	}
+
+	passwordRunes := utf16.Encode([]rune(c.password))
+	if len(passwordRunes) > max7zPasswordUTF16 {
+		return nil, errLong7zPassword(len(passwordRunes))
+	}
 	passwordBytes := make([]byte, len(passwordRunes)*2)
 	for i, value := range passwordRunes {
 		binary.LittleEndian.PutUint16(passwordBytes[i*2:], value)
@@ -297,7 +368,40 @@ func derive7zAESInfo(password string, properties []byte) (*sevenZipAESInfo, erro
 		}
 		copy(key, hash.Sum(nil))
 	}
-	return &sevenZipAESInfo{key: key, iv: iv}, nil
+	c.keys[cacheKey] = key
+	return &sevenZipAESInfo{key: append([]byte(nil), key...), iv: iv}, nil
+}
+
+func errLong7zPassword(units int) error {
+	return NewNonRetryableError(
+		fmt.Sprintf("7z archive password is %d UTF-16 units long; at most %d are supported", units, max7zPasswordUTF16), nil)
+}
+
+// ioErrorTracker remembers whether reading the archive failed. An archive
+// that fails to open although every read succeeded fails the same way on
+// every retry.
+type ioErrorTracker struct {
+	r   io.ReaderAt
+	mu  sync.Mutex
+	err error
+}
+
+func (t *ioErrorTracker) ReadAt(p []byte, off int64) (int, error) {
+	n, err := t.r.ReadAt(p, off)
+	if err != nil && !errors.Is(err, io.EOF) {
+		t.mu.Lock()
+		if t.err == nil {
+			t.err = err
+		}
+		t.mu.Unlock()
+	}
+	return n, err
+}
+
+func (t *ioErrorTracker) failed() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.err
 }
 
 func roundUp7zAESSize(size int64) int64 {
