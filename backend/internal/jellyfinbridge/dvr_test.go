@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"novastream/config"
 	"novastream/internal/jellyfinbridge/dto"
 	"novastream/models"
+	"novastream/services/recordings"
 )
 
 // fakeRecordings stands in for mediastorm's recordings handlers: it keeps
@@ -91,17 +93,57 @@ func (f *fakeRecordings) install(h *harness) {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		// Like the recordings service: an equivalent rule, paused or not, is
-		// a duplicate.
-		for _, rule := range f.rules {
-			if rule.UserID == in.ProfileID && rule.MatchType == in.MatchType && strings.EqualFold(rule.Pattern, in.Pattern) && rule.ChannelID == in.ChannelID {
+		// Validation and duplicates like recordings.Service.CreateRule:
+		// title rules are tied to one channel, and an equivalent rule (same
+		// normalised title or regex, same scope), paused or not, is a
+		// duplicate, unless only "new episodes only" differs, which then
+		// switches the existing rule.
+		allChannels := in.AllChannels
+		switch in.MatchType {
+		case models.RecordingRuleMatchTitle:
+			if in.TvgID == "" || in.ChannelID == "" {
+				writeError(w, http.StatusBadRequest, "title rules must be attached to a channel with EPG data")
+				return
+			}
+			allChannels = false
+		case models.RecordingRuleMatchRegex:
+			if _, err := regexp.Compile("(?i)" + in.Pattern); err != nil || (!allChannels && in.TvgID == "") {
+				writeError(w, http.StatusBadRequest, "invalid regex rule")
+				return
+			}
+		}
+		for i, rule := range f.rules {
+			if rule.UserID != in.ProfileID || rule.MatchType != in.MatchType {
+				continue
+			}
+			samePattern := rule.Pattern == in.Pattern
+			if in.MatchType == models.RecordingRuleMatchTitle {
+				samePattern = recordings.RuleMatchesTitle(rule, in.Pattern)
+			}
+			sameScope := rule.AllChannels == allChannels && (allChannels ||
+				(rule.ChannelID != "" && strings.EqualFold(rule.ChannelID, in.ChannelID)) ||
+				(rule.TvgID != "" && strings.EqualFold(rule.TvgID, in.TvgID)))
+			if samePattern && sameScope {
+				if rule.NewOnly != in.NewOnly {
+					f.rules[i].NewOnly = in.NewOnly
+					writeJSON(w, http.StatusOK, f.rules[i])
+					return
+				}
 				writeError(w, http.StatusBadRequest, "an equivalent recording rule already exists")
 				return
 			}
 		}
+		before, after := 60, 300 // the RecordingSettings defaults below
+		if in.PaddingBeforeSeconds != nil {
+			before = *in.PaddingBeforeSeconds
+		}
+		if in.PaddingAfterSeconds != nil {
+			after = *in.PaddingAfterSeconds
+		}
 		f.n++
 		rule := models.RecordingRule{ID: fmt.Sprintf("1111111-0000-0000-0000-%012d", f.n), UserID: in.ProfileID, MatchType: in.MatchType, Pattern: in.Pattern,
-			ChannelID: in.ChannelID, TvgID: in.TvgID, AllChannels: in.AllChannels, NewOnly: in.NewOnly, Enabled: true}
+			ChannelID: in.ChannelID, TvgID: in.TvgID, AllChannels: allChannels, NewOnly: in.NewOnly, Enabled: true,
+			PaddingBeforeSeconds: before, PaddingAfterSeconds: after}
 		f.rules = append(f.rules, rule)
 		writeJSON(w, http.StatusCreated, rule)
 	}
@@ -597,5 +639,60 @@ func TestRunningRecordingPlaysThroughHLS(t *testing.T) {
 	}
 	if len(direct) != 2 || direct["Live Now"] || !direct["Done"] {
 		t.Fatalf("direct play offered = %v, want only the finished recording", direct)
+	}
+}
+
+// "Record on all channels" becomes a regex rule on every channel (the
+// recordings service ties title rules to one channel), shown with the
+// programme's title, matching the same titles a title rule would.
+func TestRecordSeriesOnAllChannels(t *testing.T) {
+	h, f, tok := dvrHarness(t)
+	prog := firstProgram(t, h, tok)
+	defaults := decode[timerInfo](t, h.do(http.MethodGet, "/LiveTv/Timers/Defaults?programId="+prog.ID, tok, nil))
+	defaults.RecordAnyChannel = boolPtr(true)
+	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, defaults); rec.Code != http.StatusNoContent {
+		t.Fatalf("record on all channels: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(f.rules) != 1 || !f.rules[0].AllChannels || f.rules[0].MatchType != models.RecordingRuleMatchRegex || f.rules[0].ChannelID != "" {
+		t.Fatalf("rules = %+v", f.rules)
+	}
+	for title, want := range map[string]bool{"News at Now": true, "news  at now!": true, "News: At Now": true, "News at Nowhere": false, "Late News at Now": false} {
+		if got := recordings.RuleMatchesTitle(f.rules[0], title); got != want {
+			t.Errorf("pattern %q matches %q = %v, want %v", f.rules[0].Pattern, title, got, want)
+		}
+	}
+	series := decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/SeriesTimers", tok, nil))
+	if len(series.Items) != 1 || series.Items[0].Name != "News at Now" || series.Items[0].RecordAnyChannel == nil || !*series.Items[0].RecordAnyChannel {
+		t.Fatalf("series timers = %+v", series.Items)
+	}
+	if marked := decode[dto.BaseItemDto](t, h.do(http.MethodGet, "/LiveTv/Programs/"+prog.ID, tok, nil)); marked.SeriesTimerID != series.Items[0].ID {
+		t.Fatalf("programme SeriesTimerId = %q", marked.SeriesTimerID)
+	}
+	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, defaults); rec.Code != http.StatusBadRequest {
+		t.Fatalf("second all-channels rule: %d", rec.Code)
+	}
+	// Paused, it is resumed like a channel's title rule.
+	f.rules[0].Enabled = false
+	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, defaults); rec.Code != http.StatusNoContent || len(f.rules) != 1 || !f.rules[0].Enabled {
+		t.Fatalf("resume all-channels rule: %d, rules %+v", rec.Code, f.rules)
+	}
+	// A user-written regex keeps its pattern as its name.
+	if got := seriesTimerName(models.RecordingRule{MatchType: models.RecordingRuleMatchRegex, AllChannels: true, Pattern: "^News.*"}); got != "^News.*" {
+		t.Errorf("name of a user regex = %q", got)
+	}
+}
+
+// Resuming without padding from the client gives the profile's defaults, as
+// a newly created rule gets, not the paused rule's old padding.
+func TestResumedRuleGetsDefaultPadding(t *testing.T) {
+	h, f, tok := dvrHarness(t)
+	prog := firstProgram(t, h, tok)
+	f.rules = []models.RecordingRule{{ID: "6666666-0000-0000-0000-000000000001", UserID: h.alice.ID, MatchType: models.RecordingRuleMatchTitle,
+		Pattern: "News at Now", ChannelID: "ch-1", TvgID: "one", Enabled: false, PaddingBeforeSeconds: 0, PaddingAfterSeconds: 0}}
+	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, map[string]any{"ProgramId": prog.ID}); rec.Code != http.StatusNoContent {
+		t.Fatalf("record series: %d %s", rec.Code, rec.Body.String())
+	}
+	if !f.rules[0].Enabled || f.rules[0].PaddingBeforeSeconds != 60 || f.rules[0].PaddingAfterSeconds != 300 {
+		t.Fatalf("resumed rule = %+v", f.rules[0])
 	}
 }

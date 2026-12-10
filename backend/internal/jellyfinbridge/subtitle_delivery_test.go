@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"novastream/config"
 	"novastream/internal/jellyfinbridge/dto"
@@ -232,5 +233,27 @@ func TestSubtitleStreamJSExtractionFailure(t *testing.T) {
 	}
 	if rec := h.do(http.MethodGet, js, "", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("Stream.js when the extracted file is missing: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// An extraction still running when the wait ends is reported, not served as
+// a complete track: jellyfin-web would keep the partial cue list.
+func TestSubtitleStreamUnfinishedExtraction(t *testing.T) {
+	h, item, _ := subtitleHarness(t)
+	tok := h.login("Living Room", "alice-pass")
+	info := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{}))
+	vtt := subtitleStreams(t, info)[4].DeliveryURL
+	defer func(old time.Duration) { subtitleExtractWait = old }(subtitleExtractWait)
+	subtitleExtractWait = 10 * time.Millisecond
+
+	h.srv.deps.SubtitleDone = func(string) bool { return false }
+	for _, url := range []string{vtt, strings.Replace(vtt, ".vtt", ".js", 1)} {
+		if rec := h.do(http.MethodGet, url, "", nil); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+			t.Errorf("%s while extracting: %d %s", url, rec.Code, rec.Body.String())
+		}
+	}
+	h.srv.deps.SubtitleDone = func(string) bool { return true }
+	if rec := h.do(http.MethodGet, strings.Replace(vtt, ".vtt", ".js", 1), "", nil); rec.Code != http.StatusOK {
+		t.Errorf("Stream.js once extracted: %d %s", rec.Code, rec.Body.String())
 	}
 }

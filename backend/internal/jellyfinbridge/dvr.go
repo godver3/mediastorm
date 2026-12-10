@@ -239,7 +239,7 @@ func (s *Server) timerFor(ctx context.Context, p *principal, rec models.Recordin
 
 func (s *Server) seriesTimerFor(ctx context.Context, p *principal, rule models.RecordingRule) timerInfo {
 	t := timerInfo{
-		ID: compactID(rule.ID), Type: "SeriesTimer", ServerID: s.serverID, Name: rule.Pattern, ServiceName: "mediastorm",
+		ID: compactID(rule.ID), Type: "SeriesTimer", ServerID: s.serverID, Name: seriesTimerName(rule), ServiceName: "mediastorm",
 		ChannelName: rule.ChannelName, PrePaddingSeconds: rule.PaddingBeforeSeconds, PostPaddingSeconds: rule.PaddingAfterSeconds,
 		KeepUntil: "UntilDeleted", RecordAnyTime: boolPtr(true), RecordAnyChannel: boolPtr(rule.AllChannels),
 		RecordNewOnly: boolPtr(rule.NewOnly), SkipEpisodesInLibrary: boolPtr(false), KeepUpTo: intPtr(0),
@@ -775,14 +775,19 @@ func (s *Server) handleCreateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "Program not found")
 		return
 	}
-	if !in.RecordAnyChannel && s.resumePausedSeriesTimer(w, r, p, in, ch, title) {
+	if s.resumePausedSeriesTimer(w, r, p, in, ch, title) {
 		return
 	}
-	payload := map[string]any{
-		"profileId": p.Profile.ID, "matchType": models.RecordingRuleMatchTitle, "pattern": title,
-		"allChannels": in.RecordAnyChannel, "newOnly": in.RecordNewOnly != nil && *in.RecordNewOnly,
-	}
-	if !in.RecordAnyChannel {
+	payload := map[string]any{"profileId": p.Profile.ID, "newOnly": in.RecordNewOnly != nil && *in.RecordNewOnly}
+	if in.RecordAnyChannel {
+		pattern := anyChannelTitlePattern(title)
+		if pattern == "" {
+			writeError(w, http.StatusBadRequest, "This title cannot be recorded on all channels")
+			return
+		}
+		payload["matchType"], payload["pattern"], payload["allChannels"] = models.RecordingRuleMatchRegex, pattern, true
+	} else {
+		payload["matchType"], payload["pattern"], payload["allChannels"] = models.RecordingRuleMatchTitle, title, false
 		payload["channelId"], payload["tvgId"], payload["channelName"] = ch.ID, ch.TvgID, ch.Name
 	}
 	if in.PrePaddingSeconds != nil {
@@ -809,13 +814,23 @@ func (s *Server) resumePausedSeriesTimer(w http.ResponseWriter, r *http.Request,
 		return false
 	}
 	for _, rule := range s.allRulesOf(r.Context(), p) {
-		sameChannel := strings.EqualFold(rule.ChannelID, ch.ID) || (rule.TvgID != "" && strings.EqualFold(rule.TvgID, ch.TvgID))
-		if rule.Enabled || rule.MatchType != models.RecordingRuleMatchTitle || rule.AllChannels || !sameChannel || !recordings.RuleMatchesTitle(rule, title) {
+		if !pausedRuleCovers(rule, in.RecordAnyChannel, ch, title) {
 			continue
 		}
 		enabled, newOnly := true, in.RecordNewOnly != nil && *in.RecordNewOnly
 		update := ruleUpdate(p, in)
 		update.Enabled, update.NewOnly = &enabled, &newOnly
+		// Padding the client leaves out gets the profile's defaults, as a
+		// newly created rule would, not the paused rule's old values.
+		if update.PaddingBeforeSeconds == nil || update.PaddingAfterSeconds == nil {
+			before, after := s.recordingPadding(r.Context(), p)
+			if update.PaddingBeforeSeconds == nil {
+				update.PaddingBeforeSeconds = &before
+			}
+			if update.PaddingAfterSeconds == nil {
+				update.PaddingAfterSeconds = &after
+			}
+		}
 		body, _ := json.Marshal(update)
 		req := internalRequest(r.Context(), p, http.MethodPut, "/api/live/recording-rules/"+url.PathEscape(rule.ID), body, map[string]string{"ruleID": rule.ID})
 		if code, err := callJSON(s.deps.Handlers.RecordingRuleUpdate, req, nil); err != nil {

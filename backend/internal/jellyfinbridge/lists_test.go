@@ -1,8 +1,11 @@
 package jellyfinbridge
 
 import (
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"novastream/config"
@@ -169,6 +172,15 @@ func TestRenamePlaylist(t *testing.T) {
 	}
 	if rec := h.do(http.MethodPost, "/Playlists/"+id, tok, map[string]any{"IsPublic": true}); rec.Code != http.StatusNoContent {
 		t.Fatalf("update without a name: %d", rec.Code)
+	}
+	// A chunked request without a body changes nothing.
+	req := httptest.NewRequest(http.MethodPost, "/Playlists/"+id, io.NopCloser(strings.NewReader("")))
+	req.ContentLength = -1
+	req.Header.Set("Authorization", `MediaBrowser Client="Jellyfin Web", Device="Firefox", DeviceId="dev1", Version="10.11.0", Token="`+tok+`"`)
+	chunked := httptest.NewRecorder()
+	h.handler.ServeHTTP(chunked, req)
+	if chunked.Code != http.StatusNoContent {
+		t.Fatalf("empty chunked update: %d %s", chunked.Code, chunked.Body.String())
 	}
 	bob := h.login("Living Room", "bob-pass")
 	if rec := h.do(http.MethodPost, "/Playlists/"+id, bob, map[string]any{"Name": "Bob's"}); rec.Code != http.StatusNotFound {
