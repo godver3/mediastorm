@@ -346,6 +346,9 @@ func decodePlaybackInfoRequest(body []byte) playbackInfoRequest {
 		EnableDirectPlay:    boolField("EnableDirectPlay"),
 		EnableDirectStream:  boolField("EnableDirectStream"),
 		EnableTranscoding:   boolField("EnableTranscoding"),
+		AllowVideoCopy:      boolField("AllowVideoStreamCopy"),
+		AllowAudioCopy:      boolField("AllowAudioStreamCopy"),
+		IsPlayback:          boolField("IsPlayback"),
 	}
 	if v, ok := field("DeviceProfile"); ok {
 		req.DeviceProfile = v

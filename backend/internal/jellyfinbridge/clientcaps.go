@@ -29,6 +29,12 @@ type hlsClientCaps struct {
 	// ForceVideoCopy / ForceAudioCopy: Disable Video / Audio Transcoding.
 	ForceVideoCopy bool `json:"forceVideoCopy,omitempty"`
 	ForceAudioCopy bool `json:"forceAudioCopy,omitempty"`
+	// NoAudioCopy converts the audio, AAC too (the client disallowed audio
+	// stream copy, or its profile rules the track out).
+	NoAudioCopy bool `json:"noAudioCopy,omitempty"`
+	// MaxVideoBitrate caps the video bitrate of an encode (bit/s, from the
+	// client's MaxStreamingBitrate).
+	MaxVideoBitrate int64 `json:"maxVideoBitrate,omitempty"`
 }
 
 func splitCodecs(list string) []string {
@@ -207,15 +213,22 @@ func (s *Server) transcodeAllow(ctx context.Context) context.Context {
 
 // clientCapsParam is the clientCaps value for an HLS start, or "" to let
 // mediastorm fall back to its defaults (H.264 copy, everything else
-// transcoded). A play session that failed with a copy, or a request that
-// disallowed stream copy, gets no caps.
+// transcoded). A play session that failed with a copy gets no caps.
 func (s *Server) clientCapsParam(sess *playSession, status *playback.PrequeueStatusResponse, audio int) string {
+	return s.clientCapsFor(sess, status, audio, hlsOptions{})
+}
+
+// clientCapsFor is clientCapsParam for a TranscodingUrl's options: a URL that
+// disallows video copy transcodes like a failed copy, one that disallows
+// audio copy converts the audio, and a bitrate limit caps the encode.
+func (s *Server) clientCapsFor(sess *playSession, status *playback.PrequeueStatusResponse, audio int, opts hlsOptions) string {
 	sess.mu.Lock()
-	caps, failed := sess.caps, sess.copyFailed
+	caps, failed := sess.caps, sess.copyFailed || opts.noVideoCopy
 	sess.mu.Unlock()
 	cfg := s.settings()
 	forceVideo, forceAudio := cfg.VideoCopyOnly(), cfg.AudioCopyOnly()
-	if !forceVideo && !forceAudio {
+	bitrate := videoBitrateCap(bitrateStep(opts.maxBitrate))
+	if !forceVideo && !forceAudio && !opts.noAudioCopy && bitrate == 0 {
 		if failed {
 			return `{"noVideoCopy":true}`
 		}
@@ -236,6 +249,11 @@ func (s *Server) clientCapsParam(sess *playSession, status *playback.PrequeueSta
 	// audio setting applies either way.
 	copied.ForceVideoCopy, copied.ForceAudioCopy = forceVideo, forceAudio
 	copied.NoVideoCopy = failed && !forceVideo
+	if opts.noAudioCopy && !forceAudio {
+		// AAC too: the audio is converted, not just kept to AAC.
+		copied.TSAudio, copied.FMP4Audio, copied.NoAudioCopy = nil, nil, true
+	}
+	copied.MaxVideoBitrate = bitrate
 	raw, err := json.Marshal(copied)
 	if err != nil {
 		return ""
@@ -252,12 +270,13 @@ func copyFailureKey(p *principal, sess *playSession) string {
 }
 
 // applyClientCaps records what the client plays inside HLS for the play
-// session, and whether stream copy is off for it: the request disallowed
-// it (clients retry that way after an error), or a copy of this item
-// failed on this device recently.
+// session, and whether stream copy is off for it: a copy of this item failed
+// on this device recently. A request that disallows stream copy (clients
+// retry that way after an error) gets a TranscodingUrl that says so
+// (hlsOptions); the session's other streams keep copying.
 func (s *Server) applyClientCaps(p *principal, sess *playSession, req playbackInfoRequest) {
 	caps := capsFromProfile(req.DeviceProfile)
-	failed := req.AllowVideoCopy != nil && !*req.AllowVideoCopy
+	failed := false
 	if at, ok := s.copyFailures.Load(copyFailureKey(p, sess)); ok && time.Since(at.(time.Time)) < copyFailureTTL {
 		failed = true
 	}
@@ -273,7 +292,12 @@ func (s *Server) applyClientCaps(p *principal, sess *playSession, req playbackIn
 }
 
 // noteCopyFailure remembers a playback failure of a copied stream.
+// A stream that failed on the bridge's side, with a switch still possible,
+// is the source's failure: the retry switches the release (failedStreamRetry).
 func (s *Server) noteCopyFailure(p *principal, sess *playSession) {
+	if failed, ok := s.failedStream(p, sess.ItemID); ok && failed == sess && s.canSwitch(sess) {
+		return
+	}
 	sess.mu.Lock()
 	hlsID := sess.currentHLS
 	sess.mu.Unlock()

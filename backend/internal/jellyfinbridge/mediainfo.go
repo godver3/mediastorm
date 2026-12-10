@@ -24,6 +24,7 @@ type mediaProbe struct {
 	path            string
 	DurationSeconds float64 `json:"durationSeconds"`
 	FormatBitRate   int64   `json:"formatBitRate"`
+	FormatName      string  `json:"formatName"`
 	VideoStreams    []struct {
 		Index          int    `json:"index"`
 		CodecName      string `json:"codecName"`

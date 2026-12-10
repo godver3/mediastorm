@@ -36,6 +36,12 @@ type HLSClientCaps struct {
 	// cannot be copied plays as an ordinary web session (its own transcode,
 	// seeks by new sessions) instead of the stable compatibility transcode.
 	WebFallback bool `json:"webFallback,omitempty"`
+	// NoAudioCopy converts the audio to AAC, also AAC (the client disallowed
+	// audio stream copy, or its profile rules the track out).
+	NoAudioCopy bool `json:"noAudioCopy,omitempty"`
+	// MaxVideoBitrate caps the video bitrate (bit/s) of the session's
+	// encode: the client's streaming limit. A copy is not affected.
+	MaxVideoBitrate int64 `json:"maxVideoBitrate,omitempty"`
 }
 
 func (c *HLSClientCaps) forceVideoCopy() bool { return c != nil && c.ForceVideoCopy }
@@ -422,48 +428,6 @@ func stableCopyEligible(probe *UnifiedProbeResult, hasDV bool, dvProfile string,
 		return stableCopyPlan{}, false
 	}
 	return planStableCopy(probe, hasDV, dvProfile, hasHDR, caps)
-}
-
-// passesAudio reports whether a stable copy session's client plays codec
-// unconverted in the session's container.
-func (session *HLSSession) passesAudio(codec string) bool {
-	if session.audioTranscodingDisabled() {
-		return true
-	}
-	return slices.Contains(session.CopyPlan.copyAudioCodecs(session.ClientCaps), codec)
-}
-
-// stableCopyAudioNeedsAAC reports whether a stable copy session converts the
-// selected audio to AAC: a codec the client does not play, or, for the /watch
-// web player, AAC with more channels than it declared (two: MSE plays
-// multichannel AAC unreliably; an unknown count counts as more). Other clients
-// (the Jellyfin bridge) keep their AAC copied, as before.
-func stableCopyAudioNeedsAAC(selected audioStreamInfo, session *HLSSession) bool {
-	if selected.Codec != "aac" {
-		return !session.passesAudio(selected.Codec)
-	}
-	caps := session.ClientCaps
-	if session.audioTranscodingDisabled() || !caps.webFallback() || caps.MaxAudioChannels <= 0 {
-		return false
-	}
-	return selected.Channels <= 0 || selected.Channels > caps.MaxAudioChannels
-}
-
-// audioTranscodingDisabled reports whether the session must keep its audio
-// as it is ("Disable Audio Transcoding": server-wide, or the Jellyfin bridge's).
-func (session *HLSSession) audioTranscodingDisabled() bool {
-	return session != nil && (session.NoAudioEncode || session.ClientCaps.forceAudioCopy())
-}
-
-// audioUnfitForSegments tells whether an audio codec cannot be stored in HLS
-// segments (fMP4 or MPEG-TS) as it is, so it is converted even with audio
-// transcoding disabled: Blu-ray and DVD PCM.
-func audioUnfitForSegments(codec string) bool {
-	switch strings.ToLower(strings.TrimSpace(codec)) {
-	case "pcm_bluray", "pcm_dvd":
-		return true
-	}
-	return false
 }
 
 // errTranscodingDisabled marks a session refused because transcoding is

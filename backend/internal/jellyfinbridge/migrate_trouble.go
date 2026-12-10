@@ -29,6 +29,7 @@ func (s *Server) checkSourceTrouble(sess *playSession, hlsID string) {
 	}
 	if s.deps.SourceFailure != nil {
 		if reason, failed := s.deps.SourceFailure(status.StreamPath); failed {
+			s.noteStreamFailure(sess)
 			s.noteSourceTrouble(sess, "source failure: "+reason, true)
 			return
 		}
@@ -39,6 +40,11 @@ func (s *Server) checkSourceTrouble(sess *playSession, hlsID string) {
 	health, ok := s.deps.HLSSourceHealth(hlsID)
 	if !ok {
 		return
+	}
+	if health.ContentFailure != "" || health.UpstreamStatus != 0 || health.FatalError != "" || health.RecoveryExhausted ||
+		health.SourceBlockedFor >= sourceBlockedStall {
+		// Also while settling, where it is no stall yet (failedStreamRetry).
+		s.noteStreamFailure(sess)
 	}
 	switch {
 	case health.ContentFailure != "":
@@ -104,6 +110,10 @@ func (s *Server) noteSegmentResult(sess *playSession, hlsID, file string, status
 		stalls = len(sess.stalls)
 	}
 	sess.mu.Unlock()
+	if status >= 400 {
+		// Also while settling, where it is no stall (failedStreamRetry).
+		s.noteStreamFailure(sess)
+	}
 	if stalls >= segmentStallsToAct {
 		s.noteSourceTrouble(sess, strconv.Itoa(stalls)+" segments stalled", false)
 	}
@@ -263,7 +273,25 @@ func (s *Server) switchingFrom(sess *playSession) bool {
 	return rec != nil && rec.sess == sess && (rec.injected || rec.terminal)
 }
 
-// --- handing over -----------------------------------------------------------
+// sourceTroubleRetry says whether the item's stream on the caller's device
+// is in trouble the bridge knows of: a replacement being prepared or ready,
+// a failure it injected, a source broken for good. A client retrying then
+// (jellyfin-web disallows stream copy, then audio copy, then gives up) reacts
+// to that, not to a copy it cannot play, and keeps getting copied streams,
+// as long as a switch can still come: a broken source with no release or
+// switch left keeps the client's fallback, so it can give up.
+func (s *Server) sourceTroubleRetry(p *principal, itemID string) bool {
+	s.migrationMu.Lock()
+	defer s.migrationMu.Unlock()
+	rec := s.migrationLocked(migrationKey(p.Profile.ID, p.Client.DeviceID, itemID))
+	return rec != nil && (rec.preparing || rec.next != nil || rec.injected || (rec.terminal && rec.switchesLeft()))
+}
+
+// switchesLeft says whether the record may switch again: below the switch
+// limit and not out of releases. Callers hold migrationMu.
+func (rec *migration) switchesLeft() bool {
+	return rec.switches < maxMigrationSwitches && !(rec.exhausted && time.Since(rec.exhaustedAt) <= migrationRetryAfter)
+}
 
 // migrateOnPlaybackInfo hands out the prepared replacement, if any, as a new
 // play session. It is called for the automatic version and preset versions;
@@ -286,7 +314,7 @@ func (s *Server) migrateOnPlaybackInfo(ctx context.Context, p *principal, itemID
 			status, probe := h.sess.status, h.sess.probe
 			h.sess.mu.Unlock()
 			mapRequestTracks(req, nil, h.from, h.fromProbe, status, probe)
-			req.AllowVideoCopy = nil
+			req.ignoreCopyFallback()
 			return h.sess, 0
 		}
 	}
@@ -371,7 +399,7 @@ func (s *Server) migrateOnPlaybackInfo(ctx context.Context, p *principal, itemID
 	}
 	if old != nil {
 		old.mu.Lock()
-		sess.caps = old.caps
+		sess.caps, sess.profile = old.caps, old.profile
 		sess.audioPick.picked, sess.subtitlePick.picked = old.audioPick.picked, old.subtitlePick.picked
 		old.mu.Unlock()
 	}
@@ -389,7 +417,7 @@ func (s *Server) migrateOnPlaybackInfo(ctx context.Context, p *principal, itemID
 	}
 	// The client disallowing stream copy is its reaction to the failure the
 	// bridge injected, not to a copy that failed.
-	req.AllowVideoCopy = nil
+	req.ignoreCopyFallback()
 
 	now := time.Now()
 	rec.switches++

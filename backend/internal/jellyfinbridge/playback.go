@@ -63,6 +63,9 @@ type playSession struct {
 	// PlaybackInfo handed out; only picks are remembered per series.
 	audioPick    pickState
 	subtitlePick pickState
+	// profile is the DeviceProfile the session was last handed out with: the
+	// copy restrictions are worked out from it when an HLS stream starts.
+	profile json.RawMessage
 
 	// Release switching (migrate.go): when each HLS session was created, the
 	// running direct streams (cut when switching), and the segment stalls
@@ -226,6 +229,8 @@ type playbackInfoRequest struct {
 	EnableDirectStream  *bool           `json:"EnableDirectStream"`
 	EnableTranscoding   *bool           `json:"EnableTranscoding"`
 	AllowVideoCopy      *bool           `json:"AllowVideoStreamCopy"`
+	AllowAudioCopy      *bool           `json:"AllowAudioStreamCopy"`
+	IsPlayback          *bool           `json:"IsPlayback"`
 	DeviceProfile       json.RawMessage `json:"DeviceProfile"`
 }
 
@@ -259,6 +264,7 @@ func (s *Server) handlePlaybackInfo(w http.ResponseWriter, r *http.Request) {
 	if req.MediaSourceID == "" {
 		req.MediaSourceID = queryValue(r, "MediaSourceId")
 	}
+	applyPlaybackInfoQuery(r, &req)
 
 	itemID := normalizeID(pathVar(r, "id"))
 	s.clearStopped(p.Profile.ID, itemID) // started again after a stop
@@ -334,7 +340,11 @@ func (s *Server) vodPlaybackInfo(w http.ResponseWriter, r *http.Request, p *prin
 	var sess *playSession
 	var handoverWait time.Duration
 	if !isRelease {
+		s.failedStreamRetry(p, itemID, &req)
 		sess, handoverWait = s.migrateOnPlaybackInfo(r.Context(), p, itemID, ref, autoSourceID, preset.ID, &req)
+	}
+	if s.sourceTroubleRetry(p, itemID) {
+		req.ignoreCopyFallback()
 	}
 	// Reuse a resolved stream for the same item (clients call PlaybackInfo
 	// again when switching audio/subtitle tracks or after a seek).

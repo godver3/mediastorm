@@ -292,6 +292,29 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 	if p.Client.DeviceID != "" {
 		q.Set("DeviceId", p.Client.DeviceID)
 	}
+	// What keeps the client from playing the file as it is, and what the
+	// HLS stream may copy (see hlsOptions).
+	profile := parseClientProfile(req.DeviceProfile)
+	if profile != nil {
+		sess.mu.Lock()
+		sess.profile = req.DeviceProfile
+		sess.mu.Unlock()
+	}
+	container := streamContainer(status, probe)
+	facts := factsFromStreams(streams, container, audio)
+	facts.estimateVideoBitrate(streams, sourceBitrate(status, probe))
+	reasons := profile.directPlayReasons(facts)
+	limit := req.bitrateLimit(profile)
+	if limit > 0 && limitedBitrate(status, probe) > limit {
+		reasons = append(reasons, "ContainerBitrateExceedsLimit")
+	}
+	opts := hlsOptions{
+		noVideoCopy: req.AllowVideoCopy != nil && !*req.AllowVideoCopy,
+		noAudioCopy: req.AllowAudioCopy != nil && !*req.AllowAudioCopy,
+		maxBitrate:  limit,
+		reasons:     reasons,
+	}
+	opts.encode(q)
 
 	for i := range streams {
 		st := &streams[i]
@@ -337,7 +360,7 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 		Protocol:               "File",
 		ID:                     sess.MediaSourceID,
 		Type:                   "Default",
-		Container:              containerFromPath(status),
+		Container:              firstNonEmpty(container, "mkv"), // unknown: Jellyfin's usual
 		Name:                   name,
 		IsRemote:               false,
 		RunTimeTicks:           runtime,
@@ -370,16 +393,34 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 		source.DefaultSubtitleStreamIndex = intPtr(subtitle)
 	}
 	source.HasSegments = mightHaveSegments(sess, probe)
-	if s.directPlayAllowed(r, status, req, probe.videoCodec(), audio) {
+	if len(reasons) == 0 && s.directPlayAllowed(r, status, req, probe.videoCodec(), audio) {
 		source.SupportsDirectPlay = true
-		source.SupportsDirectStream = true
+		// As on the server, a client that disallows direct streams or
+		// video stream copy gets neither.
+		source.SupportsDirectStream = (req.EnableDirectStream == nil || *req.EnableDirectStream) && !opts.noVideoCopy
+	}
+	if req.EnableTranscoding != nil && !*req.EnableTranscoding {
+		source.SupportsTranscoding = false
+		source.TranscodingURL, source.TranscodingSubProtocol, source.TranscodingContainer = "", "", ""
 	}
 	return source
 }
 
+// streamContainer is the stream's container: from the file name, else from
+// the probe ("" when neither tells).
+func streamContainer(status *playback.PrequeueStatusResponse, probe *mediaProbe) string {
+	if c := containerFromPath(status); c != "" {
+		return c
+	}
+	if probe != nil {
+		return containerFromFormat(probe.FormatName)
+	}
+	return ""
+}
+
 func containerFromPath(status *playback.PrequeueStatusResponse) string {
 	if status == nil {
-		return "mkv"
+		return ""
 	}
 	path := strings.ToLower(firstNonEmpty(status.DisplayName, status.StreamPath))
 	if i := strings.Index(path, "?"); i >= 0 {
@@ -390,7 +431,7 @@ func containerFromPath(status *playback.PrequeueStatusResponse) string {
 			return ext
 		}
 	}
-	return "mkv"
+	return ""
 }
 
 // mediaStreamsFromStatus maps prequeue track info to Jellyfin MediaStreams.
@@ -401,7 +442,8 @@ func mediaStreamsFromStatus(status *playback.PrequeueStatusResponse) []dto.Media
 	if status == nil {
 		return streams
 	}
-	video := dto.MediaStream{Type: "Video", Index: 0, Codec: "h264", DisplayTitle: "Video", IsDefault: true}
+	// The codec stays unknown until the stream is probed (applyProbe).
+	video := dto.MediaStream{Type: "Video", Index: 0, DisplayTitle: "Video", IsDefault: true}
 	switch {
 	case status.HasDolbyVision:
 		video.VideoRange, video.VideoRangeType, video.DisplayTitle = "HDR", dvRangeType(status), "Dolby Vision"

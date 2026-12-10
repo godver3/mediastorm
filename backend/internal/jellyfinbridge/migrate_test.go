@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +32,7 @@ type migrationFixture struct {
 	resolveGate  chan struct{} // resolves wait for it (nil: no wait)
 	resolves     []map[string]any
 	started      []string // HLS starts: path|audioTrack
+	startCaps    []string // HLS starts: clientCaps
 	stopped      []string
 	adopted      []map[string]any
 	goodDur      float64
@@ -114,6 +116,7 @@ func newMigrationFixture(t *testing.T, client string) *migrationFixture {
 		path := r.URL.Query().Get("path")
 		f.mu.Lock()
 		f.started = append(f.started, path+"|"+r.URL.Query().Get("audioTrack"))
+		f.startCaps = append(f.startCaps, r.URL.Query().Get("clientCaps"))
 		n := len(f.started)
 		f.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"sessionId": strings.TrimSuffix(strings.TrimPrefix(path, "/webdav/"), ".mkv") + strconv.Itoa(n), "playlistUrl": "/video/hls/x/stream.m3u8", "duration": 5400.0})
@@ -1170,5 +1173,205 @@ func TestReplacementCopyableForTheDevice(t *testing.T) {
 	waitMigration(t, h, pl.sess, prepared)
 	if rec, _ := recordOf(h, pl.sess); rec.next != nil {
 		t.Fatalf("copy only: switched to %q, which the device cannot play without transcoding", rec.nextRel.Title)
+	}
+}
+
+// jellyfin-web answers any playback error, the segment failure the bridge
+// injects for a switch included, by asking again without video copy, then
+// without audio copy as well, and gives up once the URL says both. Those
+// retries are about the source, not the copy: while a replacement is being
+// prepared the release keeps being copied, the replacement is copied too and
+// its URL leaves the client all its retries. A copy that then fails on the
+// replacement is the client's: its retry transcodes.
+func TestReleaseSwitchKeepsStreamCopy(t *testing.T) {
+	const client = "Jellyfin Web"
+	f := newMigrationFixture(t, client)
+	h := f.h
+	pl := f.play(t, client, 1800)
+	info, item, tok := pl.info, pl.item, pl.tok
+	src := info.MediaSources[0]
+	if code := pl.segment(0); code != http.StatusOK {
+		t.Fatalf("healthy segment = %d", code)
+	}
+	retry := func(audio int, audioCopy bool) dto.PlaybackInfoResponse {
+		t.Helper()
+		body := map[string]any{"MediaSourceId": src.ID, "StartTimeTicks": int64(1830) * ticksPerSecond, "AudioStreamIndex": audio, "IsPlayback": true,
+			"EnableDirectPlay": false, "EnableDirectStream": false, "AllowVideoStreamCopy": false}
+		if !audioCopy {
+			body["AllowAudioStreamCopy"] = false
+		}
+		return decode[dto.PlaybackInfoResponse](t, h.doWithClient(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, client, body))
+	}
+	markers := func(u string) bool {
+		u = strings.ToLower(u)
+		return strings.Contains(u, "allowvideostreamcopy=false") || strings.Contains(u, "allowaudiostreamcopy=false")
+	}
+
+	// A replacement is being prepared: the release stays, copied.
+	key := migrationKey(pl.sess.ProfileID, pl.sess.DeviceID, pl.sess.ItemID)
+	h.srv.migrationMu.Lock()
+	h.srv.migrationLocked(key)
+	h.srv.migrations[key] = &migration{sess: pl.sess, preparing: true, done: make(chan struct{}), at: time.Now()}
+	h.srv.migrationMu.Unlock()
+	during := retry(1, false)
+	if during.PlaySessionID != info.PlaySessionID || markers(during.MediaSources[0].TranscodingURL) {
+		t.Fatalf("retry while preparing: session %q (was %q), URL %q", during.PlaySessionID, info.PlaySessionID, during.MediaSources[0].TranscodingURL)
+	}
+	forgetMigrations(h)
+
+	// The release breaks and the replacement is ready: its segments fail,
+	// and the retry gets the replacement, copied.
+	f.breakRelease("/webdav/bad.mkv")
+	var code int
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if code = pl.segment(1); code == http.StatusServiceUnavailable {
+			break
+		}
+	}
+	if code != http.StatusServiceUnavailable {
+		t.Fatalf("segment after the replacement got ready = %d, want 503", code)
+	}
+	switched := retry(1, false)
+	next := switched.MediaSources[0]
+	if switched.PlaySessionID == info.PlaySessionID || markers(next.TranscodingURL) {
+		t.Fatalf("replacement: session %q, URL %q", switched.PlaySessionID, next.TranscodingURL)
+	}
+	if rec := h.doWithClient(http.MethodGet, next.TranscodingURL, "", client, nil); rec.Code != http.StatusFound {
+		t.Fatalf("replacement master = %d", rec.Code)
+	}
+	f.mu.Lock()
+	started, caps := append([]string(nil), f.started...), append([]string(nil), f.startCaps...)
+	f.mu.Unlock()
+	if len(started) != 2 || started[1] != "/webdav/good.mkv|2" || strings.Contains(caps[1], "noVideoCopy") {
+		t.Fatalf("HLS starts %v with caps %q, want the replacement copied", started, caps)
+	}
+
+	// Later, the replacement's copy fails on the client: that retry is the
+	// copy's, and transcodes.
+	h.srv.migrationMu.Lock()
+	if rec := h.srv.migrations[key]; rec != nil {
+		rec.handover = nil
+	}
+	h.srv.migrationMu.Unlock()
+	fallback := retry(2, true) // the replacement's English track
+	if fallback.PlaySessionID != switched.PlaySessionID || !strings.Contains(strings.ToLower(fallback.MediaSources[0].TranscodingURL), "allowvideostreamcopy=false") {
+		t.Fatalf("retry on the replacement: session %q (replacement %q), URL %q", fallback.PlaySessionID, switched.PlaySessionID, fallback.MediaSources[0].TranscodingURL)
+	}
+	if rec := h.doWithClient(http.MethodGet, fallback.MediaSources[0].TranscodingURL, "", client, nil); rec.Code != http.StatusFound {
+		t.Fatalf("fallback master = %d", rec.Code)
+	}
+	f.mu.Lock()
+	started, caps = append([]string(nil), f.started...), append([]string(nil), f.startCaps...)
+	f.mu.Unlock()
+	if len(started) != 3 || started[2] != "/webdav/good.mkv|2" || !strings.Contains(caps[2], `"noVideoCopy":true`) {
+		t.Fatalf("HLS starts %v with caps %q, want the replacement transcoded", started, caps)
+	}
+}
+
+// The source fails while the stream starts (within the start-up grace, so
+// no stall counts and nothing is prepared). jellyfin-web retries without
+// video copy, then without audio copy, then gives up. The retry switches the
+// release instead: the client gets the replacement, copied, and the URL has
+// no markers, so the client keeps its retries for it. With no switch left,
+// the markers stay and the client can give up.
+func TestFailureWhileStartingSwitchesOnRetry(t *testing.T) {
+	const client = "Jellyfin Web"
+	f := newMigrationFixture(t, client)
+	h := f.h
+	pl := f.play(t, client, 1800)
+	info, item, tok := pl.info, pl.item, pl.tok
+	src := info.MediaSources[0]
+	var failSegments atomic.Bool
+	segment := h.srv.deps.Handlers.HLSSegment
+	h.srv.deps.Handlers.HLSSegment = func(w http.ResponseWriter, r *http.Request) {
+		if failSegments.Load() {
+			http.Error(w, "ffmpeg exited", http.StatusInternalServerError)
+			return
+		}
+		segment(w, r)
+	}
+	// A seek restarts FFmpeg; its segments fail right away.
+	pl.sess.mu.Lock()
+	pl.sess.seekAt = time.Now()
+	pl.sess.mu.Unlock()
+	failSegments.Store(true)
+	if code := pl.segment(900); code != http.StatusInternalServerError {
+		t.Fatalf("failing segment = %d", code)
+	}
+	if code := pl.segment(900); code != http.StatusInternalServerError {
+		t.Fatalf("failing segment = %d", code)
+	}
+	if _, ok := recordOf(h, pl.sess); ok {
+		t.Fatal("a failure while settling started a preparation by itself")
+	}
+	markers := func(u string) bool {
+		u = strings.ToLower(u)
+		return strings.Contains(u, "allowvideostreamcopy=false") || strings.Contains(u, "allowaudiostreamcopy=false")
+	}
+	retry := func() dto.PlaybackInfoResponse {
+		t.Helper()
+		return decode[dto.PlaybackInfoResponse](t, h.doWithClient(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, client, map[string]any{
+			"MediaSourceId": src.ID, "StartTimeTicks": int64(1800) * ticksPerSecond, "AudioStreamIndex": 1, "IsPlayback": true,
+			"EnableDirectPlay": false, "EnableDirectStream": false, "AllowVideoStreamCopy": false}))
+	}
+	switched := retry()
+	next := switched.MediaSources[0]
+	if switched.PlaySessionID == info.PlaySessionID || markers(next.TranscodingURL) {
+		t.Fatalf("retry: session %q (was %q), URL %q; want the replacement without markers", switched.PlaySessionID, info.PlaySessionID, next.TranscodingURL)
+	}
+	failSegments.Store(false)
+	if rec := h.doWithClient(http.MethodGet, next.TranscodingURL, "", client, nil); rec.Code != http.StatusFound {
+		t.Fatalf("replacement master = %d", rec.Code)
+	}
+	f.mu.Lock()
+	started, caps := append([]string(nil), f.started...), append([]string(nil), f.startCaps...)
+	f.mu.Unlock()
+	if len(started) != 2 || !strings.HasPrefix(started[1], "/webdav/good.mkv|") || strings.Contains(caps[1], "noVideoCopy") {
+		t.Fatalf("HLS starts %v with caps %q, want the replacement copied", started, caps)
+	}
+
+	// The replacement fails the same way, but no switch is left: the retry
+	// keeps the client's fallback.
+	next2, _ := h.srv.plays.get(switched.PlaySessionID)
+	h.srv.migrationMu.Lock()
+	if rec := h.srv.migrations[migrationKey(next2.ProfileID, next2.DeviceID, next2.ItemID)]; rec != nil {
+		rec.switches, rec.handover = maxMigrationSwitches, nil
+	}
+	h.srv.migrationMu.Unlock()
+	failSegments.Store(true)
+	location := h.doWithClient(http.MethodGet, next.TranscodingURL, "", client, nil).Header().Get("Location")
+	if code := h.doWithClient(http.MethodGet, segmentURL(location, 0, tok), "", client, nil).Code; code != http.StatusInternalServerError {
+		t.Fatalf("failing segment = %d", code)
+	}
+	last := retry()
+	if last.PlaySessionID != switched.PlaySessionID || !markers(last.MediaSources[0].TranscodingURL) {
+		t.Fatalf("retry without switches left: session %q (replacement %q), URL %q", last.PlaySessionID, switched.PlaySessionID, last.MediaSources[0].TranscodingURL)
+	}
+}
+
+// A client reporting its stream failed after the bridge saw the source fail
+// (here while the stream started) is not held against the copy while a
+// switch can still come; a failure the bridge did not see is.
+func TestSourceFailureIsNoCopyFailure(t *testing.T) {
+	const client = "Jellyfin Web"
+	f := newMigrationFixture(t, client)
+	h := f.h
+	h.srv.deps.StreamPlan = func(string) (StreamPlan, bool) { return StreamPlan{VideoCopied: true}, true }
+	stop := func(pl *playing) {
+		t.Helper()
+		f.report(pl.tok, client, "stopped", map[string]any{"ItemId": pl.item, "PlaySessionId": pl.info.PlaySessionID, "MediaSourceId": pl.info.MediaSources[0].ID,
+			"PositionTicks": int64(60) * ticksPerSecond, "Failed": true})
+	}
+	pl := f.play(t, client, 60)
+	h.srv.noteStreamFailure(pl.sess)
+	stop(pl)
+	if _, failed := h.srv.copyFailures.Load(copyFailureKey(pl.sess.owner, pl.sess)); failed {
+		t.Fatal("a source failure was taken for a copy failure")
+	}
+
+	pl = f.play(t, client, 60)
+	stop(pl)
+	if _, failed := h.srv.copyFailures.Load(copyFailureKey(pl.sess.owner, pl.sess)); !failed {
+		t.Fatal("a failed copy was not remembered")
 	}
 }

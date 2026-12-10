@@ -1,6 +1,7 @@
 package jellyfinbridge
 
 import (
+	"crypto/rand"
 	"net"
 	"net/http"
 	"runtime"
@@ -73,6 +74,9 @@ func (s *Server) handleBitrateTest(w http.ResponseWriter, r *http.Request) {
 		if remaining < n {
 			n = remaining
 		}
+		// Random bytes, as on the server: zeros compress, and a compressing
+		// proxy would make the link look much faster than it is.
+		_, _ = rand.Read(buf[:n])
 		if _, err := w.Write(buf[:n]); err != nil {
 			return
 		}

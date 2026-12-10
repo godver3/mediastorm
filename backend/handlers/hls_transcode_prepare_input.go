@@ -122,6 +122,14 @@ func (tr *transcodeRun) prepareInput() (done bool) {
 			tr.session.mu.Unlock()
 		}
 	}
+	if !tr.forceAAC && tr.session.clientDisallowsAudioCopy() {
+		// The Jellyfin bridge's client disallowed audio stream copy: the
+		// audio is converted to AAC, AAC included.
+		tr.forceAAC = true
+		tr.session.mu.Lock()
+		tr.session.forceAAC = true
+		tr.session.mu.Unlock()
+	}
 
 	// For seeking to work with -c:v copy, we need a seekable input
 	// Check if we can get a direct HTTP URL instead of using a pipe

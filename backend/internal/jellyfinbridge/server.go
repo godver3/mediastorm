@@ -81,6 +81,9 @@ type Server struct {
 	// device and item (migrate.go).
 	migrationMu sync.Mutex
 	migrations  map[string]*migration
+	// streamFailures remembers, per profile, device and item, the last error
+	// seen on a play session's stream (failedStreamRetry).
+	streamFailures sync.Map
 
 	// presetChoices caches the presets offered in version pickers.
 	presetChoices presetChoiceCache
