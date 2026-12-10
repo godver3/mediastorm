@@ -180,6 +180,24 @@ func bridgeRecordingCommercials(service *recordings.Service) func(string) []mode
 	return service.Commercials
 }
 
+// bridgeRecordingPlayback lets the Jellyfin bridge report playback of
+// recordings (for "keep until watched" rules) when recording is available.
+func bridgeRecordingPlayback(service *recordings.Service) func(string, string, float64, float64) {
+	if service == nil {
+		return nil
+	}
+	return service.NoteRecordingPlayback
+}
+
+// bridgeRecordingWatched lets the Jellyfin bridge mark recordings played or
+// unplayed when recording is available.
+func bridgeRecordingWatched(service *recordings.Service) func(string, string, bool) error {
+	if service == nil {
+		return nil
+	}
+	return service.SetWatched
+}
+
 // bridgeRecordingFrame gives the Jellyfin bridge stills from recordings when
 // recording is available.
 func bridgeRecordingFrame(service *recordings.Service) func(context.Context, string, int) ([]byte, error) {

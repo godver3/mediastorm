@@ -27,6 +27,11 @@ type fakeRecordings struct {
 	rules   []models.RecordingRule
 	created []map[string]any
 	n       int
+
+	keepUpdates int // rule updates that set a keep
+	// defaultKeep is the server's default keep the handlers resolve "default"
+	// to (keep all when unset).
+	defaultKeep models.RecordingKeep
 }
 
 func (f *fakeRecordings) install(h *harness) {
@@ -37,6 +42,8 @@ func (f *fakeRecordings) install(h *harness) {
 		var out []models.Recording
 		for _, rec := range f.recs {
 			if rec.UserID == r.URL.Query().Get("profileId") {
+				keep := rec.Keep.Resolve(f.defaultKeep)
+				rec.EffectiveKeep = &keep
 				out = append(out, rec)
 			}
 		}
@@ -83,6 +90,8 @@ func (f *fakeRecordings) install(h *harness) {
 		var out []models.RecordingRule
 		for _, rule := range f.rules {
 			if rule.UserID == r.URL.Query().Get("profileId") {
+				keep := rule.Keep.RuleKeep().Resolve(f.defaultKeep)
+				rule.EffectiveKeep = &keep
 				out = append(out, rule)
 			}
 		}
@@ -143,7 +152,11 @@ func (f *fakeRecordings) install(h *harness) {
 		f.n++
 		rule := models.RecordingRule{ID: fmt.Sprintf("1111111-0000-0000-0000-%012d", f.n), UserID: in.ProfileID, MatchType: in.MatchType, Pattern: in.Pattern,
 			ChannelID: in.ChannelID, TvgID: in.TvgID, AllChannels: allChannels, NewOnly: in.NewOnly, Enabled: true,
-			PaddingBeforeSeconds: before, PaddingAfterSeconds: after}
+			PaddingBeforeSeconds: before, PaddingAfterSeconds: after,
+			Keep: models.RecordingKeep{Mode: models.RecordingKeepDefault}} // without a keep: the server's default
+		if in.Keep != nil {
+			rule.Keep = *in.Keep
+		}
 		f.rules = append(f.rules, rule)
 		writeJSON(w, http.StatusCreated, rule)
 	}
@@ -177,12 +190,21 @@ func (f *fakeRecordings) install(h *harness) {
 				if in.PaddingAfterSeconds != nil {
 					f.rules[i].PaddingAfterSeconds = *in.PaddingAfterSeconds
 				}
+				if in.Keep != nil {
+					f.rules[i].Keep = *in.Keep
+					f.keepUpdates++
+				}
 			}
 		}
 		w.WriteHeader(http.StatusOK)
 	}
 	hs.RecordingSettings = func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, models.RecordingSettings{PaddingBeforeSeconds: models.IntPtr(60), PaddingAfterSeconds: models.IntPtr(300)})
+	}
+	hs.RecordingStorage = func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		writeJSON(w, http.StatusOK, models.RecordingStorage{ProfileOnly: true, DefaultKeep: f.defaultKeep.Resolve(models.RecordingKeep{Mode: models.RecordingKeepAll})})
 	}
 }
 

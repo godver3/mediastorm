@@ -2,6 +2,7 @@ package jellyfinbridge
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -102,7 +103,7 @@ func (s *Server) handlePlayed(played bool) http.HandlerFunc {
 			writeError(w, http.StatusNotFound, "Item not found")
 			return
 		}
-		if ok && s.deps.History != nil {
+		if ok && (s.deps.History != nil || ref.Kind == refRecording) {
 			s.markPlayed(r.Context(), p, ref, played)
 			s.views.invalidate(p.Profile.ID)
 			s.invalidateUserState(p.Profile.ID)
@@ -115,6 +116,18 @@ func (s *Server) handlePlayed(played bool) http.HandlerFunc {
 }
 
 func (s *Server) markPlayed(ctx context.Context, p *principal, ref itemRef, played bool) {
+	if ref.Kind == refRecording {
+		// Recordings keep their own watched state (for "keep until watched").
+		if s.deps.RecordingWatched != nil && ref.Ctx.ProfileID == p.Profile.ID {
+			if err := s.deps.RecordingWatched(p.Profile.ID, ref.Source, played); err != nil {
+				log.Printf("[jellyfin-bridge] marking recording %s played: %v", ref.Source, err)
+			}
+		}
+		return
+	}
+	if s.deps.History == nil {
+		return
+	}
 	update := func(u models.WatchHistoryUpdate) {
 		u.Watched = &played
 		_, _ = s.deps.History.UpdateWatchHistory(p.Profile.ID, u)

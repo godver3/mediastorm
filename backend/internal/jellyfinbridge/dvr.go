@@ -150,6 +150,32 @@ func (s *Server) recordingPadding(ctx context.Context, p *principal) (int, int) 
 	return before, after
 }
 
+// serverDefaultKeep is the server's default keep, which rules created
+// without a keep of their own follow (keep all when it cannot be read).
+func (s *Server) serverDefaultKeep(ctx context.Context, p *principal) models.RecordingKeep {
+	all := models.RecordingKeep{Mode: models.RecordingKeepAll}
+	if s.deps.Handlers.RecordingStorage == nil {
+		return all
+	}
+	var storage models.RecordingStorage
+	q := url.Values{"profileId": {p.Profile.ID}}
+	if _, err := callJSON(s.deps.Handlers.RecordingStorage, internalRequest(ctx, p, http.MethodGet, "/api/live/recording-storage?"+q.Encode(), nil, nil), &storage); err != nil {
+		return all
+	}
+	return storage.DefaultKeep.Resolve(all)
+}
+
+// newRuleKeep is the keep for a series timer a client creates (or resumes):
+// the server's default, unless its KeepUpTo differs from what the timer
+// defaults reported for that (the client then asked for "the latest N", or
+// all for 0).
+func newRuleKeep(in timerRequest, serverDefault models.RecordingKeep) models.RecordingKeep {
+	if !in.KeepUpTo.set || max(in.KeepUpTo.value, 0) == keepUpTo(serverDefault) {
+		return models.RecordingKeep{Mode: models.RecordingKeepDefault}
+	}
+	return keepFromKeepUpTo(in.KeepUpTo.value)
+}
+
 // --- DTOs ------------------------------------------------------------------
 
 // timerInfo is Jellyfin's TimerInfoDto; the series fields make it the
@@ -231,7 +257,7 @@ func (s *Server) timerFor(ctx context.Context, p *principal, rec models.Recordin
 		ID: compactID(rec.ID), Type: "Timer", ServerID: s.serverID, ChannelName: rec.ChannelName,
 		Name: rec.Title, Overview: rec.Description, StartDate: &start, EndDate: &end, ServiceName: "mediastorm",
 		PrePaddingSeconds: rec.PaddingBeforeSeconds, PostPaddingSeconds: rec.PaddingAfterSeconds,
-		KeepUntil: "UntilDeleted", Status: timerStatus(rec.Status), SeriesTimerID: liveRuleID(rec.RuleID, rules),
+		KeepUntil: keepUntil(recordingKeep(rec)), Status: timerStatus(rec.Status), SeriesTimerID: liveRuleID(rec.RuleID, rules),
 		RunTimeTicks: int64Ptr(secondsToTicks(end.Sub(start).Seconds())),
 	}
 	if ch, ok := s.channelOf(ctx, p, rec.ChannelID, rec.TvgID); ok {
@@ -254,8 +280,8 @@ func (s *Server) seriesTimerFor(ctx context.Context, p *principal, rule models.R
 	t := timerInfo{
 		ID: compactID(rule.ID), Type: "SeriesTimer", ServerID: s.serverID, Name: seriesTimerName(rule), ServiceName: "mediastorm",
 		ChannelName: rule.ChannelName, PrePaddingSeconds: rule.PaddingBeforeSeconds, PostPaddingSeconds: rule.PaddingAfterSeconds,
-		KeepUntil: "UntilDeleted", RecordAnyTime: boolPtr(true), RecordAnyChannel: boolPtr(rule.AllChannels),
-		RecordNewOnly: boolPtr(rule.NewOnly), SkipEpisodesInLibrary: boolPtr(false), KeepUpTo: intPtr(0),
+		KeepUntil: keepUntil(ruleKeep(rule)), RecordAnyTime: boolPtr(true), RecordAnyChannel: boolPtr(rule.AllChannels),
+		RecordNewOnly: boolPtr(rule.NewOnly), SkipEpisodesInLibrary: boolPtr(false), KeepUpTo: intPtr(keepUpTo(ruleKeep(rule))),
 		Days: allDays, DayPattern: "Daily",
 	}
 	if !rule.AllChannels {
@@ -393,7 +419,7 @@ func (s *Server) recordingItem(ctx context.Context, p *principal, rec models.Rec
 		IsFolder: boolPtr(false), MediaType: dto.MediaTypeVideo, LocationType: dto.LocationFileSystem,
 		RunTimeTicks: int64Ptr(secondsToTicks(end.Sub(start).Seconds())), PlayAccess: "Full",
 		CanDelete: boolPtr(true), SortName: sortName(rec.Title),
-		UserData: &dto.UserItemData{Key: "recording:" + rec.ID, ItemID: id},
+		UserData: &dto.UserItemData{Key: "recording:" + rec.ID, ItemID: id, Played: rec.WatchedAt != nil, LastPlayedDate: rec.LastPlayedAt},
 		Status:   map[bool]string{true: "InProgress", false: "Completed"}[scheduled(rec)],
 	}
 	if scheduled(rec) {

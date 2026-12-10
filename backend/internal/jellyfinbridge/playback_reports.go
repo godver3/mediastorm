@@ -166,35 +166,18 @@ func (sess *playSession) recordState(rep playbackReport) {
 // recordProgress writes a progress heartbeat into mediastorm history (which
 // also drives Trakt/Simkl/... scrobbling).
 func (s *Server) recordProgress(ctx context.Context, p *principal, itemID string, sess *playSession, position float64, paused, ended bool) {
-	if s.deps.History == nil {
-		return
-	}
 	ref, ok := s.ids.get(itemID)
 	if !ok && sess != nil {
 		ref, ok = sess.Ref, true
 	}
-	if !ok || (ref.Kind != refMovie && ref.Kind != refEpisode && ref.Kind != refLocal) {
+	if ok && ref.Kind == refRecording {
+		s.recordRecordingProgress(ctx, p, itemID, sess, ref, position)
 		return
 	}
-	duration := 0.0
-	if sess != nil {
-		sess.mu.Lock()
-		duration = sess.duration
-		sess.mu.Unlock()
+	if s.deps.History == nil || !ok || (ref.Kind != refMovie && ref.Kind != refEpisode && ref.Kind != refLocal) {
+		return
 	}
-	if duration <= 0 {
-		// Reports without a live session (none sent, or it idled out) use
-		// the length of the stream last played for this item.
-		duration = s.knownDuration(p.Profile.ID, itemID)
-	}
-	// Only a measured length is remembered (items report it as their
-	// runtime); metadata runtimes are whole minutes.
-	s.rememberDuration(p.Profile.ID, itemID, duration)
-	if duration <= 0 {
-		if item, ok := s.itemByID(ctx, p, nil, itemID, false); ok && item.RunTimeTicks != nil {
-			duration = ticksToSeconds(*item.RunTimeTicks)
-		}
-	}
+	duration := s.progressDuration(ctx, p, itemID, sess)
 	update := models.PlaybackProgressUpdate{
 		Position:      position,
 		Duration:      duration,
@@ -237,6 +220,46 @@ func (s *Server) recordProgress(ctx context.Context, p *principal, itemID string
 		log.Printf("[jellyfin-bridge] progress for %s: %v", ref.Source, err)
 	}
 	s.invalidateUserState(p.Profile.ID)
+}
+
+// recordRecordingProgress tells mediastorm a profile is playing its own
+// recording (for "keep until watched" rules: watched from 90 %). Recordings
+// are not part of the watch history.
+func (s *Server) recordRecordingProgress(ctx context.Context, p *principal, itemID string, sess *playSession, ref itemRef, position float64) {
+	if s.deps.RecordingPlayback == nil || ref.Ctx.ProfileID != p.Profile.ID {
+		return
+	}
+	percent := 0.0
+	if duration := s.progressDuration(ctx, p, itemID, sess); duration > 0 {
+		percent = position / duration * 100
+	}
+	s.deps.RecordingPlayback(p.Profile.ID, ref.Source, position, percent)
+}
+
+// progressDuration is the length a progress report is measured against: the
+// playing stream's, else the one last measured for the item, else its
+// runtime.
+func (s *Server) progressDuration(ctx context.Context, p *principal, itemID string, sess *playSession) float64 {
+	duration := 0.0
+	if sess != nil {
+		sess.mu.Lock()
+		duration = sess.duration
+		sess.mu.Unlock()
+	}
+	if duration <= 0 {
+		// Reports without a live session (none sent, or it idled out) use
+		// the length of the stream last played for this item.
+		duration = s.knownDuration(p.Profile.ID, itemID)
+	}
+	// Only a measured length is remembered (items report it as their
+	// runtime); metadata runtimes are whole minutes.
+	s.rememberDuration(p.Profile.ID, itemID, duration)
+	if duration <= 0 {
+		if item, ok := s.itemByID(ctx, p, nil, itemID, false); ok && item.RunTimeTicks != nil {
+			duration = ticksToSeconds(*item.RunTimeTicks)
+		}
+	}
+	return duration
 }
 
 // reissueStopWindow is how long after PlaybackInfo handed a play session out

@@ -94,7 +94,7 @@ func (s *Server) handleUpdateTimer(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleUpdateSeriesTimer applies a client's changes to a recording rule:
-// padding and "new airings only".
+// padding, "new airings only" and how many recordings it keeps (KeepUpTo).
 func (s *Server) handleUpdateSeriesTimer(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	if !s.seriesTimerEditSupported(w, r, p) {
@@ -109,7 +109,7 @@ func (s *Server) handleUpdateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "Series timer not found")
 		return
 	}
-	body, _ := json.Marshal(ruleUpdate(p, in))
+	body, _ := json.Marshal(ruleUpdate(p, in, rule))
 	req := internalRequest(r.Context(), p, http.MethodPut, "/api/live/recording-rules/"+url.PathEscape(rule.ID), body, map[string]string{"ruleID": rule.ID})
 	if code, err := callJSON(s.deps.Handlers.RecordingRuleUpdate, req, nil); err != nil {
 		writeError(w, code, err.Error())
@@ -165,7 +165,7 @@ func (s *Server) recordingSegments(ctx context.Context, p *principal, sess *play
 
 // ruleUpdate is a client's series timer settings as a recording rule change:
 // padding and "new airings only".
-func ruleUpdate(p *principal, in timerRequest) models.UpdateRecordingRuleRequest {
+func ruleUpdate(p *principal, in timerRequest, rule models.RecordingRule) models.UpdateRecordingRuleRequest {
 	update := models.UpdateRecordingRuleRequest{ProfileID: p.Profile.ID, NewOnly: in.RecordNewOnly}
 	if in.PrePaddingSeconds != nil {
 		v := clampPadding(*in.PrePaddingSeconds)
@@ -174,6 +174,15 @@ func ruleUpdate(p *principal, in timerRequest) models.UpdateRecordingRuleRequest
 	if in.PostPaddingSeconds != nil {
 		v := clampPadding(*in.PostPaddingSeconds)
 		update.PaddingAfterSeconds = &v
+	}
+	// Clients post back the KeepUpTo they were given with every edit (that
+	// of the keep that applies, also the server default's), and it only says
+	// "the latest N" or "all": a rule following the default, or kept by
+	// days, until watched or until space is needed, changes only when the
+	// value does, and then to that keep of its own.
+	if in.KeepUpTo.set && max(in.KeepUpTo.value, 0) != keepUpTo(ruleKeep(rule)) {
+		keep := keepFromKeepUpTo(in.KeepUpTo.value)
+		update.Keep = &keep
 	}
 	return update
 }

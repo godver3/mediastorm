@@ -187,14 +187,17 @@ func (s *Server) handleTimer(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleTimerDefaults answers GET /LiveTv/Timers/Defaults?programId=: the
-// programme with the profile's padding, which the record buttons post back.
+// programme with the profile's padding and the server's default keep (what
+// a series timer created with these follows), which the record buttons post
+// back.
 func (s *Server) handleTimerDefaults(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	before, after := s.recordingPadding(r.Context(), p)
+	keep := s.serverDefaultKeep(r.Context(), p)
 	t := timerInfo{
 		ServerID: s.serverID, ServiceName: "mediastorm", PrePaddingSeconds: before, PostPaddingSeconds: after,
-		KeepUntil: "UntilDeleted", RecordAnyTime: boolPtr(false), RecordAnyChannel: boolPtr(false),
-		RecordNewOnly: boolPtr(false), SkipEpisodesInLibrary: boolPtr(false), KeepUpTo: intPtr(0), Days: allDays, DayPattern: "Daily",
+		KeepUntil: keepUntil(keep), RecordAnyTime: boolPtr(false), RecordAnyChannel: boolPtr(false),
+		RecordNewOnly: boolPtr(false), SkipEpisodesInLibrary: boolPtr(false), KeepUpTo: intPtr(keepUpTo(keep)), Days: allDays, DayPattern: "Daily",
 	}
 	if id := queryValue(r, "programId"); id != "" {
 		ref, ok := s.ids.get(id)
@@ -226,6 +229,7 @@ type timerRequest struct {
 	PostPaddingSeconds *int       `json:"PostPaddingSeconds"`
 	RecordAnyChannel   bool       `json:"RecordAnyChannel"`
 	RecordNewOnly      *bool      `json:"RecordNewOnly"` // nil: unchanged on edit
+	KeepUpTo           lenientInt `json:"KeepUpTo"`      // unset: unchanged on edit
 }
 
 // resolveTimer finds the channel and airing a timer request means: its
@@ -389,6 +393,9 @@ func (s *Server) handleCreateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		payload["matchType"], payload["pattern"], payload["allChannels"] = models.RecordingRuleMatchTitle, title, false
 		payload["channelId"], payload["tvgId"], payload["channelName"] = ch.ID, ch.TvgID, ch.Name
 	}
+	// The KeepUpTo the timer defaults reported (or none) follows the
+	// server's default keep; another value is a keep of the rule's own.
+	payload["keep"] = newRuleKeep(in, s.serverDefaultKeep(r.Context(), p))
 	if in.PrePaddingSeconds != nil {
 		payload["paddingBeforeSeconds"] = clampPadding(*in.PrePaddingSeconds)
 	}
@@ -418,8 +425,14 @@ func (s *Server) resumePausedSeriesTimer(w http.ResponseWriter, r *http.Request,
 			continue
 		}
 		enabled, newOnly := true, in.RecordNewOnly != nil && *in.RecordNewOnly
-		update := ruleUpdate(p, in)
+		update := ruleUpdate(p, in, rule)
 		update.Enabled, update.NewOnly = &enabled, &newOnly
+		// The client posts the timer defaults, as for a new rule, and its
+		// KeepUpTo says the keep as it would for one.
+		update.Keep = nil
+		if keep := newRuleKeep(in, s.serverDefaultKeep(r.Context(), p)); keep != rule.Keep.RuleKeep() {
+			update.Keep = &keep
+		}
 		// Padding the client leaves out gets the profile's defaults, as a
 		// newly created rule would, not the paused rule's old values.
 		if update.PaddingBeforeSeconds == nil || update.PaddingAfterSeconds == nil {

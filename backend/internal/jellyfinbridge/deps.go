@@ -121,6 +121,7 @@ type Handlers struct {
 	RecordingRuleDelete http.HandlerFunc // DELETE /api/live/recording-rules/{ruleID}
 	RecordingRuleUpdate http.HandlerFunc // PUT    /api/live/recording-rules/{ruleID}
 	RecordingSettings   http.HandlerFunc // GET    /api/live/recording-settings?profileId=
+	RecordingStorage    http.HandlerFunc // GET    /api/live/recording-storage?profileId= (the default keep)
 	RecordingStream     http.HandlerFunc // GET    /api/live/recordings/{recordingID}/stream
 	QualityPresets      http.HandlerFunc // GET /api/quality-presets (presets offered in version pickers)
 }
@@ -188,6 +189,14 @@ type Deps struct {
 	// configuration keeps them to itself).
 	PlaybackLanguages    func(profileID string) (PlaybackLanguages, error)
 	SetPlaybackLanguages func(profileID string, audio, subtitle, subtitleMode *string) error
+
+	// RecordingPlayback notes that a profile played its recording to position
+	// seconds, percent of the length the player knows (watched from 90 % of a
+	// finished recording; nil: playback is not tracked).
+	RecordingPlayback func(profileID, recordingID string, position, percent float64)
+	// RecordingWatched marks a profile's recording watched or unwatched (nil:
+	// recordings cannot be marked).
+	RecordingWatched func(profileID, recordingID string, watched bool) error
 
 	// SourceFailure reports the content failure (missing articles, zero
 	// fill, a corrupted file) mediastorm confirmed for a stream path within
