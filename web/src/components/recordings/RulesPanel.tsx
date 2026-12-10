@@ -5,12 +5,26 @@ import {
   createRegexRule,
   deleteRule,
   fetchRecordingSettings,
+  fetchRecordingStorage,
   fetchRules,
+  isStricterKeep,
+  KEEP_LABELS,
+  KEEP_MODES,
+  keepText,
+  MAX_KEEP_N,
   recordingKeys,
+  ruleKeepSummary,
   ruleSummary,
+  sameKeep,
   saveRecordingSettings,
+  sizeText,
+  storageSummary,
+  storageWarning,
   updateRule,
+  type RecordingKeep,
   type RecordingRule,
+  type RuleKeep,
+  type RuleKeepMode,
   type RuleUpdate,
 } from '@/api/recordings';
 import { Button, Dialog, EmptyState, ErrorState, errorMessage, Skeleton } from '@/components';
@@ -67,6 +81,10 @@ export function RulesPanel({
     queryKey: recordingKeys.settings(profileId),
     queryFn: ({ signal }) => fetchRecordingSettings(profileId, signal),
   });
+  const storage = useQuery({
+    queryKey: recordingKeys.storage(profileId),
+    queryFn: ({ signal }) => fetchRecordingStorage(profileId, signal),
+  });
   const invalidate = () => qc.invalidateQueries({ queryKey: recordingKeys.all(profileId) });
   const onError = (e: unknown) => onNotice(errorMessage(e), true);
 
@@ -77,8 +95,19 @@ export function RulesPanel({
       const key = recordingKeys.rules(profileId);
       await qc.cancelQueries({ queryKey: key });
       const prev = qc.getQueryData<RecordingRule[]>(key);
+      const def = storage.data?.defaultKeep;
       qc.setQueryData<RecordingRule[]>(key, (list) =>
-        list?.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+        list?.map((r) => {
+          if (r.id !== id) return r;
+          const next = { ...r, ...patch };
+          // The keep that applies until the server says: the default for "default".
+          if (patch.keep)
+            next.effectiveKeep =
+              patch.keep.mode === 'default'
+                ? (def ?? r.effectiveKeep)
+                : (patch.keep as RecordingKeep);
+          return next;
+        }),
       );
       return { prev };
     },
@@ -178,6 +207,7 @@ export function RulesPanel({
                     {rule.newOnly ? 'New episodes only' : 'Every airing'}
                     {(rule.paddingBeforeSeconds || rule.paddingAfterSeconds) > 0 &&
                       ` · −${toMin(rule.paddingBeforeSeconds)}/+${toMin(rule.paddingAfterSeconds)} min`}
+                    {` · ${ruleKeepSummary(rule)}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -200,7 +230,7 @@ export function RulesPanel({
                   <button
                     type="button"
                     onClick={() => setEditing(rule)}
-                    aria-label={`Edit padding for ${rule.pattern}`}
+                    aria-label={`Edit ${rule.pattern}`}
                     className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-strong hover:text-fg"
                   >
                     <Icon name="edit" size={16} />
@@ -265,17 +295,50 @@ export function RulesPanel({
             }
           }}
         />
+        {storage.data && (
+          <div className="rounded-2xl border border-line bg-surface p-4">
+            <h2 className="font-semibold">
+              {storage.data.profileOnly ? 'Your recordings' : 'Storage'}
+            </h2>
+            <p className="mt-1 text-sm text-muted">{storageSummary(storage.data)}</p>
+            {storage.data.profileUsedBytes > 0 &&
+              storage.data.profileUsedBytes < storage.data.usedBytes && (
+                <p className="mt-1 text-xs text-faint">
+                  Yours: {sizeText(storage.data.profileUsedBytes)}
+                </p>
+              )}
+            {storage.data.defaultKeep && (
+              <p className="mt-1 text-xs text-faint">
+                Server default keep: {keepText(storage.data.defaultKeep)}
+              </p>
+            )}
+            {storageWarning(storage.data) && (
+              <p role="status" className="mt-1 text-xs text-danger">
+                {storageWarning(storage.data)}
+              </p>
+            )}
+          </div>
+        )}
       </aside>
 
       {editing && (
-        <PaddingDialog
+        <RuleDialog
           rule={editing}
+          serverDefault={storage.data?.defaultKeep}
+          refreshDefault={async () =>
+            (
+              await qc.fetchQuery({
+                queryKey: recordingKeys.storage(profileId),
+                queryFn: ({ signal }) => fetchRecordingStorage(profileId, signal),
+                staleTime: 0,
+              })
+            ).defaultKeep
+          }
           onClose={() => setEditing(null)}
-          onSave={(b, a) => {
-            update.mutate({
-              id: editing.id,
-              patch: { paddingBeforeSeconds: b * 60, paddingAfterSeconds: a * 60 },
-            });
+          onSave={(b, a, keep) => {
+            const patch: RuleUpdate = { paddingBeforeSeconds: b * 60, paddingAfterSeconds: a * 60 };
+            if (keep.mode !== editing.keep.mode || keep.n !== editing.keep.n) patch.keep = keep;
+            update.mutate({ id: editing.id, patch });
             setEditing(null);
           }}
         />
@@ -356,22 +419,66 @@ function PaddingDefaults({
   );
 }
 
-function PaddingDialog({
+/** N's default when a rule switches to latest or days. */
+const DEFAULT_KEEP_N: Partial<Record<RuleKeepMode, number>> = { latest: 5, days: 30 };
+
+function RuleDialog({
   rule,
+  serverDefault,
+  refreshDefault,
   onClose,
   onSave,
 }: {
   rule: RecordingRule;
+  /** The server's default keep (undefined while it is not known). */
+  serverDefault?: RecordingKeep;
+  /** Reads the server's default keep again, as it is now. */
+  refreshDefault?: () => Promise<RecordingKeep | undefined>;
   onClose: () => void;
-  onSave: (before: number, after: number) => void;
+  onSave: (before: number, after: number, keep: RuleKeep) => void;
 }) {
   const [b, setB] = useState(toMin(rule.paddingBeforeSeconds));
   const [a, setA] = useState(toMin(rule.paddingAfterSeconds));
+  const [mode, setMode] = useState<RuleKeepMode>(rule.keep.mode);
+  const [n, setN] = useState(rule.keep.n || DEFAULT_KEEP_N[rule.keep.mode] || 0);
+  const counted = mode === 'latest' || mode === 'days';
+  const keep: RuleKeep = counted ? { mode, n } : { mode, n: 0 };
+  // The server's default as last read: on saving, it is read again.
+  const [fresh, setFresh] = useState<RecordingKeep>();
+  const [checking, setChecking] = useState(false);
+  const defaultKeep =
+    fresh ?? serverDefault ?? (rule.keep.mode === 'default' ? rule.effectiveKeep : undefined);
+  // The keep that applies now, and the one that would: the default for "default".
+  const from =
+    rule.keep.mode === 'default' ? (defaultKeep ?? rule.effectiveKeep) : rule.effectiveKeep;
+  const effective = keep.mode === 'default' ? defaultKeep : (keep as RecordingKeep);
+  // Not knowing the default the rule would follow, warn as for a stricter one.
+  const stricter = effective ? isStricterKeep(from, effective) : true;
+  const save = async () => {
+    const keepChanged = keep.mode !== rule.keep.mode || keep.n !== rule.keep.n;
+    if (
+      keepChanged &&
+      refreshDefault &&
+      (keep.mode === 'default' || rule.keep.mode === 'default')
+    ) {
+      // The default may have changed since it was read: what the dialog
+      // says (and warns) must hold for the one that applies. A changed
+      // default is shown first; saving again saves.
+      setChecking(true);
+      const now = await refreshDefault().catch(() => undefined);
+      setChecking(false);
+      if (now && !(defaultKeep && sameKeep(now, defaultKeep))) {
+        setFresh(now);
+        return;
+      }
+    }
+    onSave(b, a, keep);
+  };
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title="Rule padding"
+      title="Edit rule"
       description={ruleSummary(rule)}
       size="sm"
       footer={
@@ -379,13 +486,79 @@ function PaddingDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => onSave(b, a)}>Save</Button>
+          <Button
+            variant={stricter ? 'danger' : 'primary'}
+            disabled={counted && (n < 1 || n > MAX_KEEP_N)}
+            loading={checking}
+            onClick={() => void save()}
+          >
+            Save
+          </Button>
         </>
       }
     >
-      <div className="flex gap-4">
-        <MinutesField label="Start early" value={b} onChange={setB} />
-        <MinutesField label="End late" value={a} onChange={setA} />
+      <div className="flex flex-col gap-4">
+        <div className="flex gap-4">
+          <MinutesField label="Start early" value={b} onChange={setB} />
+          <MinutesField label="End late" value={a} onChange={setA} />
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">Keep</span>
+            <select
+              value={mode}
+              onChange={(e) => {
+                const next = e.target.value as RuleKeepMode;
+                setMode(next);
+                if (next === rule.keep.mode) setN(rule.keep.n || DEFAULT_KEEP_N[next] || 0);
+                else setN(DEFAULT_KEEP_N[next] ?? 0);
+              }}
+              className="h-10 rounded-xl border border-line bg-surface px-3 focus:border-accent focus:outline-none"
+            >
+              <option value="default">
+                {defaultKeep ? `Server default (${keepText(defaultKeep)})` : 'Server default'}
+              </option>
+              {KEEP_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {KEEP_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {counted && (
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-muted">{mode === 'latest' ? 'Recordings' : 'Days'}</span>
+              <input
+                type="number"
+                min={1}
+                max={MAX_KEEP_N}
+                value={n}
+                onChange={(e) =>
+                  setN(Math.min(MAX_KEEP_N, Math.max(0, Math.round(Number(e.target.value) || 0))))
+                }
+                className="h-10 w-24 rounded-xl border border-line bg-surface px-3 focus:border-accent focus:outline-none"
+              />
+            </label>
+          )}
+        </div>
+        <p className="text-xs text-faint">
+          {mode === 'default' && 'Follows the server’s default keep, also when it changes. '}
+          {effective?.mode === 'space'
+            ? 'Deleted, oldest first, only when the server’s recording storage limit needs the space.'
+            : effective?.mode === 'watched'
+              ? 'Deleted a day after you finished watching it, or earlier when space is needed.'
+              : 'Protected recordings are always kept.'}
+        </p>
+        {fresh && (
+          <p role="status" className="text-sm text-muted">
+            The server default is now {keepText(fresh)}. Check and save again.
+          </p>
+        )}
+        {stricter && (
+          <p role="alert" className="text-sm text-danger">
+            Recordings this rule no longer keeps are deleted soon after you save, with their files.
+          </p>
+        )}
       </div>
     </Dialog>
   );

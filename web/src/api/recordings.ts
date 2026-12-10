@@ -33,6 +33,133 @@ export interface Recording {
   error?: string;
   /** The guide's image of the programme (the server serves it scaled, see recordingImageUrl). */
   guideImage?: string;
+  /**
+   * How long it is kept: its rule's keep when it was scheduled ("default" follows the server's
+   * default keep), "all" for single ones.
+   */
+  keep?: RuleKeep;
+  /** The keep that applies: keep with "default" resolved by the server. */
+  effectiveKeep?: RecordingKeep;
+  /** Never deleted automatically. */
+  protected?: boolean;
+  watchedAt?: string;
+  lastPlayedAt?: string;
+}
+
+/** Which of a rule's recordings are kept (server models.RecordingKeep). */
+export type KeepMode = 'all' | 'latest' | 'days' | 'watched' | 'space';
+
+export interface RecordingKeep {
+  mode: KeepMode;
+  /** For latest (how many) and days (how long); 0 otherwise. */
+  n: number;
+}
+
+/** A rule's keep as stored: one of its own, or "default" (it follows the server's default keep). */
+export type RuleKeepMode = 'default' | KeepMode;
+
+export interface RuleKeep {
+  mode: RuleKeepMode;
+  n: number;
+}
+
+export const KEEP_MODES: KeepMode[] = ['all', 'latest', 'days', 'watched', 'space'];
+
+export const KEEP_DEFAULT: RuleKeep = { mode: 'default', n: 0 };
+
+export const KEEP_LABELS: Record<KeepMode, string> = {
+  all: 'All recordings',
+  latest: 'Only the latest',
+  days: 'For a number of days',
+  watched: 'Until watched',
+  space: 'Until space is needed',
+};
+
+/** Server limit on N for latest and days. */
+export const MAX_KEEP_N = 1000;
+
+export const KEEP_ALL: RecordingKeep = { mode: 'all', n: 0 };
+
+/** A keep that applies (never "default"); unknown modes keep all. */
+export function mapKeep(raw: unknown): RecordingKeep {
+  const k = (raw ?? {}) as Record<string, unknown>;
+  const mode = KEEP_MODES.includes(k.mode as KeepMode) ? (k.mode as KeepMode) : 'all';
+  const n = num(k.n) ?? 0;
+  return mode === 'latest' || mode === 'days' ? { mode, n } : { mode, n: 0 };
+}
+
+/** The server's default keep, or undefined when the server does not say (an older one). */
+export function mapDefaultKeep(raw: unknown): RecordingKeep | undefined {
+  const k = (raw ?? {}) as Record<string, unknown>;
+  return KEEP_MODES.includes(k.mode as KeepMode) ? mapKeep(raw) : undefined;
+}
+
+/** A rule's (or its recordings') keep as stored, "default" included. */
+export function mapRuleKeep(raw: unknown): RuleKeep {
+  const k = (raw ?? {}) as Record<string, unknown>;
+  return k.mode === 'default' ? KEEP_DEFAULT : mapKeep(raw);
+}
+
+/**
+ * The keep that applies: the server's effectiveKeep, or, from servers without a default keep,
+ * the stored keep ("default" then keeps all).
+ */
+function mapEffectiveKeep(raw: unknown, stored: RuleKeep): RecordingKeep {
+  if (raw && typeof raw === 'object') return mapKeep(raw);
+  return stored.mode === 'default' ? KEEP_ALL : (stored as RecordingKeep);
+}
+
+/** "all recordings", "the latest 5", "7 days", "until watched", … */
+export function keepText(k: RecordingKeep): string {
+  switch (k.mode) {
+    case 'latest':
+      return `the latest ${k.n}`;
+    case 'days':
+      return k.n === 1 ? '1 day' : `${k.n} days`;
+    case 'watched':
+      return 'until watched';
+    case 'space':
+      return 'until space is needed';
+    default:
+      return 'all recordings';
+  }
+}
+
+/** "Keeps all", "Keeps the latest 5", "Keeps 7 days", … */
+export function keepSummary(k: RecordingKeep): string {
+  switch (k.mode) {
+    case 'latest':
+      return `Keeps the latest ${k.n}`;
+    case 'days':
+      return k.n === 1 ? 'Keeps 1 day' : `Keeps ${k.n} days`;
+    case 'watched':
+      return 'Keeps until watched';
+    case 'space':
+      return 'Keeps until space is needed';
+    default:
+      return 'Keeps all';
+  }
+}
+
+/** A rule's keep that applies, marked when it is the server's default: "Keeps all (server default)". */
+export function ruleKeepSummary(rule: { keep: RuleKeep; effectiveKeep: RecordingKeep }): string {
+  const summary = keepSummary(rule.effectiveKeep);
+  return rule.keep.mode === 'default' ? `${summary} (server default)` : summary;
+}
+
+/**
+ * Whether changing the keep that applies to a rule from `from` to `to` may delete recordings the
+ * old one kept (worth a confirmation: the server applies it to the rule's recordings at once).
+ */
+export function isStricterKeep(from: RecordingKeep, to: RecordingKeep): boolean {
+  if (to.mode === 'all') return false;
+  if (from.mode !== to.mode) return true;
+  return (to.mode === 'latest' || to.mode === 'days') && to.n < from.n;
+}
+
+/** Whether two keeps are the same. */
+export function sameKeep(a: RecordingKeep, b: RecordingKeep): boolean {
+  return a.mode === b.mode && a.n === b.n;
 }
 
 export interface RecordingRule {
@@ -47,6 +174,10 @@ export interface RecordingRule {
   newOnly: boolean;
   paddingBeforeSeconds: number;
   paddingAfterSeconds: number;
+  /** Its keep as stored: "default" follows the server's default keep. */
+  keep: RuleKeep;
+  /** The keep that applies (the server's default resolved). */
+  effectiveKeep: RecordingKeep;
 }
 
 export interface RecordingSettings {
@@ -73,6 +204,7 @@ export function mapRecording(raw: unknown): Recording | null {
   const status = STATUSES.includes(r.status as RecordingStatus)
     ? (r.status as RecordingStatus)
     : 'unknown';
+  const keep = mapRuleKeep(r.keep);
   return {
     id,
     ruleId: str(r.ruleId),
@@ -92,6 +224,11 @@ export function mapRecording(raw: unknown): Recording | null {
     actualStartAt: str(r.actualStartAt),
     error: str(r.error),
     guideImage: str((r.guide as Record<string, unknown> | undefined)?.image),
+    keep,
+    effectiveKeep: mapEffectiveKeep(r.effectiveKeep, keep),
+    protected: r.protected === true || undefined,
+    watchedAt: str(r.watchedAt),
+    lastPlayedAt: str(r.lastPlayedAt),
   };
 }
 
@@ -99,6 +236,7 @@ export function mapRule(raw: unknown): RecordingRule | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const id = str(r.id);
   if (!id) return null;
+  const keep = mapRuleKeep(r.keep);
   return {
     id,
     matchType: str(r.matchType) ?? 'title',
@@ -111,6 +249,8 @@ export function mapRule(raw: unknown): RecordingRule | null {
     newOnly: r.newOnly === true,
     paddingBeforeSeconds: num(r.paddingBeforeSeconds) ?? 0,
     paddingAfterSeconds: num(r.paddingAfterSeconds) ?? 0,
+    keep,
+    effectiveKeep: mapEffectiveKeep(r.effectiveKeep, keep),
   };
 }
 
@@ -145,6 +285,9 @@ export const canEditPadding = (r: Recording) =>
 export const canEditPaddingBefore = (r: Recording) => r.status === 'pending';
 /** Server limit on either padding, in seconds. */
 export const MAX_PADDING_SECONDS = 3600;
+
+/** A recording with a file can be protected from automatic deletion or marked watched. */
+export const canKeepManually = (r: Recording) => canPlay(r);
 
 /** Everything but a scheduled recording a rule made (the rule owns those). */
 export const canDelete = (r: Recording) => !(r.ruleId && r.status === 'pending');
@@ -333,6 +476,7 @@ export const recordingKeys = {
   active: (profileId: string) => [...recordingKeys.all(profileId), 'active'] as const,
   rules: (profileId: string) => [...recordingKeys.all(profileId), 'rules'] as const,
   settings: (profileId: string) => [...recordingKeys.all(profileId), 'settings'] as const,
+  storage: (profileId: string) => [...recordingKeys.all(profileId), 'storage'] as const,
 };
 
 // ---------- requests ----------
@@ -471,6 +615,7 @@ export interface RuleUpdate {
   newOnly?: boolean;
   paddingBeforeSeconds?: number;
   paddingAfterSeconds?: number;
+  keep?: RuleKeep;
 }
 
 export const updateRule = (profileId: string, id: string, patch: RuleUpdate) =>
@@ -491,6 +636,24 @@ export async function updateRecordingPadding(id: string, padding: PaddingChoice)
   return mapRecording(raw);
 }
 
+/** Protects a recording from automatic deletion (its rule's keep, storage limits), or lifts that. */
+export async function setRecordingProtected(profileId: string, id: string, isProtected: boolean) {
+  const raw = await apiRequest<unknown>(`/live/recordings/${seg(id)}`, {
+    method: 'PATCH',
+    body: { profileId, protected: isProtected },
+  });
+  return mapRecording(raw);
+}
+
+/** Marks a recording watched or unwatched ("keep until watched" rules go by it). */
+export async function setRecordingWatched(profileId: string, id: string, watched: boolean) {
+  const raw = await apiRequest<unknown>(`/live/recordings/${seg(id)}`, {
+    method: 'PATCH',
+    body: { profileId, watched },
+  });
+  return mapRecording(raw);
+}
+
 /** Deletes a rule; the server cancels the upcoming recordings it scheduled. */
 export const deleteRule = (id: string) =>
   apiRequest(`/live/recording-rules/${seg(id)}`, { method: 'DELETE' });
@@ -507,6 +670,63 @@ export async function fetchRecordingSettings(
     paddingBeforeSeconds: num(raw?.paddingBeforeSeconds) ?? 0,
     paddingAfterSeconds: num(raw?.paddingAfterSeconds) ?? 0,
   };
+}
+
+/** Space recordings take on the server, and its limits (0 = none); sizes in bytes. */
+export interface RecordingStorage {
+  usedBytes: number;
+  /** This profile's share of usedBytes. */
+  profileUsedBytes: number;
+  /** Free space on the recordings disk, when the server can tell. */
+  freeBytes?: number;
+  maxBytes: number;
+  minFreeBytes: number;
+  /** How far the last cleanup left recordings over the limits, with nothing more it may delete. */
+  shortfallBytes: number;
+  /** It deleted for the free-space limit and free space did not rise; it waits until it does. */
+  freeSpaceStuck: boolean;
+  /** Only this profile's use (an account's view): no server totals, free space or limits. */
+  profileOnly: boolean;
+  /** The server's default keep, what rules set to "default" keep (undefined: not known). */
+  defaultKeep?: RecordingKeep;
+}
+
+export async function fetchRecordingStorage(
+  profileId: string,
+  signal?: AbortSignal,
+): Promise<RecordingStorage> {
+  const raw = await apiRequest<Record<string, unknown> | null>('/live/recording-storage', {
+    query: { profileId },
+    signal,
+  });
+  return {
+    usedBytes: num(raw?.usedBytes) ?? 0,
+    profileUsedBytes: num(raw?.profileUsedBytes) ?? 0,
+    freeBytes: raw?.freeKnown === true ? (num(raw.freeBytes) ?? 0) : undefined,
+    maxBytes: num(raw?.maxBytes) ?? 0,
+    minFreeBytes: num(raw?.minFreeBytes) ?? 0,
+    shortfallBytes: num(raw?.shortfallBytes) ?? 0,
+    freeSpaceStuck: raw?.freeSpaceStuck === true,
+    profileOnly: raw?.profileOnly === true,
+    defaultKeep: mapDefaultKeep(raw?.defaultKeep),
+  };
+}
+
+/** "12 GB of 500 GB · 80 GB free" (sizes as sizeText). */
+export function storageSummary(s: RecordingStorage): string {
+  const used = sizeText(s.usedBytes) ?? '0 B';
+  const parts = [s.maxBytes > 0 ? `${used} of ${sizeText(s.maxBytes)}` : `${used} used`];
+  if (s.freeBytes !== undefined) parts.push(`${sizeText(s.freeBytes) ?? '0 B'} free`);
+  return parts.join(' · ');
+}
+
+/** Why the storage limits are not met, or undefined when they are. */
+export function storageWarning(s: RecordingStorage): string | undefined {
+  if (s.freeSpaceStuck)
+    return 'Free space did not rise after recordings were deleted for it; no more are deleted for free space until it does.';
+  if (s.shortfallBytes > 0)
+    return `${sizeText(s.shortfallBytes)} over the storage limits, and no other recording may be deleted for space.`;
+  return undefined;
 }
 
 export const saveRecordingSettings = (profileId: string, s: RecordingSettings) =>

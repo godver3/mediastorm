@@ -160,3 +160,68 @@ describe('RecordingRow', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toMatch(/\?v=completed/);
   });
 });
+
+describe('RecordingRow retention', () => {
+  const completed = (extra: Record<string, unknown> = {}) =>
+    mapRecording({
+      id: 'r1',
+      status: 'completed',
+      channelName: 'BBC One',
+      title: 'Doctor Who',
+      startAt: '2026-11-21T18:00:00Z',
+      endAt: '2026-11-21T19:00:00Z',
+      outputPath: '/x.ts',
+      ...extra,
+    })!;
+  const props = { now, onPlay: () => {}, onCancel: () => {}, onDelete: () => {} };
+
+  it('protects and marks watched', async () => {
+    const onToggleProtected = vi.fn();
+    const onToggleWatched = vi.fn();
+    const r = completed();
+    render(
+      <RecordingRow
+        recording={r}
+        {...props}
+        onToggleProtected={onToggleProtected}
+        onToggleWatched={onToggleWatched}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Protect Doctor Who' }));
+    expect(onToggleProtected).toHaveBeenCalledWith(r);
+    await userEvent.click(screen.getByRole('button', { name: 'Mark watched: Doctor Who' }));
+    expect(onToggleWatched).toHaveBeenCalledWith(r);
+    expect(screen.queryByText('Protected')).toBeNull();
+  });
+
+  it('shows protected and watched state', () => {
+    render(
+      <RecordingRow
+        recording={completed({ protected: true, watchedAt: '2026-11-21T20:00:00Z' })}
+        {...props}
+        onToggleProtected={() => {}}
+        onToggleWatched={() => {}}
+      />,
+    );
+    expect(screen.getByText('Protected')).toBeInTheDocument();
+    expect(screen.getByText('Watched')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unprotect Doctor Who' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Mark unwatched: Doctor Who' })).toBeInTheDocument();
+  });
+
+  it('offers neither for a scheduled recording', () => {
+    render(
+      <RecordingRow
+        recording={completed({ status: 'pending', outputPath: '' })}
+        {...props}
+        onToggleProtected={() => {}}
+        onToggleWatched={() => {}}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Protect/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /watched/ })).toBeNull();
+  });
+});

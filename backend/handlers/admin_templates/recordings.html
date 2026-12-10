@@ -125,7 +125,10 @@
 
 <div class="card">
     <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
-        <h2>Existing Recordings</h2>
+        <div>
+            <h2>Existing Recordings</h2>
+            <div id="recordingStorage" class="text-muted" style="font-size: 0.85rem;" title="Limits are set under Settings, Live TV, Recording Storage."></div>
+        </div>
         <button class="btn btn-secondary" onclick="loadRecordings()">Refresh</button>
     </div>
     <div class="card-body" style="padding: 0;">
@@ -289,7 +292,7 @@ function renderRecordingRules(rules) {
         <div data-rule-id="${escapeHtml(rule.id)}" style="padding: 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap;">
             <div style="min-width: 220px; flex: 1;">
                 <div style="font-weight: 600; overflow-wrap: anywhere;">${escapeHtml(rule.pattern)}</div>
-                <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">${rule.matchType === 'regex' ? 'Regex' : 'Program title'} · ${escapeHtml(rule.allChannels ? 'All channels' : rule.channelName || 'Selected channel')}</div>
+                <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">${rule.matchType === 'regex' ? 'Regex' : 'Program title'} · ${escapeHtml(rule.allChannels ? 'All channels' : rule.channelName || 'Selected channel')} · keeps ${escapeHtml(appliedKeepText(rule))}</div>
             </div>
             <label style="display: flex; gap: 0.4rem; align-items: center;">
                 <input data-rule-enabled type="checkbox" ${rule.enabled ? 'checked' : ''}> Enabled
@@ -299,12 +302,29 @@ function renderRecordingRules(rules) {
             </label>
             <label class="text-muted">Before <input data-rule-before type="number" min="0" max="60" step="1" value="${Math.round(Number(rule.paddingBeforeSeconds || 0) / 60)}" style="width: 4.5rem;" aria-label="Buffer before in minutes"> min</label>
             <label class="text-muted">After <input data-rule-after type="number" min="0" max="60" step="1" value="${Math.round(Number(rule.paddingAfterSeconds || 0) / 60)}" style="width: 4.5rem;" aria-label="Buffer after in minutes"> min</label>
+            <label class="text-muted" title="Which of this rule's recordings are kept. Protected recordings are always kept.">Keep
+                <select data-rule-keep aria-label="Keep recordings">
+                    <option value="default" data-keep-default ${ruleKeep(rule).mode === 'default' ? 'selected' : ''}>${escapeHtml(defaultKeepLabel())}</option>
+                    ${keepModes.map((mode) => `<option value="${mode.value}" ${ruleKeep(rule).mode === mode.value ? 'selected' : ''}>${mode.label}</option>`).join('')}
+                </select>
+                <input data-rule-keep-n type="number" min="1" max="1000" step="1" value="${ruleKeep(rule).n || ''}" style="width: 4.5rem; ${keepNeedsN(ruleKeep(rule).mode) ? '' : 'display: none;'}" aria-label="How many recordings or days">
+            </label>
             <button data-rule-save class="btn btn-secondary btn-sm">Save</button>
             <button data-rule-delete class="btn btn-danger btn-sm">Delete</button>
         </div>
     `).join('');
     container.querySelectorAll('[data-rule-id]').forEach((row) => {
         const id = row.getAttribute('data-rule-id');
+        const rule = rules.find((r) => r.id === id);
+        row._keep = ruleKeep(rule);
+        row._applied = appliedKeep(rule);
+        const keepSelect = row.querySelector('[data-rule-keep]');
+        const keepN = row.querySelector('[data-rule-keep-n]');
+        keepSelect.addEventListener('change', () => {
+            const mode = keepSelect.value;
+            keepN.style.display = keepNeedsN(mode) ? '' : 'none';
+            if (keepNeedsN(mode)) keepN.value = mode === row._keep.mode ? row._keep.n : (mode === 'latest' ? 5 : 30);
+        });
         row.querySelector('[data-rule-enabled]').addEventListener('change', (event) => updateRecordingRule(id, { enabled: event.target.checked }).catch((err) => setRecordingRuleMessage(err.message || 'Failed to update recording rule.', true)));
         row.querySelector('[data-rule-new-only]').addEventListener('change', (event) => updateRecordingRule(id, { newOnly: event.target.checked }).catch((err) => setRecordingRuleMessage(err.message || 'Failed to update recording rule.', true)));
         row.querySelector('[data-rule-save]').addEventListener('click', () => saveRecordingRule(row));
@@ -319,9 +339,66 @@ async function updateRecordingRule(id, changes) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId, ...changes }),
     });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(data?.error || 'Failed to update recording rule');
+    const text = await response.text().catch(() => '');
+    let data = null;
+    try { data = JSON.parse(text); } catch (_) { /* plain-text error */ }
+    if (!response.ok) throw new Error(data?.error || text.trim() || 'Failed to update recording rule');
     await Promise.all([loadRecordingRules(), loadRecordings()]);
+}
+
+const keepModes = [
+    { value: 'all', label: 'All recordings' },
+    { value: 'latest', label: 'Only the latest' },
+    { value: 'days', label: 'For a number of days' },
+    { value: 'watched', label: 'Until watched' },
+    { value: 'space', label: 'Until space is needed' },
+];
+
+function keepNeedsN(mode) {
+    return mode === 'latest' || mode === 'days';
+}
+
+// The server's default keep, what rules set to "default" keep (from the
+// storage report; null until it is known).
+let serverDefaultKeep = null;
+
+// A rule's (or recording's) keep as stored: "default" follows the server's.
+function ruleKeep(rule) {
+    if (rule?.keep?.mode === 'default') return { mode: 'default', n: 0 };
+    const mode = keepModes.some((m) => m.value === rule?.keep?.mode) ? rule.keep.mode : 'all';
+    return { mode, n: keepNeedsN(mode) ? Number(rule.keep.n || 0) : 0 };
+}
+
+// The keep that applies to a rule or recording: its effectiveKeep ("default"
+// resolved by the server).
+function appliedKeep(item) {
+    if (item?.effectiveKeep?.mode) return ruleKeep({ keep: item.effectiveKeep });
+    const keep = ruleKeep(item);
+    return keep.mode === 'default' ? { mode: 'all', n: 0 } : keep;
+}
+
+function appliedKeepText(item) {
+    return keepText(appliedKeep(item)) + (ruleKeep(item).mode === 'default' ? ' (server default)' : '');
+}
+
+function defaultKeepLabel() {
+    return serverDefaultKeep ? `Server default (${keepText(serverDefaultKeep)})` : 'Server default';
+}
+
+function keepIsStricter(from, to) {
+    if (to.mode === 'all') return false;
+    if (from.mode !== to.mode) return true;
+    return keepNeedsN(to.mode) && to.n < from.n;
+}
+
+function keepText(keep) {
+    switch (keep.mode) {
+        case 'latest': return `the latest ${keep.n}`;
+        case 'days': return `${keep.n} day${keep.n === 1 ? '' : 's'}`;
+        case 'watched': return 'until watched';
+        case 'space': return 'until space is needed';
+        default: return 'all';
+    }
 }
 
 async function saveRecordingRule(row) {
@@ -332,8 +409,28 @@ async function saveRecordingRule(row) {
         setRecordingRuleMessage('Rule buffers must be whole minutes from 0 to 60.', true);
         return;
     }
+    const changes = { paddingBeforeSeconds: before * 60, paddingAfterSeconds: after * 60 };
+    const mode = row.querySelector('[data-rule-keep]').value;
+    const n = keepNeedsN(mode) ? Number(row.querySelector('[data-rule-keep-n]').value) : 0;
+    if (keepNeedsN(mode) && (!Number.isInteger(n) || n < 1 || n > 1000)) {
+        setRecordingRuleMessage('Keep needs a whole number from 1 to 1000.', true);
+        return;
+    }
+    const keep = { mode, n };
+    if (keep.mode !== row._keep.mode || keep.n !== row._keep.n) {
+        // The default may have changed since the page read it: read it
+        // again, so the confirmation is about the one that applies.
+        if (keep.mode === 'default' || row._keep.mode === 'default') await loadRecordingStorage();
+        // What applies now and what would: the server's default for
+        // "default" (unknown: ask).
+        const current = row._keep.mode === 'default' && serverDefaultKeep ? serverDefaultKeep : row._applied;
+        const applied = keep.mode !== 'default' ? keep : (serverDefaultKeep || (row._keep.mode === 'default' ? row._applied : null));
+        const label = keep.mode === 'default' ? (applied ? `the server default, ${keepText(applied)}` : 'the server default') : keepText(keep);
+        if ((!applied || keepIsStricter(current, applied)) && !confirm(`Recordings of this rule it no longer keeps (${label}) are deleted with their files soon after saving. Protected recordings stay. Continue?`)) return;
+        changes.keep = keep;
+    }
     try {
-        await updateRecordingRule(id, { paddingBeforeSeconds: before * 60, paddingAfterSeconds: after * 60 });
+        await updateRecordingRule(id, changes);
         setRecordingRuleMessage('Recording rule saved.', false);
     } catch (err) {
         setRecordingRuleMessage(err.message || 'Failed to save recording rule.', true);
@@ -545,6 +642,57 @@ async function loadRecordings() {
     if (!response.ok) throw new Error('Failed to load recordings');
     const data = await response.json();
     renderRecordings(data.recordings || []);
+    loadRecordingStorage();
+}
+
+async function loadRecordingStorage() {
+    const line = document.getElementById('recordingStorage');
+    const profileId = document.getElementById('recordingProfile').value;
+    try {
+        const response = await fetch(`${basePath}/api/live/recording-storage?profileId=${encodeURIComponent(profileId)}`);
+        if (!response.ok) throw new Error();
+        const usage = await response.json();
+        const parts = [usage.maxBytes > 0 ? `${formatBytes(usage.usedBytes)} of ${formatBytes(usage.maxBytes)} used` : `${formatBytes(usage.usedBytes)} used`];
+        if (usage.profileUsedBytes > 0 && usage.profileUsedBytes < usage.usedBytes) parts.push(`${formatBytes(usage.profileUsedBytes)} by this profile`);
+        if (usage.freeKnown) parts.push(`${formatBytes(usage.freeBytes)} free${usage.minFreeBytes > 0 ? ` (keeps ${formatBytes(usage.minFreeBytes)} free)` : ''}`);
+        if (usage.profileOnly) parts[0] = `${formatBytes(usage.usedBytes)} used by this profile`;
+        // An older server does not say its default: unknown, not "all".
+        serverDefaultKeep = keepModes.some((m) => m.value === usage.defaultKeep?.mode) ? ruleKeep({ keep: usage.defaultKeep }) : null;
+        if (serverDefaultKeep) parts.push(`server default keep: ${keepText(serverDefaultKeep)}`);
+        document.querySelectorAll('option[data-keep-default]').forEach((option) => { option.textContent = defaultKeepLabel(); });
+        if (usage.freeSpaceStuck) parts.push('free space did not rise after recordings were deleted for it; no more are deleted for free space until it does');
+        else if (usage.shortfallBytes > 0) parts.push(`${formatBytes(usage.shortfallBytes)} over the limits, and no other recording may be deleted for space`);
+        line.textContent = parts.join(' · ');
+        line.style.color = usage.freeSpaceStuck || usage.shortfallBytes > 0 ? 'var(--danger)' : '';
+    } catch (_) {
+        line.textContent = '';
+    }
+}
+
+function formatBytes(bytes) {
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let value = Number(bytes) || 0;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+        value /= 1024;
+        unit++;
+    }
+    return `${unit === 0 || value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+async function setRecordingFlag(id, flag, value) {
+    if (flag === 'protected' && !value && !confirm('Unprotect this recording? Its rule\'s keep and the storage limits can then delete it.')) return;
+    try {
+        const response = await fetch(`${pageApiBase()}/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ [flag]: value }),
+        });
+        if (!response.ok) throw new Error((await response.text()).trim() || 'Failed to update recording');
+        await loadRecordings();
+    } catch (err) {
+        setScheduleMessage(err.message || 'Failed to update recording.', true);
+    }
 }
 
 function renderRecordings(recordings) {
@@ -570,7 +718,9 @@ function renderRecordings(recordings) {
                 <div style="min-width: 0;">
                     <div style="font-weight: 600;">${escapeHtml(recording.title || recording.channelName || 'Recording')}</div>
                     <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">
-                        ${escapeHtml(recording.channelName || '')} · ${escapeHtml(recording.status)} · ${new Date(recording.startAt).toLocaleString()}
+                        ${escapeHtml(recording.channelName || '')} · ${escapeHtml(recording.status)} · ${new Date(recording.startAt).toLocaleString()}${appliedKeep(recording).mode !== 'all' ? ` · keeps ${escapeHtml(appliedKeepText(recording))}` : ''}
+                        ${recording.protected ? '<span class="status-badge warning" style="font-size: 0.7rem; padding: 0.1rem 0.5rem;" title="Never deleted automatically">Protected</span>' : ''}
+                        ${recording.watchedAt ? '<span class="status-badge online" style="font-size: 0.7rem; padding: 0.1rem 0.5rem;">Watched</span>' : ''}
                     </div>
                     ${visibleError ? `<div style="font-size: 0.8rem; color: var(--danger); margin-top: 0.25rem;">${escapeHtml(visibleError)}</div>` : ''}
                     ${canEditPadding ? `<div data-recording-padding="${escapeHtml(recording.id)}" style="font-size: 0.85rem; margin-top: 0.5rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
@@ -581,6 +731,8 @@ function renderRecordings(recordings) {
                 </div>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                     ${canPlay ? `<a class="btn btn-primary btn-sm" href="${streamRecordingURL(recording.id)}" target="_blank" rel="noreferrer">${playLabel}</a>` : ''}
+                    ${canPlay ? `<button class="btn btn-secondary btn-sm" onclick="setRecordingFlag('${escapeHtml(recording.id)}', 'protected', ${!recording.protected})" title="Protected recordings are never deleted by keep rules or storage limits">${recording.protected ? 'Unprotect' : 'Protect'}</button>` : ''}
+                    ${canPlay && recording.status !== 'running' ? `<button class="btn btn-secondary btn-sm" onclick="setRecordingFlag('${escapeHtml(recording.id)}', 'watched', ${!recording.watchedAt})">${recording.watchedAt ? 'Mark unwatched' : 'Mark watched'}</button>` : ''}
                     ${canCancel ? `<button class="btn btn-secondary btn-sm" onclick="cancelRecording('${escapeHtml(recording.id)}')">Cancel</button>` : ''}
                     ${canDelete ? `<button class="btn btn-danger btn-sm" onclick="deleteRecording('${escapeHtml(recording.id)}')">Delete</button>` : ''}
                 </div>
