@@ -94,6 +94,7 @@ type Handlers struct {
 	SubtitleStart     http.HandlerFunc // GET /api/video/subtitles/start
 	SubtitleServe     http.HandlerFunc // {sessionID}
 	LiveChannels      http.HandlerFunc // GET /api/live/channels
+	LiveCatchup       http.HandlerFunc // GET /api/live/catchup
 	ImageProxy        http.HandlerFunc // GET /api/images/proxy?url=&w=
 	LocalItemPlayback http.HandlerFunc // GET /api/library/items/{itemID}/playback
 	LocalLibraries    http.HandlerFunc // GET /api/library/libraries

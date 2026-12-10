@@ -2374,6 +2374,7 @@ func main() {
 				SubtitleStart:     videoHandler.StartSubtitleExtract,
 				SubtitleServe:     videoHandler.ServeExtractedSubtitles,
 				LiveChannels:      liveHandler.GetChannels,
+				LiveCatchup:       liveHandler.GetCatchup,
 				ImageProxy:        imageHandler.Proxy,
 				LocalLibraries:    localMediaHandler.ListLibraries,
 				LocalGroups:       localMediaHandler.ListGroups,

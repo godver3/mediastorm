@@ -28,6 +28,11 @@ type liveChannel struct {
 	PlaybackID string `json:"playbackId"`
 	// Number is the source's channel number (tvg-chno), when it has one.
 	Number string `json:"number"`
+	// Catchup is set when the provider replays past programmes.
+	Catchup *liveCatchup `json:"catchup"`
+	// archive marks a copy of the channel whose URL replays a past
+	// programme (livetv_catchup.go).
+	archive bool
 }
 
 type liveChannelsResponse struct {
@@ -896,6 +901,12 @@ func (s *Server) livePlaybackInfo(w http.ResponseWriter, r *http.Request, p *pri
 	}
 	s.noteChannelPlayed(p, ch.ID) // the guide's "recently played" order
 	channelRef, _ := s.ids.get(s.channelGUID(ch))
+	// A programme that has ended plays from the provider's archive, when it
+	// keeps one; anything else tunes the channel.
+	archive, archived := s.catchupChannel(r.Context(), p, ch, ref)
+	if archived {
+		ch = archive
+	}
 	sess := &playSession{
 		ID:            randomHex(16),
 		MediaSourceID: randomHex(16),
@@ -965,7 +976,7 @@ func (s *Server) ensureLiveHLS(ctx context.Context, p *principal, sess *playSess
 	if ch.PlaybackID != "" {
 		q.Set("channelId", ch.PlaybackID)
 	}
-	if s.liveTimeshift() {
+	if s.liveTimeshift() && !ch.archive { // an archive plays from the programme's start
 		q.Set("timeshift", "1")
 		// Without the backlog of the source's own DVR window: jellyfin-web places its live seek
 		// bar by wall-clock time, counting media time from the moment playback started, so a
