@@ -185,7 +185,7 @@ func (s *Server) routes(r *mux.Router) {
 	h("/livetv/programs/recommended", auth(s.handleRecommendedPrograms), get)
 	h("/livetv/programs/{id}", auth(s.handleItem), get)
 	h("/livetv/recordings", auth(s.handleRecordings), get)
-	h("/livetv/recordings/folders", auth(emptyQueryResult), get)
+	h("/livetv/recordings/folders", auth(s.handleRecordingFolders), get)
 	h("/livetv/recordings/series", auth(emptyQueryResult), get)
 	h("/livetv/recordings/groups", auth(emptyQueryResult), get)
 	h("/livetv/recordings/{id}", auth(s.handleRecording), get)

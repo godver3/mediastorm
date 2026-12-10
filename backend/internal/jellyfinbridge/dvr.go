@@ -390,6 +390,7 @@ func (s *Server) recordingItem(ctx context.Context, p *principal, rec models.Rec
 		item.TimerID = compactID(rec.ID)
 	}
 	applyRecordingGuide(&item, rec)
+	s.withRecordingResume(p, &item, rec)
 	if source, ok := recordingSource(id, rec, item.RunTimeTicks); ok {
 		item.MediaSources = []dto.MediaSourceInfo{source}
 	}
@@ -506,8 +507,9 @@ func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 		inProgress = &b
 	}
 	channel := normalizeID(queryValue(r, "ChannelId"))
+	filter := recordingFilter(r)
 	items := s.recordingItems(r.Context(), p, func(rec models.Recording, item dto.BaseItemDto) bool {
-		return (inProgress == nil || *inProgress == scheduled(rec)) && (channel == "" || item.ChannelID == channel)
+		return (inProgress == nil || *inProgress == scheduled(rec)) && (channel == "" || item.ChannelID == channel) && filter(rec, item)
 	})
 	q := parseItemQuery(r)
 	page := s.page(items, itemQuery{StartIndex: q.StartIndex, Limit: q.Limit})
@@ -551,6 +553,7 @@ func (s *Server) deleteRecording(w http.ResponseWriter, r *http.Request, p *prin
 		writeError(w, code, err.Error())
 		return
 	}
+	s.liveStateDelete(p.Profile.ID, liveStateRecording, rec.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
