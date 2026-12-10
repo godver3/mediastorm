@@ -156,6 +156,10 @@ func (s *Server) ensureVODHLS(ctx context.Context, p *principal, sess *playSessi
 	sess.hls[key] = resp.SessionID
 	sess.hlsFiles[resp.SessionID] = playlistFile(resp.PlaylistURL)
 	sess.hlsOwners[resp.SessionID] = true
+	if sess.hlsCreated == nil {
+		sess.hlsCreated = map[string]time.Time{}
+	}
+	sess.hlsCreated[resp.SessionID] = time.Now()
 	if resp.Duration > 0 {
 		sess.duration = resp.Duration
 	}
@@ -238,7 +242,26 @@ func (s *Server) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, p, s.deps.Handlers.HLSSubTrack, target(file), vars)
 	default:
 		vars["segment"] = file
-		forward(w, r, p, s.deps.Handlers.HLSSegment, target(file), vars)
+		if sess.Live {
+			forward(w, r, p, s.deps.Handlers.HLSSegment, target(file), vars)
+			return
+		}
+		// A replacement for a failing release is ready: the segment fails
+		// and the client asks PlaybackInfo again (migrate.go).
+		s.segmentRequested(sess, file)
+		s.checkSourceTrouble(sess, hlsID)
+		if s.cutoverReady(sess) {
+			writeError(w, http.StatusServiceUnavailable, "Switching to another release")
+			return
+		}
+		start := time.Now()
+		tw := &timingWriter{ResponseWriter: w}
+		forward(tw, r, p, s.deps.Handlers.HLSSegment, target(file), vars)
+		wait := time.Since(start)
+		if tw.status != 0 {
+			wait = tw.firstByte.Sub(start)
+		}
+		s.noteSegmentResult(sess, hlsID, file, tw.status, wait, r.Context().Err() != nil)
 	}
 }
 
@@ -421,6 +444,20 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	if sess.Ref.Kind == refRecording && s.streamRunningRecording(w, r, p, sess) {
 		return
+	}
+	// A replacement for a failing release is ready: the client's player
+	// fails over to PlaybackInfo (migrate.go).
+	s.checkSourceTrouble(sess, "")
+	if s.cutoverReady(sess) {
+		writeError(w, http.StatusServiceUnavailable, "Switching to another release")
+		return
+	}
+	if r.Method != http.MethodHead && s.migratable(sess) {
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		defer sess.trackDirectStream(cancel)()
+		go s.watchDirectStream(ctx, sess, status)
+		r = r.WithContext(ctx)
 	}
 	// transmux=0: serve the original bytes with Range support; native
 	// players demux MKV/MP4 themselves.

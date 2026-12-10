@@ -62,6 +62,18 @@ type playSession struct {
 	// PlaybackInfo handed out; only picks are remembered per series.
 	audioPick    pickState
 	subtitlePick pickState
+
+	// Release switching (migrate.go): when each HLS session was created, the
+	// running direct streams (cut when switching), and the segment stalls
+	// seen.
+	hlsCreated  map[string]time.Time
+	direct      map[int]context.CancelFunc
+	directSeq   int
+	directAt    time.Time // a direct stream started or ended
+	stalls      []time.Time
+	lastSegment int // last segment number requested + 1 (0: none yet)
+	seekAt      time.Time
+	healthyAt   time.Time // a segment served in time, or a report of a direct stream that moved on
 }
 
 // playState is the client's last playback report, for GET /Sessions.
@@ -98,8 +110,19 @@ func (ps *playSessions) add(sess *playSession) {
 			delete(ps.byID, id)
 		}
 	}
+	sess.mu.Lock() // a session handed out again may be in use already
 	sess.created, sess.lastSeen = now, now
+	sess.mu.Unlock()
 	ps.byID[sess.ID] = sess
+}
+
+// contains reports whether the session is still known, without counting
+// as a use of it.
+func (ps *playSessions) contains(id string) bool {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	_, ok := ps.byID[strings.ToLower(strings.TrimSpace(id))]
+	return ok
 }
 
 func (ps *playSessions) get(id string) (*playSession, bool) {
@@ -304,10 +327,17 @@ func (s *Server) vodPlaybackInfo(w http.ResponseWriter, r *http.Request, p *prin
 		// requests. A preset version does not search Auto's list.
 		s.releasesFor(p, itemID, ref)
 	}
+	// The release playing broke and a replacement is ready: the client asks
+	// again after the failure and gets the replacement (migrate.go). A
+	// release picked as version stays that release.
+	var sess *playSession
+	var handoverWait time.Duration
+	if !isRelease {
+		sess, handoverWait = s.migrateOnPlaybackInfo(r.Context(), p, itemID, ref, autoSourceID, preset.ID, &req)
+	}
 	// Reuse a resolved stream for the same item (clients call PlaybackInfo
 	// again when switching audio/subtitle tracks or after a seek).
-	var sess *playSession
-	if prev, ok := s.plays.latestForItem(p.Profile.ID, itemID, p.Client.DeviceID, ""); ok && time.Since(prev.created) < 2*time.Hour && prev.ReleaseKey == rel.Key && prev.PresetID == preset.ID &&
+	if prev, ok := s.plays.latestForItem(p.Profile.ID, itemID, p.Client.DeviceID, ""); sess == nil && ok && time.Since(prev.created) < 2*time.Hour && prev.ReleaseKey == rel.Key && prev.PresetID == preset.ID &&
 		(prev.ReleaseKey != "" || prev.rankGen == s.rankingGeneration() || prev.playing()) {
 		prev.mu.Lock()
 		failed := prev.status != nil && prev.status.Status == playback.PrequeueStatusFailed
@@ -393,7 +423,12 @@ func (s *Server) vodPlaybackInfo(w http.ResponseWriter, r *http.Request, p *prin
 		s.plays.add(sess)
 	}
 
-	wait := resolveWaitFor(p, time.Duration(s.settings().PlaybackInfoWaitSeconds)*time.Second)
+	budget := time.Duration(s.settings().PlaybackInfoWaitSeconds) * time.Second
+	wait := resolveWaitFor(p, budget)
+	if wait < budget {
+		// A client with a short timeout: waiting for a replacement counts too.
+		wait = max(wait-handoverWait, 0)
+	}
 	status := s.awaitPrequeue(r.Context(), p, sess, wait)
 	s.startThumbnails(p, sess, status)
 	if status != nil && status.Status == playback.PrequeueStatusFailed {
@@ -916,7 +951,9 @@ func (s *Server) handlePlaybackReport(kind string) http.HandlerFunc {
 			if reissued {
 				s.plays.add(sess)
 			} else {
-				if rep.Failed {
+				// A failure of a release being replaced is the source's (or
+				// the bridge's own doing), not the copy's.
+				if rep.Failed && !s.switchingFrom(sess) {
 					s.noteCopyFailure(p, sess)
 				}
 				s.stopHLS(r.Context(), p, sess)
@@ -935,7 +972,11 @@ func (s *Server) handlePlaybackReport(kind string) http.HandlerFunc {
 		}
 		if sess != nil && kind != "stopped" {
 			changed := trackLogs && sess.tracksChanged(rep)
+			sess.mu.Lock()
+			prev := sess.state
+			sess.mu.Unlock()
 			sess.recordState(rep)
+			s.noteReportedTrouble(p, sess, rep, prev)
 			audioOutcome, subtitleOutcome := "-", "-"
 			if rep.AudioIndex != nil {
 				audioOutcome = s.rememberAudio(p, sess, *rep.AudioIndex)
