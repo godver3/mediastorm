@@ -4,3 +4,6 @@ backend/handlers/static/** -text
 backend/handlers/admin_templates/** -text
 backend/handlers/account_templates/** -text
 backend/handlers/web_templates/** -text
+
+# Shell scripts run in Linux containers and WSL too.
+backend/tools/stealthfp/*.sh text eol=lf

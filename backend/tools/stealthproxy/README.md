@@ -140,9 +140,18 @@ glibc avoids that.
 > `ge20nn040000_c076be715af6_…`, Akamai H2 `2:0;4:65535|67043329|0|m,s,a,p`
 > (= Prowlarr), and NZB-grab JA4H `ge20nn020000_fb4f949fd323_…` (= Radarr).
 > Re-run this check once if the OpenSSL 3.5.x minor or the .NET base is bumped.
-> Re-checked after the bump to OpenSSL 3.5.10 (2026-12-09, proxy run from the
-> built image against tls.peet.ws): same search JA4 and Akamai H2, and resumed
-> sessions show the resumed JA4 `t13d1114h2_c5d436628c5c_ad30a7ab7733`.
+>
+> **Reference (2026-12-09):** real Prowlarr 3.1.0.5799 and Radarr 7.0.3.10918
+> from the LinuxServer.io images (alpine 3.24.4, OpenSSL 3.5.10, .NET 10)
+> present the JA4, search JA4H and Akamai H2 above on a first connection. They
+> identify as `Prowlarr/3.1.0.5799 (alpine 3.24.4)` /
+> `Radarr/7.0.3.10918 (alpine 3.24.4)` and resume TLS sessions on later
+> connections (JA4 `t13d1114h2_c5d436628c5c_ad30a7ab7733`, `pre_shared_key`).
+> Radarr's automatic grabs send user-agent and accept-encoding only; grabs
+> clicked in the UI add traceparent. The proxy, built from this Dockerfile's
+> stages with the OpenSSL 3.5.10 pin, matches on both legs and resumes sessions
+> the same way (`tools/stealthfp/verify-live.sh`; `reference.sh` repeats the
+> real captures).
 
 ### 2. Self-contained .NET
 
@@ -164,7 +173,7 @@ only while the feature is enabled.
 Verified end-to-end by building a mediastorm image with these stages and running
 it against Postgres: mediastorm came up healthy as PID 1; opting an indexer in
 made the reconcile loop start the proxy bound to `127.0.0.1:8191` only, loading
-the bundled OpenSSL 3.5.9 (system libssl3 3.0.x was never mapped into it) and
+the bundled OpenSSL (3.5.9 at the time; system libssl3 3.0.x was never mapped into it) and
 completing a real TLS handshake; opting out stopped it; killing it relaunched it.
 
 Just tick the indexers that need it — no URL required. Nothing is exposed outside

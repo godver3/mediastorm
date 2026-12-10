@@ -171,3 +171,6 @@ backend/tools/benchrar/
 backend/benchfb
 backend/benchrar
 /.secrets/
+
+# stealthfp captures (raw reflector answers contain your public IP)
+backend/stealthfp-*/

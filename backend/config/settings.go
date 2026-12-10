@@ -390,14 +390,18 @@ type UsenetStealthSettings struct {
 }
 
 // Default client identities the built-in managed stealth proxy presents when no
-// per-install override is set: a current LinuxServer.io-style Prowlarr (search/
-// caps) and Radarr (NZB grab) on Ubuntu 24.04 LTS, so the fingerprint matches a
-// typical *arr stack rather than a made-up one. Keep these in step with upstream
-// *arr releases; the same strings are mirrored in the fpproxy standalone fallback
-// (backend/tools/stealthproxy/Program.cs) and the admin-UI placeholders.
+// per-install override is set: a current LinuxServer.io Prowlarr (search/caps)
+// and Radarr (NZB grab) as those images report themselves (checked on both
+// images). The OS part must fit the TLS fingerprint: the LinuxServer.io images
+// are Alpine with OpenSSL 3.5.x, the OpenSSL the proxy loads, while a native
+// Ubuntu 24.04 install runs OpenSSL 3.0, a different TLS stack (key-share
+// groups at least; its JA4 was not captured). Keep these in step with upstream
+// *arr releases; the same strings are mirrored in the fpproxy standalone
+// fallback (backend/tools/stealthproxy/Program.cs) and the admin-UI
+// placeholders.
 const (
-	DefaultProwlarrUserAgent = "Prowlarr/3.0.2.5777 (ubuntu 24.04)"
-	DefaultRadarrUserAgent   = "Radarr/6.0.4.10291 (ubuntu 24.04)"
+	DefaultProwlarrUserAgent = "Prowlarr/3.1.0.5799 (alpine 3.24.4)"
+	DefaultRadarrUserAgent   = "Radarr/7.0.3.10918 (alpine 3.24.4)"
 )
 
 // EffectiveProwlarrUserAgent is the Prowlarr identity the managed proxy should
