@@ -30,6 +30,10 @@ type SessionService interface {
 	ValidateScoped(token, scope string) (models.Session, error)
 	CreateScopedWithResource(accountID string, isMaster bool, userAgent, ipAddress string, duration time.Duration, scope string, scopeResource string) (models.Session, error)
 	Revoke(token string) error
+	// CreateScopedForClient and RevokeScopedForClient bind a token to the
+	// device that signed in, so its next sign-in replaces the older tokens.
+	CreateScopedForClient(accountID string, isMaster bool, userAgent, ipAddress string, duration time.Duration, scope, scopeResource, clientID string) (models.Session, error)
+	RevokeScopedForClient(scope, scopeResource, clientID string, createdBefore time.Time) (int, error)
 }
 
 type MetadataService interface {

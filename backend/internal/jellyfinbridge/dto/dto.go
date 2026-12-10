@@ -189,6 +189,9 @@ type AuthenticationResult struct {
 	User        UserDto `json:"User"`
 	AccessToken string  `json:"AccessToken"`
 	ServerID    string  `json:"ServerId"`
+
+	// SessionInfo is the new session, as Jellyfin reports it after sign-in.
+	SessionInfo *SessionInfoDto `json:"SessionInfo,omitempty"`
 }
 
 // UserItemData is a BaseItemDto's UserData. All non-pointer fields are required.
@@ -485,6 +488,10 @@ type SessionInfoDto struct {
 	PlayState       PlayerStateInfo  `json:"PlayState"`
 	NowPlayingItem  *BaseItemDto     `json:"NowPlayingItem,omitempty"`
 	TranscodingInfo *TranscodingInfo `json:"TranscodingInfo,omitempty"`
+
+	// LastPlaybackCheckIn is required by the Kotlin SDK; Jellyfin sends the
+	// zero time when the session has not reported playback.
+	LastPlaybackCheckIn time.Time `json:"LastPlaybackCheckIn"`
 }
 
 // TrickplayInfo describes one trickplay resolution (BaseItemDto.Trickplay).

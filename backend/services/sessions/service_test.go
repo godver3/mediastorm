@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -190,6 +191,112 @@ func TestClientBoundSessionsCanBeListedAndRevoked(t *testing.T) {
 	}
 	if _, err := svc.Validate(unbound.Token); err != nil {
 		t.Fatalf("unbound session was revoked: %v", err)
+	}
+}
+
+func TestRevokeScopedForClientKeepsOtherDevicesAndResources(t *testing.T) {
+	svc := setupTestService(t)
+	create := func(resource, clientID string) models.Session {
+		t.Helper()
+		session, err := svc.CreateScopedForClient("account-1", false, "TV", "127.0.0.1", time.Hour, models.SessionScopeJellyfin, resource, clientID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+	old := create("profile-1", "jellyfin-tv")
+	otherDevice := create("profile-1", "jellyfin-phone")
+	otherProfile := create("profile-2", "jellyfin-tv")
+	time.Sleep(time.Millisecond)
+	current := create("profile-1", "jellyfin-tv")
+	if current.ClientID != "jellyfin-tv" || current.ScopeResource != "profile-1" {
+		t.Fatalf("session = %+v", current)
+	}
+	appSession, err := svc.CreateForClient("account-1", false, "app", "127.0.0.1", "jellyfin-tv")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := svc.RevokeScopedForClient(models.SessionScopeJellyfin, "profile-1", "jellyfin-tv", current.CreatedAt); got != 1 || err != nil {
+		t.Fatalf("RevokeScopedForClient() = %d, %v; want 1", got, err)
+	}
+	if _, err := svc.ValidateScoped(old.Token, models.SessionScopeJellyfin); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("older token of the device remains valid: %v", err)
+	}
+	for name, token := range map[string]string{"current": current.Token, "other device": otherDevice.Token, "other profile": otherProfile.Token} {
+		if _, err := svc.ValidateScoped(token, models.SessionScopeJellyfin); err != nil {
+			t.Fatalf("%s token was revoked: %v", name, err)
+		}
+	}
+	if _, err := svc.Validate(appSession.Token); err != nil {
+		t.Fatalf("unscoped session with the same client ID was revoked: %v", err)
+	}
+	if got, _ := svc.RevokeScopedForClient(models.SessionScopeJellyfin, "profile-1", "", time.Now()); got != 0 {
+		t.Fatalf("empty client ID revoked %d sessions", got)
+	}
+
+	// The revocation is persisted.
+	reloaded, err := NewService(filepath.Dir(svc.path), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reloaded.ValidateScoped(old.Token, models.SessionScopeJellyfin); err == nil {
+		t.Fatal("revoked token is valid after a restart")
+	}
+}
+
+func TestRevokeScopedForClientKeepsNewerSessions(t *testing.T) {
+	svc := setupTestService(t)
+	first, err := svc.CreateScopedForClient("account-1", false, "TV", "127.0.0.1", time.Hour, models.SessionScopeJellyfin, "profile-1", "jellyfin-tv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Millisecond)
+	second, err := svc.CreateScopedForClient("account-1", false, "TV", "127.0.0.1", time.Hour, models.SessionScopeJellyfin, "profile-1", "jellyfin-tv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two sign-ins racing on one device: the first one's revocation runs
+	// after the second session exists and must leave it alone.
+	if n, err := svc.RevokeScopedForClient(models.SessionScopeJellyfin, "profile-1", "jellyfin-tv", first.CreatedAt); n != 0 || err != nil {
+		t.Fatalf("revocation for the first sign-in = %d, %v; want 0", n, err)
+	}
+	if n, err := svc.RevokeScopedForClient(models.SessionScopeJellyfin, "profile-1", "jellyfin-tv", second.CreatedAt); n != 1 || err != nil {
+		t.Fatalf("revocation for the second sign-in = %d, %v; want 1", n, err)
+	}
+	if _, err := svc.ValidateScoped(second.Token, models.SessionScopeJellyfin); err != nil {
+		t.Fatalf("newest session was revoked: %v", err)
+	}
+}
+
+type failingSessionDeleter struct{ fail string }
+
+func (d failingSessionDeleter) Delete(_ context.Context, token string) error {
+	if token == d.fail {
+		return errors.New("database unavailable")
+	}
+	return nil
+}
+
+func TestRevokeScopedForClientKeepsSessionsTheDatabaseStillHas(t *testing.T) {
+	now := time.Now().UTC()
+	session := func(token string) models.Session {
+		return models.Session{Token: token, AccountID: "account-1", ExpiresAt: now.Add(time.Hour), CreatedAt: now.Add(-time.Minute),
+			Scope: models.SessionScopeJellyfin, ScopeResource: "profile-1", ClientID: "jellyfin-tv"}
+	}
+	svc := &Service{
+		sessionDeleter: failingSessionDeleter{fail: "stuck"},
+		sessions:       map[string]models.Session{"stuck": session("stuck"), "gone": session("gone")},
+	}
+	n, err := svc.RevokeScopedForClient(models.SessionScopeJellyfin, "profile-1", "jellyfin-tv", now)
+	if n != 1 || err == nil {
+		t.Fatalf("RevokeScopedForClient() = %d, %v; want 1 and the delete error", n, err)
+	}
+	if _, ok := svc.sessions["stuck"]; !ok {
+		t.Fatal("a session the database still holds was dropped from the cache")
+	}
+	if _, ok := svc.sessions["gone"]; ok {
+		t.Fatal("a deleted session stayed in the cache")
 	}
 }
 
