@@ -2331,7 +2331,8 @@ func (s *Service) getMovieDetailsFromTMDB(ctx context.Context, req models.MovieD
 		if s.applyCachedTMDBImages(ctx, &cached, "movie", req.TMDBID) {
 			_ = s.cache.set(cacheID, cached)
 		}
-		// Fresh fetches always attach credits, so only re-read lists cut at the legacy cap.
+		// Fresh fetches always attach credits, so only re-read lists cut at the legacy cap
+		// or cached before crew was kept.
 		if cached.Credits != nil && creditsNeedRefresh(cached.Credits) {
 			if credits, err := s.cachedFetchCredits(ctx, "movie", req.TMDBID); err == nil && creditsImprove(cached.Credits, credits) {
 				cached.Credits = credits
@@ -9275,24 +9276,28 @@ func (s *Service) cachedSeriesExtendedVariant(tvdbID int64, variant string) (tvd
 // should be re-attached: missing, or cut at the legacy cast cap. A title with
 // exactly that many cast members re-reads the (cached) credits on each hit.
 func creditsNeedRefresh(credits *models.Credits) bool {
-	return credits == nil || len(credits.Cast) == legacyTMDBCastLimit
+	// Crew is nil in credits cached before directors, writers and producers
+	// were kept.
+	return credits == nil || len(credits.Cast) == legacyTMDBCastLimit || credits.Crew == nil
 }
 
 // creditsImprove reports whether fresh credits should replace the cached ones:
-// they carry cast and differ in size, so an unchanged list skips the write.
+// they carry cast and differ in size or add the crew, so an unchanged list
+// skips the write.
 func creditsImprove(cached, fresh *models.Credits) bool {
 	if fresh == nil || len(fresh.Cast) == 0 {
 		return false
 	}
-	return cached == nil || len(cached.Cast) != len(fresh.Cast)
+	return cached == nil || len(cached.Cast) != len(fresh.Cast) || (cached.Crew == nil && fresh.Crew != nil)
 }
 
-// cachedFetchCredits fetches TMDB cast credits with file caching.
+// cachedFetchCredits fetches TMDB cast and crew credits with file caching (v3:
+// with crew).
 func (s *Service) cachedFetchCredits(ctx context.Context, mediaType string, tmdbID int64) (*models.Credits, error) {
 	if s.tmdb == nil || !s.tmdb.isConfigured() {
 		return nil, errors.New("tmdb api key not configured")
 	}
-	key := cacheKey("tmdb", "credits", "v2", s.tmdb.language, mediaType, fmt.Sprintf("%d", tmdbID))
+	key := cacheKey("tmdb", "credits", "v3", s.tmdb.language, mediaType, fmt.Sprintf("%d", tmdbID))
 	var cached models.Credits
 	if ok, _ := s.cache.get(key, &cached); ok {
 		return &cached, nil

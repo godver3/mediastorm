@@ -1990,6 +1990,25 @@ components:
         profileUrl:
           type: string
 
+    CrewMember:
+      type: object
+      required: [id, name, job]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        job:
+          type: string
+          description: TMDB job title, e.g. Director, Screenplay, Producer.
+        department:
+          type: string
+        profilePath:
+          type: string
+        profileUrl:
+          type: string
+
     Credits:
       type: object
       properties:
@@ -1997,6 +2016,11 @@ components:
           type: [array, 'null']
           items:
             $ref: '#/components/schemas/CastMember'
+        crew:
+          type: [array, 'null']
+          description: Directors, writers and producers.
+          items:
+            $ref: '#/components/schemas/CrewMember'
 
     Collection:
       type: object
