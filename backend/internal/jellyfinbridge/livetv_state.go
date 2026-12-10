@@ -14,11 +14,18 @@ import (
 )
 
 // liveTVState is the bridge's own Live TV state per profile: when each
-// channel was last played (the guide's "recently played" order). It is
-// created on first use and persisted next to the other bridge stores.
+// channel was last played (the guide's "recently played" order) and where
+// each recording was stopped. It is created on first use and persisted
+// next to the other bridge stores.
 type liveTVState struct {
 	mu    sync.Mutex
 	store *prefsStore
+	// events watches the recordings and watchlists of profiles with open
+	// sockets (dvr_events.go).
+	events libraryEvents
+	// images remembers series timer pictures (dvr_series.go).
+	imagesMu sync.Mutex
+	images   map[string]seriesTimerImage
 }
 
 // maxLiveStatePerProfile bounds the stored entries per profile; the oldest
@@ -69,8 +76,10 @@ func (s *Server) dropDeletedProfiles(store *prefsStore) {
 	}
 }
 
-// stopLiveTV flushes and closes the Live TV state, if it was used.
+// stopLiveTV stops the library events and flushes and closes the Live TV
+// state, if it was used.
 func (s *Server) stopLiveTV() {
+	s.stopLibraryEvents()
 	s.livetv.mu.Lock()
 	store := s.livetv.store
 	s.livetv.mu.Unlock()

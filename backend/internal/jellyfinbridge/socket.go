@@ -54,6 +54,7 @@ func (s *Server) handleSocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := s.sockets.add(p.Profile.ID, p.Client.DeviceID, p.Session.Token, conn)
+	defer s.watchEvents(p)() // timer, recording and watchlist events (dvr_events.go)
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)
