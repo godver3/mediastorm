@@ -230,7 +230,7 @@ func (s *Server) Handler() http.Handler {
 	s.routes(r)
 	r.NotFoundHandler = http.HandlerFunc(s.notFound)
 	r.MethodNotAllowedHandler = http.HandlerFunc(s.notFound)
-	return s.cors(s.accessLog(s.webClient(lowercasePath(r))))
+	return s.withBasePath(s.cors(s.accessLog(s.webClient(lowercasePath(r)))))
 }
 
 // Start begins listening. It returns once the listener is bound; serving

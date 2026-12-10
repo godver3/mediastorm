@@ -157,3 +157,32 @@ func TestJellyfinBridgeAdminWebClientUpdates(t *testing.T) {
 		t.Fatalf("update now while off = %d, %d updates", code, len(web.updates))
 	}
 }
+
+func TestJellyfinBridgeAdminBaseURL(t *testing.T) {
+	mgr := config.NewManager(filepath.Join(t.TempDir(), "settings.json"))
+	if _, err := mgr.Load(); err != nil {
+		t.Fatal(err)
+	}
+	ctrl := &fakeBridgeController{}
+	admin := NewJellyfinBridgeAdmin(mgr, ctrl)
+	put := func(baseURL string) int {
+		body, _ := json.Marshal(config.JellyfinBridgeSettings{Port: 8096, BaseURL: baseURL})
+		rec := httptest.NewRecorder()
+		admin.Put(rec, httptest.NewRequest(http.MethodPut, "/admin/api/jellyfin-bridge", bytes.NewReader(body)))
+		return rec.Code
+	}
+	if code := put(" jellyfin/ "); code != http.StatusOK {
+		t.Fatalf("put = %d", code)
+	}
+	if saved, _ := mgr.Load(); saved.JellyfinBridge.BaseURL != "/jellyfin" {
+		t.Fatalf("saved base URL = %q", saved.JellyfinBridge.BaseURL)
+	}
+	for _, bad := range []string{"/web", "/Users", "/a b", "https://host/jellyfin"} {
+		if code := put(bad); code != http.StatusBadRequest {
+			t.Fatalf("base URL %q accepted: %d", bad, code)
+		}
+	}
+	if saved, _ := mgr.Load(); saved.JellyfinBridge.BaseURL != "/jellyfin" {
+		t.Fatalf("rejected base URL saved: %q", saved.JellyfinBridge.BaseURL)
+	}
+}
