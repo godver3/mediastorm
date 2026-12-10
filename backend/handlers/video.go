@@ -686,6 +686,9 @@ func newVideoHandler(transmuxEnabled bool, ffmpegPath, ffprobePath, hlsTempDir s
 	if resolvedFFmpeg != "" {
 		h.thumbnailManager = NewThumbnailManager(filepath.Join(os.TempDir(), "strmr-thumbnails"), resolvedFFmpeg)
 	}
+	if hlsMgr != nil {
+		hlsMgr.onFailedPath = h.invalidatePrequeuesForFailedPath
+	}
 
 	// Start background cleanup for metadata cache
 	go h.runMetadataCacheCleanup()

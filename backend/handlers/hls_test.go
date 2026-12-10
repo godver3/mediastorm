@@ -112,7 +112,7 @@ func TestThrottlingProxyUsesConfiguredExternalWebDAVAuth(t *testing.T) {
 	manager.SetConfigManager(staticVideoConfigProvider{settings: settings})
 	session := &HLSSession{ID: "test-hls-auth", OutputDir: t.TempDir()}
 
-	proxy, localURL, err := newThrottlingProxy(upstream.URL+"/webdav/movie.mkv", session, manager.applyExternalUsenetWebDAVAuth)
+	proxy, localURL, err := newThrottlingProxy(upstream.URL+"/webdav/movie.mkv", session, manager.applyExternalUsenetWebDAVAuth, nil)
 	if err != nil {
 		t.Fatalf("newThrottlingProxy returned error: %v", err)
 	}

@@ -8,11 +8,37 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sync/atomic"
 
+	"golang.org/x/net/webdav"
 	"novastream/internal/nzbfilesystem"
 	"novastream/internal/slogutil"
-	"golang.org/x/net/webdav"
 )
+
+// contentFailureHook receives the failures of opening or reading a file
+// (missing articles, a corrupted file) together with the file's name. FFmpeg
+// and other readers that go through the WebDAV server only see the response
+// end; the hook lets the playback side record what actually failed.
+var contentFailureHook atomic.Pointer[func(name string, err error)]
+
+// SetContentFailureHook sets the function told about failed file opens and
+// reads (nil removes it). It must return quickly; it runs on the read path.
+func SetContentFailureHook(hook func(name string, err error)) {
+	if hook == nil {
+		contentFailureHook.Store(nil)
+		return
+	}
+	contentFailureHook.Store(&hook)
+}
+
+func notifyContentFailure(name string, err error) {
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
+		return
+	}
+	if hook := contentFailureHook.Load(); hook != nil {
+		(*hook)(name, err)
+	}
+}
 
 // customErrorHandler wraps a webdav.FileSystem and maps our custom errors to HTTP status codes
 type customErrorHandler struct {
@@ -39,6 +65,9 @@ func (c *customErrorHandler) Stat(ctx context.Context, name string) (os.FileInfo
 func (c *customErrorHandler) OpenFile(ctx context.Context, name string, flag int, perm os.FileMode) (webdav.File, error) {
 	file, err := c.fileSystem.OpenFile(ctx, name, flag, perm)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			notifyContentFailure(name, err)
+		}
 		return nil, c.mapError(err)
 	}
 
@@ -51,6 +80,7 @@ func (c *customErrorHandler) OpenFile(ctx context.Context, name string, flag int
 	return &errorHandlingFile{
 		File: file,
 		ctx:  ctx,
+		name: name,
 	}, nil
 }
 
@@ -100,12 +130,14 @@ func (e *HTTPError) Unwrap() error {
 // errorHandlingFile wraps a webdav.File and handles read errors from our virtual files
 type errorHandlingFile struct {
 	webdav.File
-	ctx context.Context
+	ctx  context.Context
+	name string
 }
 
 func (f *errorHandlingFile) Read(p []byte) (int, error) {
 	n, err := f.File.Read(p)
 	if err != nil && err != io.EOF {
+		notifyContentFailure(f.name, err)
 		// Check for our custom error types
 		var partialErr *nzbfilesystem.PartialContentError
 		var corruptedErr *nzbfilesystem.CorruptedFileError

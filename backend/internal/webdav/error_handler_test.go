@@ -36,12 +36,12 @@ type mockWebDAVFile struct {
 	readN    int
 }
 
-func (m *mockWebDAVFile) Close() error                             { return nil }
-func (m *mockWebDAVFile) Read(p []byte) (int, error)               { return m.readN, m.readErr }
-func (m *mockWebDAVFile) Write(p []byte) (int, error)              { return len(p), nil }
+func (m *mockWebDAVFile) Close() error                                 { return nil }
+func (m *mockWebDAVFile) Read(p []byte) (int, error)                   { return m.readN, m.readErr }
+func (m *mockWebDAVFile) Write(p []byte) (int, error)                  { return len(p), nil }
 func (m *mockWebDAVFile) Seek(offset int64, whence int) (int64, error) { return 0, nil }
-func (m *mockWebDAVFile) Readdir(count int) ([]os.FileInfo, error) { return nil, nil }
-func (m *mockWebDAVFile) Stat() (os.FileInfo, error)               { return &mockFileInfo{}, nil }
+func (m *mockWebDAVFile) Readdir(count int) ([]os.FileInfo, error)     { return nil, nil }
+func (m *mockWebDAVFile) Stat() (os.FileInfo, error)                   { return &mockFileInfo{}, nil }
 
 // mockWebDAVFileSystem implements webdav.FileSystem for testing
 type mockWebDAVFileSystem struct {
@@ -405,5 +405,41 @@ func TestErrorHandlingFile_Read_RegularError(t *testing.T) {
 	_, err := file.Read(buf)
 	if err != regularErr {
 		t.Errorf("Read() error = %v, want %v", err, regularErr)
+	}
+}
+
+func TestContentFailureHookSeesFailedReadsAndOpens(t *testing.T) {
+	type failure struct {
+		name string
+		err  error
+	}
+	var got []failure
+	SetContentFailureHook(func(name string, err error) { got = append(got, failure{name, err}) })
+	t.Cleanup(func() { SetContentFailureHook(nil) })
+
+	partial := &nzbfilesystem.PartialContentError{BytesRead: 10, TotalExpected: 20, UnderlyingErr: errors.New("article missing")}
+	handler := &customErrorHandler{fileSystem: &mockWebDAVFileSystem{openFile: &mockWebDAVFile{readErr: partial, readN: 10}}}
+	file, err := handler.OpenFile(context.Background(), "/movies/a.mkv", os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Read(make([]byte, 64)); err == nil {
+		t.Fatal("read error swallowed")
+	}
+	// The end of the file and a cancelled read are not failures.
+	eofHandler := &customErrorHandler{fileSystem: &mockWebDAVFileSystem{openFile: &mockWebDAVFile{readErr: io.EOF}}}
+	eofFile, _ := eofHandler.OpenFile(context.Background(), "/movies/b.mkv", os.O_RDONLY, 0)
+	_, _ = eofFile.Read(make([]byte, 64))
+	cancelled := &customErrorHandler{fileSystem: &mockWebDAVFileSystem{openFile: &mockWebDAVFile{readErr: context.Canceled}}}
+	cancelledFile, _ := cancelled.OpenFile(context.Background(), "/movies/c.mkv", os.O_RDONLY, 0)
+	_, _ = cancelledFile.Read(make([]byte, 64))
+	// A corrupted file fails on open; a missing one is not content damage.
+	corrupt := &customErrorHandler{fileSystem: &mockWebDAVFileSystem{openFileErr: nzbfilesystem.ErrFileIsCorrupted}}
+	_, _ = corrupt.OpenFile(context.Background(), "/movies/d.mkv", os.O_RDONLY, 0)
+	missing := &customErrorHandler{fileSystem: &mockWebDAVFileSystem{openFileErr: os.ErrNotExist}}
+	_, _ = missing.OpenFile(context.Background(), "/movies/e.mkv", os.O_RDONLY, 0)
+
+	if len(got) != 2 || got[0].name != "/movies/a.mkv" || !errors.Is(got[0].err, partial) || got[1].name != "/movies/d.mkv" {
+		t.Fatalf("hook saw %+v", got)
 	}
 }

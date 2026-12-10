@@ -1057,6 +1057,9 @@ func main() {
 	videoHandler.SetThumbnailCacheDir(settings.Cache.Directory)
 	playbackHandler.SetThumbnailPrewarmer(videoHandler)
 	videoHandler.SetPrequeueStore(prequeueHandler.GetStore())
+	// FFmpeg reads Usenet files through the WebDAV server, where missing
+	// articles otherwise only show up as a cut-off response.
+	webdav.SetContentFailureHook(videoHandler.ReportContentFailure)
 	localBaseURL := fmt.Sprintf("http://127.0.0.1:%d", settings.Server.Port)
 	videoHandler.SetLocalBaseURL(localBaseURL)
 	debridHealthService.SetFullProber(videoHandler)
