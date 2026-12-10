@@ -34,7 +34,7 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Image not found")
 		return
 	}
-	source := imageURLFor(s.imageRef(ref), strings.ToLower(pathVar(r, "type")))
+	source := imageSource(s.imageRef(ref), strings.ToLower(pathVar(r, "type")), parseIntDefault(pathVar(r, "index"), 0))
 	if source == "" {
 		writeError(w, http.StatusNotFound, "Image not found")
 		return
@@ -64,6 +64,11 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 	// server authority instead of the (anonymous) caller's.
 	if itemID, kind, ok := libraryArtworkPath(source); ok && (ref.Kind == refLocal || ref.Kind == refLocalSeries || ref.Kind == refLocalSeason) {
 		s.serveLibraryArtwork(w, r, itemID, kind)
+		return
+	}
+	// Artwork URLs do not change (TMDB and TVDB files are immutable), so the
+	// URL and the requested size identify the response.
+	if notModified(w, r, source) {
 		return
 	}
 	if strings.EqualFold(pathVar(r, "type"), "logo") {
@@ -134,7 +139,7 @@ func imageURLFor(ref itemRef, imageType string) string {
 			return firstNonEmpty(c.Thumb, c.Backdrop, c.Poster)
 		}
 		return firstNonEmpty(c.Poster, c.Thumb)
-	case "backdrop", "art", "banner":
+	case "backdrop":
 		return firstNonEmpty(c.Backdrop, c.Thumb)
 	case "thumb", "screenshot":
 		return firstNonEmpty(c.Thumb, c.Backdrop)

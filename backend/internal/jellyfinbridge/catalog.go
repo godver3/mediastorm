@@ -3,6 +3,7 @@ package jellyfinbridge
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,12 +28,14 @@ type titleInfo struct {
 	ExternalIDs    map[string]string
 	Poster         string
 	Backdrop       string
+	Backdrops      []string // further backdrops (Backdrop is the first)
 	Logo           string
 	Genres         []string
 	RuntimeMinutes int
 	Certification  string
 	ReleaseDate    string
 	Rating         float64
+	CriticRating   float64 // Rotten Tomatoes, 0-100
 	Status         string
 	Network        string // series network, when the metadata knows it
 	AddedAt        time.Time
@@ -64,6 +67,7 @@ func titleFromMetadata(t models.Title) titleInfo {
 	if t.Backdrop != nil {
 		info.Backdrop = t.Backdrop.URL
 	}
+	info.Backdrops = extraBackdrops(info.Backdrop, t.Backdrops)
 	if t.Logo != nil {
 		info.Logo = t.Logo.URL
 	}
@@ -71,6 +75,11 @@ func titleFromMetadata(t models.Title) titleInfo {
 		if rating.Max > 0 && (rating.Source == "imdb" || rating.Source == "tmdb") {
 			info.Rating = rating.Value / rating.Max * 10
 			break
+		}
+	}
+	for _, rating := range t.Ratings {
+		if rating.Source == "tomatoes" && rating.Max > 0 && rating.Value > 0 {
+			info.CriticRating = rating.Value / rating.Max * 100
 		}
 	}
 	return info
@@ -153,6 +162,7 @@ func (t titleInfo) context() refContext {
 		ExternalIDs: t.ExternalIDs,
 		Poster:      t.Poster,
 		Backdrop:    t.Backdrop,
+		Backdrops:   t.Backdrops,
 		Logo:        t.Logo,
 	}
 }
@@ -174,6 +184,7 @@ func titleFromRef(ref itemRef) titleInfo {
 		ExternalIDs: titleLevelIDs(mediaidentity.MergeExternalIDs(externalIDsFromSource(mediaType, ref.Source), ref.Ctx.ExternalIDs)),
 		Poster:      ref.Ctx.Poster,
 		Backdrop:    ref.Ctx.Backdrop,
+		Backdrops:   ref.Ctx.Backdrops,
 		Logo:        ref.Ctx.Logo,
 	}
 }
@@ -424,6 +435,7 @@ func (s *Server) titleItem(u *userState, t titleInfo) dto.BaseItemDto {
 	// tags must describe what the image endpoint actually serves from it.
 	if ref, ok := s.ids.get(id); ok {
 		t.Poster, t.Backdrop, t.Logo = ref.Ctx.Poster, ref.Ctx.Backdrop, ref.Ctx.Logo
+		t.Backdrops = ref.Ctx.Backdrops
 	}
 	item := dto.BaseItemDto{
 		Name:           t.Name,
@@ -458,7 +470,15 @@ func (s *Server) titleItem(u *userState, t titleInfo) dto.BaseItemDto {
 	if t.Rating > 0 {
 		item.CommunityRating = floatPtr(float64(int(t.Rating*10)) / 10)
 	}
+	if t.CriticRating > 0 {
+		item.CriticRating = floatPtr(math.Round(t.CriticRating))
+	}
 	s.imageFields(&item, t.Poster, t.Backdrop, t.Logo)
+	if t.Backdrop != "" {
+		for _, b := range t.Backdrops {
+			item.BackdropImageTags = append(item.BackdropImageTags, imageTag(b))
+		}
+	}
 	item.PrimaryImageAspectRatio = floatPtr(2.0 / 3.0)
 	var runtime int64
 	if t.RuntimeMinutes > 0 {
@@ -922,6 +942,27 @@ func titleLevelIDs(ext map[string]string) map[string]string {
 			continue
 		}
 		out[key] = value
+	}
+	return out
+}
+
+// maxExtraBackdrops bounds the further backdrops kept per title (each is a
+// URL in the shared ID index).
+const maxExtraBackdrops = 4
+
+// extraBackdrops lists a title's backdrops after the first, without
+// repeats.
+func extraBackdrops(first string, images []models.Image) []string {
+	var out []string
+	seen := map[string]bool{first: true}
+	for _, img := range images {
+		if img.URL == "" || seen[img.URL] {
+			continue
+		}
+		seen[img.URL] = true
+		if out = append(out, img.URL); len(out) >= maxExtraBackdrops {
+			break
+		}
 	}
 	return out
 }

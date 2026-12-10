@@ -108,7 +108,7 @@ func (s *Server) routes(r *mux.Router) {
 	h("/items/{id}/ancestors", auth(s.handleAncestors), get)
 	h("/items/{id}/criticreviews", auth(emptyQueryResult), get)
 	h("/items/{id}/externalidinfos", auth(emptyArray), get)
-	h("/items/{id}/images", auth(emptyArray), get)
+	h("/items/{id}/images", auth(s.handleItemImages), get)
 	h("/items/{id}/images/{type}", s.handleImage, get, head)
 	h("/items/{id}/images/{type}/{index}", s.handleImage, get, head)
 	h("/movies/recommendations", auth(s.handleMovieRecommendations), get)
