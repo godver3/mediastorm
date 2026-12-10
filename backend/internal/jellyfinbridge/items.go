@@ -948,6 +948,8 @@ func (s *Server) itemByID(ctx context.Context, p *principal, u *userState, id st
 			s.libraryCounts(ctx, p, func(t dto.BaseItemDto) bool { return containsFold(studioNames(t.Studios), ref.Ctx.Name) }).apply(&item)
 		}
 		return item, true
+	case refYear:
+		return s.yearItem(id, ref.Ctx.Year), true
 	}
 	return dto.BaseItemDto{}, false
 }

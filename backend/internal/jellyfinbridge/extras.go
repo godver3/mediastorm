@@ -23,7 +23,7 @@ func (s *Server) handleSimilar(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	empty := dto.NewQueryResult[dto.BaseItemDto](nil, 0, 0)
 	ref, ok := s.ids.get(normalizeID(pathVar(r, "id")))
-	if !ok || s.deps.Metadata == nil || isCuratedKidsProfile(p.Profile) || !s.kidsAllowsRef(r.Context(), p.Profile, ref) {
+	if !ok || !s.kidsAllowsRef(r.Context(), p.Profile, ref) {
 		writeJSON(w, http.StatusOK, empty)
 		return
 	}
@@ -37,26 +37,39 @@ func (s *Server) handleSimilar(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, empty)
 		return
 	}
-	tmdbID, _ := strconv.ParseInt(sourceExternalIDs(t)["tmdb"], 10, 64)
-	if tmdbID <= 0 {
-		writeJSON(w, http.StatusOK, empty)
-		return
-	}
-	similar, err := s.deps.Metadata.Similar(r.Context(), t.MediaType, tmdbID)
-	if err != nil || len(similar) == 0 {
-		writeJSON(w, http.StatusOK, empty)
-		return
-	}
 	limit := parseIntDefault(queryValue(r, "Limit"), similarLimit)
 	if limit <= 0 || limit > 50 {
 		limit = similarLimit
+	}
+	titles := s.similarTitles(r.Context(), p, t, limit)
+	u := s.newUserState(p.Profile.ID)
+	items := make([]dto.BaseItemDto, 0, len(titles))
+	for _, info := range titles {
+		items = append(items, s.titleItem(u, info))
+	}
+	writeJSON(w, http.StatusOK, dto.NewQueryResult(items, len(items), 0))
+}
+
+// similarTitles lists up to limit TMDB titles similar to t that the profile
+// may see.
+func (s *Server) similarTitles(ctx context.Context, p *principal, t titleInfo, limit int) []titleInfo {
+	if s.deps.Metadata == nil || isCuratedKidsProfile(p.Profile) {
+		return nil
+	}
+	tmdbID, _ := strconv.ParseInt(sourceExternalIDs(t)["tmdb"], 10, 64)
+	if tmdbID <= 0 {
+		return nil
+	}
+	similar, err := s.deps.Metadata.Similar(ctx, t.MediaType, tmdbID)
+	if err != nil || len(similar) == 0 {
+		return nil
 	}
 	if len(similar) > limit {
 		similar = similar[:limit]
 	}
 	if p.Profile.IsKidsProfile {
 		similar = append([]models.Title(nil), similar...)
-		s.deps.Metadata.EnrichTitleCertifications(r.Context(), similar)
+		s.deps.Metadata.EnrichTitleCertifications(ctx, similar)
 	}
 	titles := make([]titleInfo, 0, len(similar))
 	for _, st := range similar {
@@ -64,13 +77,7 @@ func (s *Server) handleSimilar(w http.ResponseWriter, r *http.Request) {
 		info.MediaType = t.MediaType
 		titles = append(titles, info)
 	}
-	titles = s.filterForProfile(r.Context(), p.Profile, titles)
-	u := s.newUserState(p.Profile.ID)
-	items := make([]dto.BaseItemDto, 0, len(titles))
-	for _, info := range titles {
-		items = append(items, s.titleItem(u, info))
-	}
-	writeJSON(w, http.StatusOK, dto.NewQueryResult(items, len(items), 0))
+	return s.filterForProfile(ctx, p.Profile, titles)
 }
 
 // --- upcoming episodes ---------------------------------------------------
