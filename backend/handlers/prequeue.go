@@ -978,18 +978,57 @@ func probeResolvedCandidate(ctx context.Context, prober VideoFullProber, resolut
 	return prober.ProbeVideoFull(ctx, resolution.WebDAVPath)
 }
 
-func validatePrequeueEpisodeDuration(mediaType string, episode *models.EpisodeReference, durationSeconds float64) error {
-	if mediaType != "series" || episode == nil || episode.RuntimeMinutes <= 0 || durationSeconds <= 0 {
+// Minimum share of the listed runtime a probed file must reach. Movie runtimes
+// from TMDB are reliable, episode runtimes less so (often rounded up to a
+// slot length), so episodes get more slack. A file below the floor is a cut,
+// truncated or mislabelled release that would stop playback early.
+const (
+	prequeueMovieMinRuntimeRatio   = 0.75
+	prequeueEpisodeMinRuntimeRatio = 0.6
+)
+
+// validatePrequeueDuration rejects a probed file whose duration does not fit
+// the title's listed runtime: an episode over 3x its runtime (a whole-season
+// file), or a movie or episode well short of it (a truncated release).
+// runtimeMinutes is the movie's runtime; episodes use their own.
+func validatePrequeueDuration(mediaType string, episode *models.EpisodeReference, runtimeMinutes int, durationSeconds float64) error {
+	if durationSeconds <= 0 {
 		return nil
 	}
-	expectedSeconds := float64(episode.RuntimeMinutes * 60)
-	maximumSeconds := expectedSeconds * 3
-	if durationSeconds > maximumSeconds {
-		return fmt.Errorf(
-			"probed duration %.2fs exceeds 3x the expected %dm episode runtime",
-			durationSeconds,
-			episode.RuntimeMinutes,
-		)
+	switch mediaType {
+	case "series":
+		if episode == nil || episode.RuntimeMinutes <= 0 {
+			return nil
+		}
+		expectedSeconds := float64(episode.RuntimeMinutes * 60)
+		if durationSeconds > expectedSeconds*3 {
+			return fmt.Errorf(
+				"probed duration %.2fs exceeds 3x the expected %dm episode runtime",
+				durationSeconds,
+				episode.RuntimeMinutes,
+			)
+		}
+		if durationSeconds < expectedSeconds*prequeueEpisodeMinRuntimeRatio {
+			return fmt.Errorf(
+				"probed duration %.2fs is under %.0f%% of the expected %dm episode runtime",
+				durationSeconds,
+				prequeueEpisodeMinRuntimeRatio*100,
+				episode.RuntimeMinutes,
+			)
+		}
+	case "movie":
+		if runtimeMinutes <= 0 {
+			return nil
+		}
+		expectedSeconds := float64(runtimeMinutes * 60)
+		if durationSeconds < expectedSeconds*prequeueMovieMinRuntimeRatio {
+			return fmt.Errorf(
+				"probed duration %.2fs is under %.0f%% of the expected %dm movie runtime",
+				durationSeconds,
+				prequeueMovieMinRuntimeRatio*100,
+				runtimeMinutes,
+			)
+		}
 	}
 	return nil
 }
@@ -2055,6 +2094,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 		runtimeMinutes = seriesRuntime
 	}
 
+	movieRuntimeMinutes := 0
 	// For movies, check if the movie is anime by looking at genres
 	if mediaType == "movie" && h.movieMetadataSvc != nil {
 		movieQuery := models.MovieDetailsQuery{
@@ -2069,6 +2109,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 			originalLanguage = movieTitle.OriginalLanguage
 			if movieTitle.RuntimeMinutes > 0 {
 				runtimeMinutes = movieTitle.RuntimeMinutes
+				movieRuntimeMinutes = movieTitle.RuntimeMinutes
 			}
 			alternateTitles = hydratedMovieSearchTitles(movieTitle)
 			if logAnimeDecision("", movieTitle) {
@@ -2286,6 +2327,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 	choice, resolveErr := h.resolveCandidates(ctx, prequeueID, candidates, prequeueResolutionOptions{
 		mediaType:              mediaType,
 		targetEpisode:          targetEpisode,
+		runtimeMinutes:         movieRuntimeMinutes,
 		userID:                 userID,
 		hdrDVPolicy:            hdrDVPolicy,
 		unknownTrackPolicy:     unknownTrackPolicy,
@@ -2679,8 +2721,11 @@ type prequeueResolutionChoice struct {
 
 // prequeueResolutionOptions configures the resolution phase.
 type prequeueResolutionOptions struct {
-	mediaType              string
-	targetEpisode          *models.EpisodeReference
+	mediaType     string
+	targetEpisode *models.EpisodeReference
+	// runtimeMinutes is the movie's listed runtime (0 when unknown); episodes
+	// use targetEpisode.RuntimeMinutes.
+	runtimeMinutes         int
 	userID                 string
 	hdrDVPolicy            models.HDRDVPolicy
 	unknownTrackPolicy     string
@@ -3523,9 +3568,9 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 					needsVideoTranscode = copyErr
 				}
 			}
-			if probeErr = validatePrequeueEpisodeDuration(opts.mediaType, opts.targetEpisode, probeResult.Duration); probeErr != nil {
-				log.Printf("[prequeue] Episode duration mismatch for %s: %v, trying next result", result.Title, probeErr)
-				h.markBadPrequeueResult(result, resolution, "prequeue:episode-duration-mismatch")
+			if probeErr = validatePrequeueDuration(opts.mediaType, opts.targetEpisode, opts.runtimeMinutes, probeResult.Duration); probeErr != nil {
+				log.Printf("[prequeue] Duration mismatch for %s: %v, trying next result", result.Title, probeErr)
+				h.markBadPrequeueResult(result, resolution, "prequeue:duration-mismatch")
 				return nil, nil, probeErr
 			}
 			if opts.needsDVCheck && probeResult != nil {
