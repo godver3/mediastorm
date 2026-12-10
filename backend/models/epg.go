@@ -21,6 +21,10 @@ type EPGProgram struct {
 	// PreviouslyShown is <previously-shown>. Most guides set neither.
 	New             bool `json:"new,omitempty"`
 	PreviouslyShown bool `json:"previouslyShown,omitempty"`
+	// NewTag is <new/>, Premiere <premiere>, Live <live/>, each on its own.
+	NewTag   bool `json:"newTag,omitempty"`
+	Premiere bool `json:"premiere,omitempty"`
+	Live     bool `json:"live,omitempty"`
 }
 
 // EPGChannel represents a channel's metadata from EPG data.

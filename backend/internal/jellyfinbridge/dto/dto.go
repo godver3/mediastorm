@@ -317,6 +317,8 @@ type BaseItemDto struct {
 	IsNews                 *bool        `json:"IsNews,omitempty"`
 	IsKids                 *bool        `json:"IsKids,omitempty"`
 	IsSports               *bool        `json:"IsSports,omitempty"`
+	IsRepeat               *bool        `json:"IsRepeat,omitempty"`
+	IsPremiere             *bool        `json:"IsPremiere,omitempty"`
 }
 
 // MediaURL is a name/url pair (trailers, external links).

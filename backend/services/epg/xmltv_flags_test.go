@@ -30,5 +30,9 @@ func TestParseXMLTVAiringFlags(t *testing.T) {
 		if got := [2]bool{p.New, p.PreviouslyShown}; got != want[p.Title] {
 			t.Errorf("%s: new/previouslyShown = %v, want %v", p.Title, got, want[p.Title])
 		}
+		// <new/>, premiere and live are also kept apart, for clients that mark them.
+		if got := [3]bool{p.NewTag, p.Premiere, p.Live}; got != [3]bool{p.Title == "A", p.Title == "C", p.Title == "D"} {
+			t.Errorf("%s: new tag/premiere/live = %v", p.Title, got)
+		}
 	}
 }
