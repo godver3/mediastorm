@@ -9,7 +9,7 @@ import (
 	"novastream/internal/trash"
 )
 
-// The fixtures record what Sonarr 4 / Radarr 6 reported through /api/v3/parse
+// The fixtures record what Sonarr 4 / Radarr 7 reported through /api/v3/parse
 // for every title in testdata/parity/*-synthetic.txt and *-handpicked.txt,
 // with all TRaSH custom formats of the bundled snapshot installed. Refresh
 // them with tools/arrparity (see its README) after parser changes upstream.
