@@ -93,3 +93,9 @@ Each leg takes a comma-separated list of captures: the full handshake sets JA4,
 JA4H and Akamai, a resumed one `ja4Resumed`. A leg without captures keeps its
 golden values; `userAgentOS` comes from the captures' User-Agent. Say in the
 label where each leg came from.
+
+`update-golden` takes only reflector captures over TLS (every capture needs a
+JA4). A plain-HTTP capture of a real Radarr grab, which is where the grab
+leg's header set comes from, has no JA4, so the grab leg's `ja4hPrefix` is
+edited in `golden.json` by hand: compute it from the captured header order
+(HTTP/2, lowercase names, cookieless) and note the source in the label.

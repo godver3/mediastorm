@@ -286,8 +286,10 @@ func cmdUpdateGolden(args []string) error {
 				break
 			}
 		}
-		// A leg whose captures carry no User-Agent (e.g. a plain-HTTP grab
-		// capture) keeps the OS another leg or the old golden set.
+		// A leg whose captures carry no User-Agent (a reflector that does not
+		// echo it) keeps the OS another leg or the old golden set. Plain-HTTP
+		// captures have no JA4 and are refused by extract; see the README for
+		// the grab leg's hand-edited JA4H.
 		if uaOS != "" {
 			g.UserAgentOS = uaOS
 		}

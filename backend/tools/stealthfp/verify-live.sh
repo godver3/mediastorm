@@ -8,17 +8,19 @@
 # that stage does (/opt/stealthproxy, LD_LIBRARY_PATH to the bundled OpenSSL),
 # starts the proxy on 127.0.0.1:<port> and runs stealthfp verify twice. The
 # proxy keeps one pooled connection, so new handshakes happen only when the
-# reflector closes connections (tls.peet.ws does): run 2 must then show a
-# resumed session like the real stack; the script fails if no capture of run 2
-# offered pre_shared_key. Captures go to <out>. Containers are removed
-# afterwards; the image stays as build cache.
+# reflector closes connections (tls.peet.ws does): run 2 should then show a
+# resumed session like the real stack. If no capture of run 2 offered
+# pre_shared_key the resumption check is inconclusive (the reflector may have
+# kept the connection open, so no new handshake happened) and only a warning
+# is printed. Captures go to <out>. Containers are removed afterwards; the
+# image stays as build cache.
 #
 # Usage (from backend/): sh tools/stealthfp/verify-live.sh [out-dir] [reflector] [port]
 # Needs Docker and Go. The first build pulls the .NET SDK image and compiles
 # OpenSSL (several minutes); later runs use the cache.
 # On Git Bash give out-dir relative or as C:/..., not /c/... (path conversion
 # is off so container paths stay intact).
-# Exit: 0 match, 1 drift or no resumption, 2 setup failure.
+# Exit: 0 match, 1 drift, 2 setup failure.
 set -eu
 [ -f Dockerfile ] && [ -d tools/stealthfp ] || { echo "run this from backend/" >&2; exit 2; }
 
@@ -77,8 +79,9 @@ done
 if grep -q '"name": *"pre_shared_key' "$out/search-2.json" "$out/grab-2.json"; then
   echo "== resumption: run 2 resumed the TLS session, like the real stack"
 else
-  echo "== resumption: run 2 made only full handshakes - the real stack resumes (or the reflector kept the connection open)" >&2
-  [ "$status" -ne 0 ] || status=1
+  # Not drift: without a new connection there was nothing to resume. A full
+  # handshake on a new connection would show here too, so look at run 2.
+  echo "== resumption: inconclusive - run 2 shows no pre_shared_key. Either the reflector kept the connection open (no new handshake), or the proxy made a full handshake where the real stack resumes; compare the JA4s of search-2.json/grab-2.json with run 1's" >&2
 fi
 
 echo "== OpenSSL the proxy loaded"

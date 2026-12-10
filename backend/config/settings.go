@@ -378,8 +378,10 @@ type UsenetStealthSettings struct {
 	ProxyURL string `json:"proxyUrl,omitempty"`
 	// ProwlarrUserAgent overrides the User-Agent the built-in managed proxy sends
 	// on search/caps requests (its Prowlarr identity). Leave empty for the sensible
-	// default (DefaultProwlarrUserAgent). Set it to match the exact Prowlarr version
-	// you run so the identity is not a static giveaway. Applies only to the managed
+	// default (DefaultProwlarrUserAgent). To follow a newer Prowlarr release, change
+	// only the version and keep the "(alpine 3.24.x)" OS: the proxy's TLS handshake is
+	// the Alpine images' OpenSSL 3.5 one, which another OS (e.g. a native Ubuntu
+	// install on OpenSSL 3.0) would contradict. Applies only to the managed
 	// proxy, not to a remote ProxyURL (that proxy carries its own identity). A change
 	// takes effect when the proxy next (re)starts; mediastorm restarts it automatically.
 	ProwlarrUserAgent string `json:"prowlarrUserAgent,omitempty"`

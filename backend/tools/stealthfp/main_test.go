@@ -444,6 +444,10 @@ func TestUpdateGoldenSearchOnlyMovesSharedGrabFingerprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	noUA := strings.ReplaceAll(string(raw), "user-agent: Radarr/7.0.3.10918 (alpine 3.24.4)", "x-test: 1")
+	noUA = strings.ReplaceAll(noUA, `"user_agent": "Radarr/7.0.3.10918 (alpine 3.24.4)",`, "")
+	if c, err := extract([]byte(noUA), defaultPaths()); err != nil || c.UserAgent != "" {
+		t.Fatalf("capture without a User-Agent still has one: %q, %v", c.UserAgent, err)
+	}
 	grabFile := filepath.Join(t.TempDir(), "grab.json")
 	if err := os.WriteFile(grabFile, []byte(noUA), 0o644); err != nil {
 		t.Fatal(err)

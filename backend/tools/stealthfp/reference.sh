@@ -80,6 +80,13 @@ docker logs "$cap" 2>&1 | sed -n '1,/^-----$/p'
 
 echo "== fingerprint via $reflector"
 indexer_test "$reflector" /api/all report
-sleep 1
+# NLog writes the debug log asynchronously: wait for the reflector's answer
+# (a logged ContentSample carrying a JA4, as from-arr-log looks for).
+logged=
+for _ in $(seq 1 30); do
+  if docker exec "$app" grep -q '"ja4"' "/config/logs/$kind.debug.txt" 2>/dev/null; then logged=1; break; fi
+  sleep 1
+done
+[ -n "$logged" ] || echo "warning: no reflector answer in the $kind debug log after 30 s; from-arr-log will likely fail" >&2
 docker cp "$app:/config/logs/$kind.debug.txt" "$out/$kind.debug.txt" >/dev/null
 go run ./tools/stealthfp from-arr-log -log "$out/$kind.debug.txt" -out "$out"
