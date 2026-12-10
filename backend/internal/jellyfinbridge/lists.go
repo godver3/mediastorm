@@ -154,6 +154,60 @@ func (s *Server) handleCreateList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"Id": s.listItemID(p, list)})
 }
 
+// listRenamer is the optional part of the list service that renames lists.
+type listRenamer interface {
+	RenameList(userID, listID, name string) (models.CustomList, error)
+}
+
+// handleUpdatePlaylist answers POST /Playlists/{id} (UpdatePlaylistDto), sent
+// by jellyfin-web's playlist editor. Only the name applies: a list belongs
+// to its profile alone, so sharing settings (Users, IsPublic) don't, and
+// entries change through /Playlists/{id}/Items.
+func (s *Server) handleUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r)
+	listID, own := s.ownList(p, pathVar(r, "id"))
+	if !own {
+		writeError(w, http.StatusNotFound, "Playlist not found")
+		return
+	}
+	renamer, ok := s.deps.CustomLists.(listRenamer)
+	if _, editable := s.listEditor(); !editable || !ok {
+		writeError(w, http.StatusForbidden, "Lists cannot be changed")
+		return
+	}
+	var in struct {
+		Name *string   `json:"Name"`
+		Ids  *[]string `json:"Ids"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+			writeError(w, http.StatusBadRequest, "Invalid request body")
+			return
+		}
+	}
+	if in.Ids != nil {
+		// Ids replaces the entries in order (an empty list clears the
+		// playlist); lists have no order to set.
+		writeError(w, http.StatusBadRequest, "Replacing playlist entries is not supported; use /Playlists/{id}/Items")
+		return
+	}
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if name == "" {
+			writeError(w, http.StatusBadRequest, "Name must not be empty")
+			return
+		}
+		list, err := renamer.RenameList(p.Profile.ID, listID, name)
+		if err != nil {
+			listError(w, err)
+			return
+		}
+		s.listItemID(p, list) // refresh the name the ID carries
+		s.listsChanged(p)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // listItemID is the Jellyfin ID of a list (the same as listFolders gives).
 func (s *Server) listItemID(p *principal, list models.CustomList) string {
 	return s.ids.putTrusted(refList, p.Profile.ID+":"+list.ID, refContext{Name: list.Name, ProfileID: p.Profile.ID, Extra: list.ID})

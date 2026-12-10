@@ -63,7 +63,23 @@ func (s *Server) recordingsOf(ctx context.Context, p *principal) []models.Record
 	return out
 }
 
+// rulesOf is the profile's active recording rules, its series timers. Paused
+// rules stay out: Jellyfin series timers have no on/off switch, so a paused
+// rule would look like it still records. Its parked airings and running
+// recordings then show without a series, like a deleted rule's.
 func (s *Server) rulesOf(ctx context.Context, p *principal) []models.RecordingRule {
+	rules := s.allRulesOf(ctx, p)
+	out := rules[:0]
+	for _, rule := range rules {
+		if rule.Enabled {
+			out = append(out, rule)
+		}
+	}
+	return out
+}
+
+// allRulesOf is the profile's recording rules, paused ones included.
+func (s *Server) allRulesOf(ctx context.Context, p *principal) []models.RecordingRule {
 	if !s.dvrEnabled(p) || s.deps.Handlers.RecordingRules == nil {
 		return nil
 	}
@@ -759,6 +775,9 @@ func (s *Server) handleCreateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "Program not found")
 		return
 	}
+	if !in.RecordAnyChannel && s.resumePausedSeriesTimer(w, r, p, in, ch, title) {
+		return
+	}
 	payload := map[string]any{
 		"profileId": p.Profile.ID, "matchType": models.RecordingRuleMatchTitle, "pattern": title,
 		"allChannels": in.RecordAnyChannel, "newOnly": in.RecordNewOnly != nil && *in.RecordNewOnly,
@@ -778,6 +797,35 @@ func (s *Server) handleCreateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// resumePausedSeriesTimer answers "Record series" for a programme a paused
+// rule already covers. The paused rule is hidden from the client, and
+// creating another one would fail as a duplicate (or only flip the paused
+// rule's "new episodes only"), so the paused rule is switched back on with
+// the client's settings instead. It reports whether it answered.
+func (s *Server) resumePausedSeriesTimer(w http.ResponseWriter, r *http.Request, p *principal, in timerRequest, ch liveChannel, title string) bool {
+	if s.deps.Handlers.RecordingRuleUpdate == nil {
+		return false
+	}
+	for _, rule := range s.allRulesOf(r.Context(), p) {
+		sameChannel := strings.EqualFold(rule.ChannelID, ch.ID) || (rule.TvgID != "" && strings.EqualFold(rule.TvgID, ch.TvgID))
+		if rule.Enabled || rule.MatchType != models.RecordingRuleMatchTitle || rule.AllChannels || !sameChannel || !recordings.RuleMatchesTitle(rule, title) {
+			continue
+		}
+		enabled, newOnly := true, in.RecordNewOnly != nil && *in.RecordNewOnly
+		update := ruleUpdate(p, in)
+		update.Enabled, update.NewOnly = &enabled, &newOnly
+		body, _ := json.Marshal(update)
+		req := internalRequest(r.Context(), p, http.MethodPut, "/api/live/recording-rules/"+url.PathEscape(rule.ID), body, map[string]string{"ruleID": rule.ID})
+		if code, err := callJSON(s.deps.Handlers.RecordingRuleUpdate, req, nil); err != nil {
+			writeError(w, code, err.Error())
+			return true
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return true
+	}
+	return false
 }
 
 func (s *Server) handleCancelSeriesTimer(w http.ResponseWriter, r *http.Request) {
@@ -889,16 +937,7 @@ func (s *Server) handleUpdateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "Series timer not found")
 		return
 	}
-	update := models.UpdateRecordingRuleRequest{ProfileID: p.Profile.ID, NewOnly: in.RecordNewOnly}
-	if in.PrePaddingSeconds != nil {
-		v := clampPadding(*in.PrePaddingSeconds)
-		update.PaddingBeforeSeconds = &v
-	}
-	if in.PostPaddingSeconds != nil {
-		v := clampPadding(*in.PostPaddingSeconds)
-		update.PaddingAfterSeconds = &v
-	}
-	body, _ := json.Marshal(update)
+	body, _ := json.Marshal(ruleUpdate(p, in))
 	req := internalRequest(r.Context(), p, http.MethodPut, "/api/live/recording-rules/"+url.PathEscape(rule.ID), body, map[string]string{"ruleID": rule.ID})
 	if code, err := callJSON(s.deps.Handlers.RecordingRuleUpdate, req, nil); err != nil {
 		writeError(w, code, err.Error())
@@ -949,4 +988,19 @@ func (s *Server) recordingSegments(ctx context.Context, p *principal, sess *play
 		})
 	}
 	return segments, true
+}
+
+// ruleUpdate is a client's series timer settings as a recording rule change:
+// padding and "new airings only".
+func ruleUpdate(p *principal, in timerRequest) models.UpdateRecordingRuleRequest {
+	update := models.UpdateRecordingRuleRequest{ProfileID: p.Profile.ID, NewOnly: in.RecordNewOnly}
+	if in.PrePaddingSeconds != nil {
+		v := clampPadding(*in.PrePaddingSeconds)
+		update.PaddingBeforeSeconds = &v
+	}
+	if in.PostPaddingSeconds != nil {
+		v := clampPadding(*in.PostPaddingSeconds)
+		update.PaddingAfterSeconds = &v
+	}
+	return update
 }
