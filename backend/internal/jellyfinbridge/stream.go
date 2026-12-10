@@ -297,6 +297,39 @@ func (s *Server) stopHLS(ctx context.Context, p *principal, sess *playSession) {
 	}
 }
 
+// stopHLSCreatedBefore stops the session's HLS sessions created before t
+// and returns how many it spared.
+func (s *Server) stopHLSCreatedBefore(ctx context.Context, p *principal, sess *playSession, t time.Time) int {
+	sess.mu.Lock()
+	var ids []string
+	spared := 0
+	for id := range sess.hlsOwners {
+		if created, ok := sess.hlsCreated[id]; !ok || created.Before(t) {
+			ids = append(ids, id)
+		} else {
+			spared++
+		}
+	}
+	for _, id := range ids {
+		delete(sess.hlsOwners, id)
+		delete(sess.hlsFiles, id)
+		delete(sess.hlsCreated, id)
+		for key, v := range sess.hls {
+			if v == id {
+				delete(sess.hls, key)
+			}
+		}
+	}
+	sess.mu.Unlock()
+	if s.deps.Handlers.HLSStop == nil {
+		return spared
+	}
+	for _, id := range ids {
+		_, _ = callJSON(s.deps.Handlers.HLSStop, internalRequest(ctx, p, http.MethodPost, "/api/video/hls/"+id+"/stop", nil, map[string]string{"sessionID": id}), nil)
+	}
+	return spared
+}
+
 // --- direct play -----------------------------------------------------------
 
 // directPlayAllowed decides whether to offer the raw file. Browsers cannot
