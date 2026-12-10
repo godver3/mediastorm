@@ -350,7 +350,7 @@ func progressKey(mediaType, itemID string, ext map[string]string) string {
 
 func (u *userState) userData(key, itemID string, runtimeTicks int64) *dto.UserItemData {
 	u.load()
-	data := &dto.UserItemData{Key: key, ItemID: itemID, IsFavorite: u.favorites[key]}
+	data := &dto.UserItemData{Key: key, ItemID: itemID, IsFavorite: u.favorites[key] || u.isFavoriteID(itemID)}
 	if u.watched[key] {
 		data.Played = true
 		data.PlayCount = 1
@@ -637,6 +637,7 @@ func (s *Server) seasonItem(u *userState, series seriesRef, season models.Series
 	if u != nil {
 		item.UserData = &dto.UserItemData{Key: seasonSource(series.Src, season.Number), ItemID: id}
 		s.seasonPlayState(u, series, season, item.UserData)
+		item.UserData.IsFavorite = u.isFavoriteID(id)
 	}
 	return item
 }

@@ -226,6 +226,22 @@ func (s *Server) queryItems(ctx context.Context, p *principal, q itemQuery) []dt
 				}
 			}
 		}
+		// Favourites the bridge keeps (favorites.go): episodes and seasons
+		// like any item, people, studios and genres when asked for by type.
+		var kinds []string
+		for _, k := range [][2]string{{dto.KindEpisode, refEpisode}, {dto.KindSeason, refSeason}} {
+			if q.wants(k[0]) {
+				kinds = append(kinds, k[1])
+			}
+		}
+		for _, k := range [][2]string{{kindPerson, refPerson}, {"Studio", refStudio}, {"Genre", refGenre}} {
+			if typeListHas(q.IncludeTypes, k[0]) {
+				kinds = append(kinds, k[1])
+			}
+		}
+		if len(kinds) > 0 {
+			out = append(out, s.favoriteItems(ctx, p, u, kinds...)...)
+		}
 		return s.filterItems(u, q, out)
 	}
 	for _, mt := range q.titleMediaTypes() {
@@ -935,18 +951,22 @@ func (s *Server) itemByID(ctx context.Context, p *principal, u *userState, id st
 	case refRecording:
 		return s.recordingByRef(ctx, p, ref)
 	case refPerson:
-		return s.personItem(ctx, id, ref, detailed), true
+		item := s.personItem(ctx, id, ref, detailed)
+		u.withFavoriteData(&item)
+		return item, true
 	case refGenre:
 		item := s.genreItem(id, ref)
 		if detailed {
 			s.libraryCounts(ctx, p, func(t dto.BaseItemDto) bool { return containsFold(t.Genres, ref.Ctx.Name) }).apply(&item)
 		}
+		u.withFavoriteData(&item)
 		return item, true
 	case refStudio:
 		item := s.studioItem(id, ref)
 		if detailed {
 			s.libraryCounts(ctx, p, func(t dto.BaseItemDto) bool { return containsFold(studioNames(t.Studios), ref.Ctx.Name) }).apply(&item)
 		}
+		u.withFavoriteData(&item)
 		return item, true
 	case refYear:
 		return s.yearItem(id, ref.Ctx.Year), true
@@ -1352,26 +1372,18 @@ func (s *Server) handleFavorite(add bool) http.HandlerFunc {
 			writeError(w, http.StatusNotFound, "Item not found")
 			return
 		}
-		if !ok || (ref.Kind != refMovie && ref.Kind != refSeries) || s.deps.Watchlist == nil {
+		if !ok {
 			s.writeUserData(w, r, pathVar(r, "id"))
 			return
 		}
-		t := titleFromRef(ref)
-		var err error
-		if add {
-			// The profile's own watchlist gets metadata-derived identity, not
-			// values another account put into the shared index.
-			trusted := s.trustedTitle(r.Context(), t.MediaType, ref.Source, t)
-			_, err = s.deps.Watchlist.AddOrUpdate(p.Profile.ID, models.WatchlistUpsert{
-				ID: t.source(), MediaType: t.MediaType, Name: trusted.Name, Year: trusted.Year,
-				PosterURL: firstNonEmpty(trusted.Poster, t.Poster), BackdropURL: firstNonEmpty(trusted.Backdrop, t.Backdrop),
-				ExternalIDs: sourceExternalIDs(trusted),
-			})
-		} else {
-			_, err = s.deps.Watchlist.Remove(p.Profile.ID, t.MediaType, t.source())
-		}
+		// setFavorite picks the store by item kind (favorites.go).
+		kept, err := s.setFavorite(r.Context(), p, pathVar(r, "id"), ref, add)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !kept {
+			s.writeUserData(w, r, pathVar(r, "id"))
 			return
 		}
 		s.views.invalidate(p.Profile.ID)

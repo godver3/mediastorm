@@ -74,6 +74,11 @@ func (s *Server) resolveStudioIDs(ids []string) []string {
 func (s *Server) handleStudios(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	q := parseItemQuery(r)
+	if q.IsFavorite != nil && *q.IsFavorite {
+		items := s.favoriteItems(r.Context(), p, s.newUserState(p.Profile.ID), refStudio)
+		writeJSON(w, http.StatusOK, s.page(items, itemQuery{StartIndex: q.StartIndex, Limit: q.Limit}))
+		return
+	}
 	source := itemQuery{ParentID: q.ParentID, IncludeTypes: q.IncludeTypes, ExcludeTypes: q.ExcludeTypes, Recursive: true}
 	if source.ParentID == "" && len(source.IncludeTypes) == 0 {
 		source.IncludeTypes = []string{dto.KindMovie, dto.KindSeries}
@@ -103,6 +108,10 @@ func (s *Server) handleStudios(w http.ResponseWriter, r *http.Request) {
 		for i := range items {
 			counts[items[i].ID].apply(&items[i])
 		}
+	}
+	u := s.newUserState(p.Profile.ID)
+	for i := range items {
+		u.withFavoriteData(&items[i])
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].SortName < items[j].SortName })
 	writeJSON(w, http.StatusOK, s.page(items, itemQuery{StartIndex: q.StartIndex, Limit: q.Limit}))
@@ -163,11 +172,17 @@ func (s *Server) resolveGenreIDs(ids []string) []string {
 func (s *Server) handleGenres(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	q := parseItemQuery(r)
+	if q.IsFavorite != nil && *q.IsFavorite {
+		items := s.favoriteItems(r.Context(), p, s.newUserState(p.Profile.ID), refGenre)
+		writeJSON(w, http.StatusOK, s.page(items, itemQuery{StartIndex: q.StartIndex, Limit: q.Limit}))
+		return
+	}
 	paging := itemQuery{StartIndex: q.StartIndex, Limit: q.Limit, SearchTerm: q.SearchTerm}
 	source := itemQuery{ParentID: q.ParentID, IncludeTypes: q.IncludeTypes, ExcludeTypes: q.ExcludeTypes, Recursive: true}
 	if source.ParentID == "" && len(source.IncludeTypes) == 0 {
 		source.IncludeTypes = []string{dto.KindMovie, dto.KindSeries}
 	}
+	u := s.newUserState(p.Profile.ID)
 	counts := map[string]int{}
 	kinds := map[string]*kindCounts{}
 	names := map[string]string{}
@@ -196,6 +211,7 @@ func (s *Server) handleGenres(w http.ResponseWriter, r *http.Request) {
 		if wantsItemCounts(r) {
 			kinds[key].apply(&item)
 		}
+		u.withFavoriteData(&item)
 		items = append(items, item)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].SortName < items[j].SortName })

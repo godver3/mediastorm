@@ -191,12 +191,15 @@ func (s *Server) searchPrograms(ctx context.Context, p *principal, term string) 
 func (s *Server) handlePersons(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	q := parseItemQuery(r)
+	u := s.newUserState(p.Profile.ID)
 	var items []dto.BaseItemDto
 	// kinds are the person kinds each person has here; people found by
 	// search are actors (mediastorm's person search keeps TMDB's acting
 	// department), favourites have none known.
 	kinds := map[string][]string{}
 	switch {
+	case q.IsFavorite != nil && *q.IsFavorite:
+		items = s.favoriteItems(r.Context(), p, u, refPerson)
 	case q.SearchTerm != "":
 		items = s.searchPersons(r.Context(), p, q.SearchTerm)
 		for _, item := range items {
@@ -236,6 +239,9 @@ func (s *Server) handlePersons(w http.ResponseWriter, r *http.Request) {
 		}
 		items = kept
 	}
-	items = s.filterItems(s.newUserState(p.Profile.ID), itemQuery{NameStarts: q.NameStarts, NameLessThan: q.NameLessThan, itemFilters: itemFilters{NameStartsOrGreater: q.NameStartsOrGreater}}, items)
+	items = s.filterItems(u, itemQuery{NameStarts: q.NameStarts, NameLessThan: q.NameLessThan, itemFilters: itemFilters{NameStartsOrGreater: q.NameStartsOrGreater}}, items)
+	for i := range items {
+		u.withFavoriteData(&items[i])
+	}
 	writeJSON(w, http.StatusOK, s.page(items, itemQuery{StartIndex: q.StartIndex, Limit: q.Limit}))
 }

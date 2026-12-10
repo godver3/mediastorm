@@ -58,6 +58,7 @@ type Server struct {
 	// tracks remembers the audio and subtitle picked per profile and series
 	// (audioChoice, subtitleChoice), for the next episode's defaults.
 	tracks    *prefsStore
+	favorites *prefsStore
 	plays     *playSessions
 	releases  *releaseCache
 	autoPicks *autoPicks
@@ -127,6 +128,7 @@ func New(deps Deps, cfg config.JellyfinBridgeSettings) *Server {
 		ids:       newIDStore(idPath),
 		prefs:     newPrefsStore(prefsPath),
 		tracks:    newNamedPrefsStore(tracksPath, "track choices", maxTrackChoicesPerProfile),
+		favorites: newNamedPrefsStore(favoritesPath(deps.CacheDir), "favorites", maxFavoritesPerProfile),
 		plays:     newPlaySessions(),
 		releases:  newReleaseCache(),
 		autoPicks: newAutoPicks(),
@@ -240,6 +242,7 @@ func (s *Server) Start() error {
 		s.ids.close()
 		s.prefs.close()
 		s.tracks.close()
+		s.favorites.close()
 		return fmt.Errorf("jellyfin bridge listen on %s: %w", addr, err)
 	}
 	s.httpSrv = &http.Server{
@@ -295,6 +298,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.ids.close()
 	s.prefs.close()
 	s.tracks.close()
+	s.favorites.close()
 	s.started = false
 	return err
 }
