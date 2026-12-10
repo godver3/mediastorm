@@ -98,9 +98,10 @@ dates), so the next run can tell new drift from old.
   (add Go module/build cache volumes to save time). `go list -m -u` works
   natively.
 - Surfaces:
-  - `backend/go.mod` / `go.sum` - `go` directive and modules. A `replace`
-    to `third_party/...` is a vendored fork with its own `go.mod`: don't
-    bump it here, use the `chore-nntppool-fork-sync` skill.
+  - `backend/go.mod` / `go.sum` - `go` directive and modules. Leave
+    `github.com/javi11/nntppool` to the `chore-nntppool-sync` skill: the
+    dispatcher in `internal/usenetpool` depends on v5 details a plain bump
+    does not check.
   - `web/package.json` / `package-lock.json`.
   - `backend/iroh-host/` (Rust, `Cargo.toml`/`Cargo.lock`). Leave
     `archive/` alone.

@@ -1,6 +1,6 @@
 ---
 name: chore-audit
-description: Check which of mediastorm's recurring maintenance chores are due - read CHORES.md, look for new upstream releases, run the cheap quick check of every chore that is due (Jellyfin Bridge compatibility, TRaSH/Sonarr/Radarr parity, default AI models, the vendored nntppool fork, dependencies, Docker/Windows image pins, the usenet stealth proxy fingerprint), record the results in CHORES.md, and report what needs a full run. Use this for periodic/scheduled maintenance checks, or whenever someone asks what maintenance is due, whether anything is outdated or overdue, or wants a health check of mediastorm's external dependencies - even if they don't say "audit" or "chores".
+description: Check which of mediastorm's recurring maintenance chores are due - read CHORES.md, look for new upstream releases, run the cheap quick check of every chore that is due (Jellyfin Bridge compatibility, TRaSH/Sonarr/Radarr parity, default AI models, nntppool, dependencies, Docker/Windows image pins, the usenet stealth proxy fingerprint), record the results in CHORES.md, and report what needs a full run. Use this for periodic/scheduled maintenance checks, or whenever someone asks what maintenance is due, whether anything is outdated or overdue, or wants a health check of mediastorm's external dependencies - even if they don't say "audit" or "chores".
 ---
 
 # Chore audit

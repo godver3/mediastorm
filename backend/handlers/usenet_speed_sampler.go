@@ -10,7 +10,7 @@ import (
 const usenetSpeedMinInterval = 2 * time.Second
 
 // usenetSpeedSampler derives a recent download rate from the pool's cumulative
-// byte counter, which is all nntppool v2 exposes. The zero value is ready.
+// byte counter (the pool metrics carry no rate). The zero value is ready.
 type usenetSpeedSampler struct {
 	mu        sync.Mutex
 	lastAt    time.Time

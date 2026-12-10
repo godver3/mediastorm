@@ -241,7 +241,7 @@ func fixtureInfo(path string) (oracle, commit string, err error) {
 	return fx.OracleVersion, fx.TrashCommit, nil
 }
 
-// --- nntppool fork ---
+// --- nntppool ---
 
 func nntppoolFacts(root string) []Fact {
 	f := Fact{Chore: "nntppool", Name: "nntppool version"}
@@ -301,7 +301,7 @@ func nntppoolCompare(f Fact, have string, newestPerMajor []string) Fact {
 	f.Upstream = same
 	f = versionStatus(f, have, same, versionLess)
 	if len(later) > 0 {
-		note := "newer major " + strings.Join(later, ", ") + ": a migration, see the chore-nntppool-fork-sync skill"
+		note := "newer major " + strings.Join(later, ", ") + ": a migration, see the chore-nntppool-sync skill"
 		if f.Note != "" {
 			note = f.Note + "; " + note
 		}
