@@ -79,6 +79,8 @@ func (p *StreamProvider) resolveFile(path string) (string, string, error) {
 	if filePath == "" {
 		return "", "", streaming.ErrNotFound
 	}
+	// A playback opening it keeps it from retention for a while.
+	p.service.NoteStreamAccess(recording.ID)
 	return filePath, filepath.Base(filePath), nil
 }
 

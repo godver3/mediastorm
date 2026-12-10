@@ -102,6 +102,27 @@ type Service struct {
 	contents sync.Map
 	// stops: recording ID -> *recordingStop, for running recordings (padding.go).
 	stops sync.Map
+
+	// Retention (retention.go).
+	retention     datastore.RecordingRetentionRepository
+	storageLimits func() StorageLimits
+	defaultKeep   func() models.RecordingKeep
+	diskFree      func(path string) (int64, bool)
+	retentionWake chan struct{}
+	retentionMu   sync.Mutex // held by a pass
+	playMu        sync.Mutex
+	playNotes     map[string]playbackNote
+
+	// Held with retentionMu: the free-space deletions free space has yet to
+	// follow, and when each retention warning was last logged.
+	freeWait        *freeSpaceWait
+	retentionWarned map[string]time.Time
+	// The last pass's outcome, for StorageUsage.
+	retentionState struct {
+		sync.Mutex
+		shortfall int64
+		freeStuck bool
+	}
 }
 
 type rowLock struct {
@@ -152,6 +173,7 @@ func NewService(repo datastore.RecordingRepository, ffmpegPath, outputDir string
 		outputDir:      outputDir,
 		active:         make(map[string]context.CancelFunc),
 		ruleWake:       make(chan struct{}, 1),
+		retentionWake:  make(chan struct{}, 1),
 		remuxRecording: func(path string) error { return remuxRecordingTimestamps(ffmpegPath, path) },
 	}
 }
@@ -204,6 +226,10 @@ func (s *Service) Start(ctx context.Context) error {
 	if s.comskipQueue != nil {
 		s.wg.Add(1)
 		go s.comskipLoop(s.ctx)
+	}
+	if s.retention != nil {
+		s.wg.Add(1)
+		go s.retentionLoop()
 	}
 	return nil
 }
@@ -353,6 +379,7 @@ func (s *Service) createRecording(kind models.RecordingType, userID, channelID, 
 		EndAt:                endAt.UTC(),
 		PaddingBeforeSeconds: max(0, padBefore),
 		PaddingAfterSeconds:  max(0, padAfter),
+		Keep:                 models.RecordingKeep{Mode: models.RecordingKeepAll}, // until deleted
 		CreatedAt:            now,
 		UpdatedAt:            now,
 	}

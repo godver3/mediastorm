@@ -244,7 +244,9 @@ func (s *Service) finalizeCancelledRecording(recording *models.Recording) {
 	recording.UpdatedAt = time.Now().UTC()
 	if err := s.repo.Update(context.Background(), recording); err != nil {
 		log.Printf("[recordings] update cancelled recording %s failed: %v", recording.ID, err)
+		return
 	}
+	s.wakeRetention()
 }
 
 func (s *Service) finalizeFailure(recording models.Recording, ts time.Time, msg string) {
@@ -254,6 +256,10 @@ func (s *Service) finalizeFailure(recording models.Recording, ts time.Time, msg 
 	recording.UpdatedAt = ts
 	if err := s.repo.Update(context.Background(), &recording); err != nil {
 		log.Printf("[recordings] finalize failure update failed: %v", err)
+		return
+	}
+	if recording.OutputPath != "" {
+		s.wakeRetention()
 	}
 }
 

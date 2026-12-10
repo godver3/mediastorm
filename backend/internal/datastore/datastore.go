@@ -118,6 +118,9 @@ func (ds *DataStore) Recordings() RecordingRepository { return &pgRecordingRepo{
 func (ds *DataStore) RecordingRules() RecordingRuleRepository {
 	return &pgRecordingRepo{pool: ds.pool}
 }
+func (ds *DataStore) RecordingRetention() RecordingRetentionRepository {
+	return &pgRecordingRepo{pool: ds.pool}
+}
 func (ds *DataStore) Notifications() NotificationRepository {
 	return &pgNotificationRepo{pool: ds.pool}
 }

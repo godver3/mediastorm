@@ -159,6 +159,8 @@ var SettingsLayout = []SettingsLayoutCategory{
 			{ID: "live-recording", Label: "Pause & recordings", Items: []SettingsLayoutItem{
 				layoutGroup("", "live.timeshiftMinutes"),
 				layoutGroup("Commercial detection", "live.comskip.enabled", "live.comskip.path", "live.comskip.iniPath"),
+				layoutGroup("Storage", "live.recordingStorage.defaultKeep.mode", "live.recordingStorage.defaultKeep.n",
+					"live.recordingStorage.maxSizeGb", "live.recordingStorage.minFreeGb"),
 			}},
 		},
 	},

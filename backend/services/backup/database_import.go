@@ -14,6 +14,33 @@ import (
 	"novastream/models"
 )
 
+// restoredRecording is a backed-up recording as it is restored, given the
+// rules the restore created.
+func restoredRecording(recording models.Recording, restoredRules map[string]bool) models.Recording {
+	if recording.KeepGroup == "" && recording.RuleID != "" {
+		// Backups from before retention: the group is the rule, and the
+		// keep that of its rule, which is restored as the default.
+		recording.KeepGroup = recording.RuleID
+		if recording.Keep.Mode == "" {
+			recording.Keep = models.RecordingKeep{Mode: models.RecordingKeepDefault}
+		}
+	}
+	if recording.RuleID != "" && !restoredRules[recording.RuleID] {
+		recording.RuleID = "" // rule missing from the backup (old export)
+	}
+	// Only the recordings of a restored rule follow the server's default
+	// keep. Others (their rule deleted or missing, or single) keep what
+	// applied when the backup was made, when it says, or else all.
+	if recording.Keep.Mode == models.RecordingKeepDefault && (recording.KeepGroup == "" || !restoredRules[recording.KeepGroup]) {
+		recording.Keep = models.RecordingKeep{Mode: models.RecordingKeepAll}
+		if recording.EffectiveKeep != nil && recording.EffectiveKeep.Effective().Mode != models.RecordingKeepDefault {
+			recording.Keep = recording.EffectiveKeep.Effective()
+		}
+	}
+	recording.EffectiveKeep = nil
+	return recording
+}
+
 // importDatabaseBytes parses JSON data and restores all tables in a transaction.
 func (s *Service) importDatabaseBytes(data []byte) error {
 	var export databaseExport
@@ -294,10 +321,7 @@ func (s *Service) importDatabaseBytes(data []byte) error {
 			restoredRules[rule.ID] = true
 		}
 		for i := range export.Recordings {
-			recording := export.Recordings[i]
-			if recording.RuleID != "" && !restoredRules[recording.RuleID] {
-				recording.RuleID = "" // rule missing from the backup (old export)
-			}
+			recording := restoredRecording(export.Recordings[i], restoredRules)
 			if err := tx.Recordings().Create(ctx, &recording); err != nil {
 				return fmt.Errorf("restore recording %s: %w", recording.ID, err)
 			}

@@ -431,6 +431,22 @@ type RecordingRuleRepository interface {
 	CreateScheduledRecordingIfAbsent(ctx context.Context, recording *models.Recording) (bool, error)
 }
 
+// RecordingRetentionRepository holds what recording retention changes. Its
+// changes are separate from RecordingRepository.Update, which writes a fixed
+// list of columns, so the recorder's copy of a recording never overwrites them.
+type RecordingRetentionRepository interface {
+	// ApplyRuleKeep gives the rule's keep group (its recordings, also those
+	// it scheduled) the rule's keep.
+	ApplyRuleKeep(ctx context.Context, ruleID string, keep models.RecordingKeep) (int64, error)
+	SetProtected(ctx context.Context, id string, protected bool) error
+	// NotePlayback records the owner's playback (false: not the owner's).
+	NotePlayback(ctx context.Context, id, userID string, at time.Time, watched bool) (bool, error)
+	MarkWatched(ctx context.Context, id string, at time.Time) error
+	ClearWatched(ctx context.Context, id string) error
+	// ListRetentionCandidates lists all recordings with a file.
+	ListRetentionCandidates(ctx context.Context) ([]models.Recording, error)
+}
+
 // SportsLinksRepository manages the "Manage Team Channels" feature's persisted state:
 // team identities and the Live TV channels linked to them (primary + backups). Global/
 // shared, not per-user - see the sports feature plan for why.

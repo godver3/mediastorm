@@ -17,8 +17,6 @@ import (
 	"novastream/services/watchrooms"
 )
 
-import ()
-
 func (app *serverApp) initLiveSportsScheduler() {
 	app.reconcileProfileLiveGuide = func() {
 		if err := app.cfgManager.Update(func(current *config.Settings) error {
@@ -117,6 +115,7 @@ func (app *serverApp) initLiveSportsScheduler() {
 	if app.recordingsService != nil {
 		app.recordingsHandler = handlers.NewRecordingsHandler(app.recordingsService, app.userService)
 		app.recordingsHandler.SetRuleService(app.recordingsService)
+		app.recordingsHandler.SetRetentionService(app.recordingsService)
 	} else {
 		app.recordingsHandler = handlers.NewRecordingsHandler(nil, app.userService)
 	}
