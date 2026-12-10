@@ -29,7 +29,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp"
 )
 
 // SupportedMajor is the jellyfin-web major version the bridge is tested with;

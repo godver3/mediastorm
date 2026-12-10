@@ -140,6 +140,9 @@ glibc avoids that.
 > `ge20nn040000_c076be715af6_…`, Akamai H2 `2:0;4:65535|67043329|0|m,s,a,p`
 > (= Prowlarr), and NZB-grab JA4H `ge20nn020000_fb4f949fd323_…` (= Radarr).
 > Re-run this check once if the OpenSSL 3.5.x minor or the .NET base is bumped.
+> Re-checked after the bump to OpenSSL 3.5.10 (2026-12-09, proxy run from the
+> built image against tls.peet.ws): same search JA4 and Akamai H2, and resumed
+> sessions show the resumed JA4 `t13d1114h2_c5d436628c5c_ad30a7ab7733`.
 
 ### 2. Self-contained .NET
 

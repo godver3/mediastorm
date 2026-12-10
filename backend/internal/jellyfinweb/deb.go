@@ -16,10 +16,11 @@ import (
 	"strconv"
 	"strings"
 
+	// ProtonMail's maintained fork of x/crypto/openpgp, whose copy is
+	// deprecated and flagged unsafe (GO-2026-5932). Same functions; it also
+	// rejects revoked or expired keys and signatures dated in the future.
+	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ulikunitz/xz"
-	// x/crypto's openpgp is frozen, but it checks a detached RSA signature
-	// against one pinned key, which is all that is needed here.
-	"golang.org/x/crypto/openpgp"
 )
 
 // webPrefix is where the jellyfin-web package installs the web client.
@@ -104,7 +105,7 @@ func (d *debArchive) verifySignature(keyring openpgp.EntityList) error {
 		return errors.New("package signature too large")
 	}
 	signed := io.MultiReader(d.open(d.order[0]), d.open(d.order[1]), d.open(d.order[2]))
-	if _, err := openpgp.CheckDetachedSignature(keyring, signed, d.open("_gpgorigin")); err != nil {
+	if _, err := openpgp.CheckDetachedSignature(keyring, signed, d.open("_gpgorigin"), nil); err != nil {
 		return fmt.Errorf("bad package signature: %w", err)
 	}
 	version, err := io.ReadAll(io.LimitReader(d.open("debian-binary"), 16))
