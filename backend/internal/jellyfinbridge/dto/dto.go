@@ -194,6 +194,15 @@ type AuthenticationResult struct {
 	SessionInfo *SessionInfoDto `json:"SessionInfo,omitempty"`
 }
 
+// CultureDto is a language of /Localization/Cultures.
+type CultureDto struct {
+	Name                        string   `json:"Name"`
+	DisplayName                 string   `json:"DisplayName"`
+	TwoLetterISOLanguageName    string   `json:"TwoLetterISOLanguageName"`
+	ThreeLetterISOLanguageName  string   `json:"ThreeLetterISOLanguageName"`
+	ThreeLetterISOLanguageNames []string `json:"ThreeLetterISOLanguageNames"`
+}
+
 // UserItemData is a BaseItemDto's UserData. All non-pointer fields are required.
 type UserItemData struct {
 	PlayedPercentage      *float64   `json:"PlayedPercentage,omitempty"`

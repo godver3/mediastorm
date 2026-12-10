@@ -119,6 +119,7 @@ func (s *Server) handleUserViews(w http.ResponseWriter, r *http.Request) {
 	for _, def := range defs {
 		items = append(items, s.viewItem(p.Profile, def))
 	}
+	items = s.applyViewPreferences(r, p, items)
 	writeJSON(w, http.StatusOK, dto.NewQueryResult(items, len(items), 0))
 }
 

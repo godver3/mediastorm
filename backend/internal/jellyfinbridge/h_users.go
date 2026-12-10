@@ -282,7 +282,7 @@ func (s *Server) userDto(profile models.User) dto.UserDto {
 		EnableAutoLogin:           false,
 		LastLoginDate:             &now,
 		LastActivityDate:          &now,
-		Configuration:             defaultUserConfiguration(),
+		Configuration:             s.userConfiguration(profile),
 		Policy:                    s.userPolicy(profile),
 	}
 }

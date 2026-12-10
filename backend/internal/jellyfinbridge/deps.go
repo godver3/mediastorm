@@ -174,11 +174,26 @@ type Deps struct {
 	// recording file (nil: none known, or comskip is off).
 	RecordingCommercials func(outputPath string) []models.CommercialBreak
 
+	// PlaybackLanguages returns a profile's effective mediastorm playback
+	// languages (its own settings over the server's); SetPlaybackLanguages
+	// stores the given ones (nil: unchanged) as the profile's own. Both back
+	// the language preferences of the Jellyfin user configuration (nil: the
+	// configuration keeps them to itself).
+	PlaybackLanguages    func(profileID string) (PlaybackLanguages, error)
+	SetPlaybackLanguages func(profileID string, audio, subtitle, subtitleMode *string) error
+
 	// ManagedWebClient lists the folders of the automatically updated
 	// jellyfin-web copy, none before its first download: the version served,
 	// then the previous one, whose files pages loaded before an update still
 	// ask for.
 	ManagedWebClient func() []string
+}
+
+// PlaybackLanguages are a profile's mediastorm playback language settings.
+type PlaybackLanguages struct {
+	Audio        string // preferred audio language (ISO 639-2, may carry a region: "fr-CA")
+	Subtitle     string // preferred subtitle language
+	SubtitleMode string // off, forced-only, foreign-audio or on
 }
 
 // StreamPlan is the output plan of a mediastorm HLS session, as shown in the

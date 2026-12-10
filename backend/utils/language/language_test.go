@@ -173,3 +173,22 @@ func TestGetEquivalentCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestBibliographicAndTerminologicCodes(t *testing.T) {
+	for b, want := range map[string]string{"slo": "slk", "ICE": "isl", "per": "fas", "wel": "cym", "may": "msa"} {
+		if got := NormalizeToCode(b); got != want {
+			t.Errorf("NormalizeToCode(%q) = %q, want %q", b, got, want)
+		}
+		if got := NormalizeToCode(want); got != want {
+			t.Errorf("NormalizeToCode(%q) = %q, want it kept", want, got)
+		}
+		// A preference stored as the T code matches tracks tagged with the
+		// B code and the other way round.
+		if !HasPreferredLanguage(b, want) || !HasPreferredLanguage(want, b) {
+			t.Errorf("%s and %s do not match each other", b, want)
+		}
+	}
+	if NormalizeToCode("xyz") != "" {
+		t.Error("unknown codes stay unknown")
+	}
+}
