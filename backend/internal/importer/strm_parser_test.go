@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	metapb "novastream/internal/nzb/metadata/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	metapb "novastream/internal/nzb/metadata/proto"
 )
 
 func TestStrmParser_ParseStrmFile(t *testing.T) {

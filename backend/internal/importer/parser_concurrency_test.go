@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/javi11/nntppool/v2"
-	"github.com/javi11/nntppool/v2/pkg/nntpcli"
 	"github.com/javi11/nzbparser"
+	"novastream/internal/usenetpool"
 )
 
 // testHeaderReader returns fixed yEnc headers instead of parsing an article body.
@@ -23,8 +22,8 @@ type testHeaderReader struct {
 
 func (r *testHeaderReader) Read([]byte) (int, error) { return 0, io.EOF }
 func (r *testHeaderReader) Close() error             { return nil }
-func (r *testHeaderReader) GetYencHeaders() (nntpcli.YencHeaders, error) {
-	return nntpcli.YencHeaders{FileName: r.fileName, FileSize: r.fileSize, PartSize: r.partSize}, nil
+func (r *testHeaderReader) GetYencHeaders() (usenetpool.YencHeaders, error) {
+	return usenetpool.YencHeaders{FileName: r.fileName, FileSize: r.fileSize, PartSize: r.partSize}, nil
 }
 
 // trackPool is a UsenetConnectionPool that serves fixed yEnc headers (the last
@@ -48,7 +47,7 @@ type trackPool struct {
 	unavailableID string
 }
 
-func (p *trackPool) BodyReader(_ context.Context, msgID string, _ []string) (nntpcli.ArticleBodyReader, error) {
+func (p *trackPool) BodyReader(_ context.Context, msgID string, _ []string) (usenetpool.ArticleBodyReader, error) {
 	p.mu.Lock()
 	p.inFlight++
 	if p.inFlight > p.maxInFlight {
@@ -76,29 +75,11 @@ func (p *trackPool) BodyReader(_ context.Context, msgID string, _ []string) (nnt
 	return &testHeaderReader{fileName: p.fileName, fileSize: p.fileSize, partSize: part}, nil
 }
 
-func (p *trackPool) GetConnection(context.Context, []string, bool) (nntppool.PooledConnection, error) {
-	return nil, fmt.Errorf("not implemented")
-}
 func (p *trackPool) Body(context.Context, string, io.Writer, []string) (int64, error) {
 	return 0, fmt.Errorf("not implemented")
 }
-func (p *trackPool) Post(context.Context, io.Reader) error { return fmt.Errorf("not implemented") }
-func (p *trackPool) Stat(context.Context, string, []string) (int, error) {
-	return 0, fmt.Errorf("not implemented")
-}
-func (p *trackPool) GetProvidersInfo() []nntppool.ProviderInfo { return nil }
-func (p *trackPool) GetProviderStatus(string) (*nntppool.ProviderInfo, bool) {
-	return nil, false
-}
-func (p *trackPool) BodyBatch(context.Context, string, []nntppool.BodyBatchRequest) []nntppool.BodyBatchResult {
-	return nil
-}
-func (p *trackPool) TestProviderPipelineSupport(context.Context, string, string) (bool, int, error) {
-	return false, 0, nil
-}
-func (p *trackPool) GetMetrics() *nntppool.PoolMetrics { return nil }
-func (p *trackPool) GetMetricsSnapshot() nntppool.PoolMetricsSnapshot {
-	return nntppool.PoolMetricsSnapshot{}
+func (p *trackPool) GetMetricsSnapshot() usenetpool.PoolMetricsSnapshot {
+	return usenetpool.PoolMetricsSnapshot{}
 }
 func (p *trackPool) Quit() {}
 
@@ -109,8 +90,8 @@ type trackManager struct {
 	available int
 }
 
-func (m *trackManager) GetPool() (nntppool.UsenetConnectionPool, error) { return m.pool, nil }
-func (m *trackManager) SetProviders([]nntppool.UsenetProviderConfig) error {
+func (m *trackManager) GetPool() (usenetpool.Pool, error) { return m.pool, nil }
+func (m *trackManager) SetProviders([]usenetpool.ProviderConfig) error {
 	return nil
 }
 func (m *trackManager) ClearPool() error          { return nil }

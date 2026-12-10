@@ -14,8 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/javi11/nntppool/v2"
-	"github.com/javi11/nntppool/v2/pkg/nntpcli"
+	"novastream/internal/usenetpool"
 
 	"novastream/config"
 	"novastream/internal/httpheaders"
@@ -41,17 +40,17 @@ func (s *stubClient) CheckArticle(ctx context.Context, messageID string) (bool, 
 func (s *stubClient) Close() error { return nil }
 
 type stubPoolManager struct {
-	pool nntppool.UsenetConnectionPool
+	pool usenetpool.Pool
 }
 
-func (s *stubPoolManager) GetPool() (nntppool.UsenetConnectionPool, error) {
+func (s *stubPoolManager) GetPool() (usenetpool.Pool, error) {
 	if s.pool == nil {
 		return nil, fmt.Errorf("no pool configured")
 	}
 	return s.pool, nil
 }
 
-func (s *stubPoolManager) SetProviders(providers []nntppool.UsenetProviderConfig) error { return nil }
+func (s *stubPoolManager) SetProviders(providers []usenetpool.ProviderConfig) error { return nil }
 
 func (s *stubPoolManager) ClearPool() error {
 	s.pool = nil
@@ -78,19 +77,13 @@ func newStubPool(stats map[string]struct {
 	return &stubPool{stats: stats}
 }
 
-func (s *stubPool) GetConnection(ctx context.Context, skipProviders []string, useBackupProviders bool) (nntppool.PooledConnection, error) {
-	return nil, fmt.Errorf("not implemented")
-}
-
 func (s *stubPool) Body(ctx context.Context, msgID string, w io.Writer, nntpGroups []string) (int64, error) {
 	return 0, fmt.Errorf("not implemented")
 }
 
-func (s *stubPool) BodyReader(ctx context.Context, msgID string, nntpGroups []string) (nntpcli.ArticleBodyReader, error) {
+func (s *stubPool) BodyReader(ctx context.Context, msgID string, nntpGroups []string) (usenetpool.ArticleBodyReader, error) {
 	return nil, fmt.Errorf("not implemented")
 }
-
-func (s *stubPool) Post(ctx context.Context, r io.Reader) error { return fmt.Errorf("not implemented") }
 
 func (s *stubPool) Stat(ctx context.Context, msgID string, nntpGroups []string) (int, error) {
 	s.mu.Lock()
@@ -102,22 +95,8 @@ func (s *stubPool) Stat(ctx context.Context, msgID string, nntpGroups []string) 
 	return 223, nil
 }
 
-func (s *stubPool) GetProvidersInfo() []nntppool.ProviderInfo { return nil }
-
-func (s *stubPool) GetProviderStatus(providerID string) (*nntppool.ProviderInfo, bool) {
-	return nil, false
-}
-
-func (p *stubPool) BodyBatch(context.Context, string, []nntppool.BodyBatchRequest) []nntppool.BodyBatchResult {
-	return nil
-}
-func (p *stubPool) TestProviderPipelineSupport(context.Context, string, string) (bool, int, error) {
-	return false, 0, nil
-}
-func (s *stubPool) GetMetrics() *nntppool.PoolMetrics { return nil }
-
-func (s *stubPool) GetMetricsSnapshot() nntppool.PoolMetricsSnapshot {
-	return nntppool.PoolMetricsSnapshot{}
+func (s *stubPool) GetMetricsSnapshot() usenetpool.PoolMetricsSnapshot {
+	return usenetpool.PoolMetricsSnapshot{}
 }
 
 func (s *stubPool) Quit() {}
@@ -822,7 +801,7 @@ func TestCheckSegmentsWithPoolTrustsArticleNotFoundError(t *testing.T) {
 		code int
 		err  error
 	}{
-		normalized: {code: 0, err: nntppool.ErrArticleNotFoundInProviders},
+		normalized: {code: 0, err: usenetpool.ErrArticleNotFoundInProviders},
 	})
 
 	providers := []config.UsenetSettings{

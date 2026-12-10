@@ -11,8 +11,8 @@ import (
 
 	metapb "novastream/internal/nzb/metadata/proto"
 
-	"github.com/javi11/nntppool/v2"
 	"github.com/javi11/nzbparser"
+	"novastream/internal/usenetpool"
 )
 
 // par2CompletenessMaxBytes caps how much of the PAR2 index we download to enumerate
@@ -137,7 +137,7 @@ type par2BodyPool interface {
 }
 
 // poolBodyAdapter adapts a full nntppool connection pool to par2BodyPool.
-type poolBodyAdapter struct{ cp nntppool.UsenetConnectionPool }
+type poolBodyAdapter struct{ cp usenetpool.Pool }
 
 func (p poolBodyAdapter) BodyReader(ctx context.Context, msgID string, groups []string) (io.ReadCloser, error) {
 	reader, err := p.cp.BodyReader(ctx, msgID, groups)

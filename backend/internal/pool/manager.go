@@ -5,9 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
-	"time"
 
-	"github.com/javi11/nntppool/v2"
+	"novastream/internal/usenetpool"
 )
 
 // Manager provides centralized NNTP connection pool management
@@ -15,10 +14,10 @@ type Manager interface {
 	// GetPool returns the current connection pool, recreating it from the last
 	// configured providers if it was cleared (e.g. by a cold-test flush) so a
 	// cleared pool is not permanently broken.
-	GetPool() (nntppool.UsenetConnectionPool, error)
+	GetPool() (usenetpool.Pool, error)
 
 	// SetProviders creates/recreates the pool with new providers
-	SetProviders(providers []nntppool.UsenetProviderConfig) error
+	SetProviders(providers []usenetpool.ProviderConfig) error
 
 	// ClearPool shuts down and drops the live pool. The provider configuration
 	// is retained, so the next GetPool reconstitutes it with fresh connections
@@ -39,18 +38,18 @@ type Manager interface {
 // manager implements the Manager interface
 type manager struct {
 	mu         sync.RWMutex
-	pool       nntppool.UsenetConnectionPool
+	pool       usenetpool.Pool
 	generation uint64
-	newPool    func(nntppool.Config) (nntppool.UsenetConnectionPool, error)
+	newPool    func(usenetpool.Config) (usenetpool.Pool, error)
 	// providers is the last configured set, retained so a cleared pool can be
 	// rebuilt lazily by GetPool — the latency cold-flush clears the pool and
 	// resolution must be able to reconstitute it without a settings save.
-	providers []nntppool.UsenetProviderConfig
+	providers []usenetpool.ProviderConfig
 	// rebuildDone signals completion of the in-flight async build launched by
 	// SetProviders, so concurrent GetPool callers wait for it instead of
 	// starting a second build. Nil when no build is in flight.
 	rebuildDone chan struct{}
-	// loadMode is the nntppool.LoadMode (as string) for new and live pools.
+	// loadMode is the usenetpool.LoadMode (as string) for new and live pools.
 	loadMode atomic.Value
 }
 
@@ -59,8 +58,8 @@ func NewManager() Manager {
 	return &manager{newPool: newConnectionPool}
 }
 
-func newConnectionPool(config nntppool.Config) (nntppool.UsenetConnectionPool, error) {
-	return nntppool.NewConnectionPool(config)
+func newConnectionPool(config usenetpool.Config) (usenetpool.Pool, error) {
+	return usenetpool.New(config)
 }
 
 // GetPool returns the current connection pool, rebuilding it from the retained
@@ -68,7 +67,7 @@ func newConnectionPool(config nntppool.Config) (nntppool.UsenetConnectionPool, e
 // a settings save is not required to reconstitute it). If an async build from
 // SetProviders is in flight, GetPool waits for it; otherwise it rebuilds
 // synchronously — callers asking for the pool need it now.
-func (m *manager) GetPool() (nntppool.UsenetConnectionPool, error) {
+func (m *manager) GetPool() (usenetpool.Pool, error) {
 	for {
 		m.mu.RLock()
 		pool := m.pool
@@ -117,7 +116,7 @@ func (m *manager) GetPool() (nntppool.UsenetConnectionPool, error) {
 }
 
 // SetProviders creates/recreates the pool with new providers
-func (m *manager) SetProviders(providers []nntppool.UsenetProviderConfig) error {
+func (m *manager) SetProviders(providers []usenetpool.ProviderConfig) error {
 	m.mu.Lock()
 	m.generation++
 	generation := m.generation
@@ -125,7 +124,7 @@ func (m *manager) SetProviders(providers []nntppool.UsenetProviderConfig) error 
 	m.pool = nil
 	// Retain the provider config so a cleared pool can be rebuilt lazily by
 	// GetPool (cold-flush path). Copy because the caller retains ownership.
-	providerSnapshot := append([]nntppool.UsenetProviderConfig(nil), providers...)
+	providerSnapshot := append([]usenetpool.ProviderConfig(nil), providers...)
 	m.providers = providerSnapshot
 	// Publish the completion signal before launching so GetPool callers either
 	// see the live pool or wait on this build.
@@ -146,8 +145,7 @@ func (m *manager) SetProviders(providers []nntppool.UsenetProviderConfig) error 
 		return nil
 	}
 
-	// nntppool verifies providers synchronously with a hardcoded 60-second
-	// timeout. Build in the background so startup and settings saves return
+	// Building pings every provider first. Build in the background so startup and settings saves return
 	// immediately.
 	go func() {
 		defer close(rebuildDone)
@@ -156,16 +154,12 @@ func (m *manager) SetProviders(providers []nntppool.UsenetProviderConfig) error 
 	return nil
 }
 
-func (m *manager) buildPool(generation uint64, providers []nntppool.UsenetProviderConfig) {
+func (m *manager) buildPool(generation uint64, providers []usenetpool.ProviderConfig) {
 	slog.Info("Creating NNTP connection pool in background", "provider_count", len(providers))
-	pool, err := m.newPool(nntppool.Config{
-		Providers:      providers,
-		MaxRetries:     maxRetriesFor(len(providers)),
-		Logger:         slog.Default(),
-		DelayType:      nntppool.DelayTypeFixed,
-		RetryDelay:     10 * time.Millisecond,
-		MinConnections: 2, // Keep 2 warm connections per provider for faster STAT commands
-		LoadMode:       m.currentLoadMode(),
+	pool, err := m.newPool(usenetpool.Config{
+		Providers: providers,
+		Logger:    slog.Default(),
+		LoadMode:  m.currentLoadMode(),
 	})
 	// A SetLoadMode that raced the build must still reach the new pool.
 	m.applyLoadMode(pool)
@@ -241,18 +235,11 @@ func (m *manager) AvailableConnections() int {
 // retained provider config (the lazy-rebuild path from GetPool). SetProviders
 // uses the async buildPool instead.
 func (m *manager) buildPoolLocked() error {
-	// Create new pool with providers
-	// Keep MinConnections > 0 to maintain warm connections for faster health checks
-	// MaxConnections is set per-provider from user config (UsenetSettings.Connections)
 	slog.Info("Creating NNTP connection pool", "provider_count", len(m.providers))
-	pool, err := m.newPool(nntppool.Config{
-		Providers:      m.providers,
-		MaxRetries:     maxRetriesFor(len(m.providers)),
-		Logger:         slog.Default(),
-		DelayType:      nntppool.DelayTypeFixed,
-		RetryDelay:     10 * time.Millisecond,
-		MinConnections: 2, // Keep 2 warm connections per provider for faster STAT commands
-		LoadMode:       m.currentLoadMode(),
+	pool, err := m.newPool(usenetpool.Config{
+		Providers: m.providers,
+		Logger:    slog.Default(),
+		LoadMode:  m.currentLoadMode(),
 	})
 	// A SetLoadMode that raced the build must still reach the new pool.
 	m.applyLoadMode(pool)
@@ -265,17 +252,6 @@ func (m *manager) buildPoolLocked() error {
 	return nil
 }
 
-// maxRetriesFor bounds per-article attempts (which includes provider failover
-// on 430) so that every configured provider can be tried. The nntppool default
-// is 4, which would skip the 5th and later providers.
-func maxRetriesFor(providerCount int) uint {
-	const defaultRetries = 4
-	if n := providerCount + 2; n > defaultRetries {
-		return uint(n)
-	}
-	return defaultRetries
-}
-
 // SetLoadMode sets how the pool spreads requests over providers ("fill" or
 // "balanced"). It applies to the live pool at once and to every rebuild.
 // Managers that don't support it ignore the call.
@@ -286,7 +262,7 @@ func SetLoadMode(m Manager, mode string) {
 }
 
 func (m *manager) setLoadMode(mode string) {
-	parsed := nntppool.ParseLoadMode(mode)
+	parsed := usenetpool.ParseLoadMode(mode)
 	prev := m.currentLoadMode()
 	m.loadMode.Store(string(parsed))
 	m.mu.RLock()
@@ -298,15 +274,15 @@ func (m *manager) setLoadMode(mode string) {
 	}
 }
 
-func (m *manager) currentLoadMode() nntppool.LoadMode {
+func (m *manager) currentLoadMode() usenetpool.LoadMode {
 	if v, ok := m.loadMode.Load().(string); ok {
-		return nntppool.LoadMode(v)
+		return usenetpool.LoadMode(v)
 	}
-	return nntppool.LoadModeFill
+	return usenetpool.LoadModeFill
 }
 
-func (m *manager) applyLoadMode(pool nntppool.UsenetConnectionPool) {
-	if setter, ok := pool.(nntppool.LoadModeSetter); ok {
+func (m *manager) applyLoadMode(pool usenetpool.Pool) {
+	if setter, ok := pool.(usenetpool.LoadModeSetter); ok {
 		setter.SetLoadMode(m.currentLoadMode())
 	}
 }

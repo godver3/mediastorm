@@ -11,8 +11,9 @@ import (
 	"time"
 
 	"github.com/acomagu/bufpipe"
-	"github.com/javi11/nntppool/v2"
 	"go.uber.org/mock/gomock"
+	"novastream/internal/usenetpool"
+	"novastream/internal/usenetpool/usenetpoolmock"
 )
 
 func TestWatchdogAllowsConsumedPayloadToFinish(t *testing.T) {
@@ -23,8 +24,8 @@ func TestWatchdogAllowsConsumedPayloadToFinish(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			cp := nntppool.NewMockUsenetConnectionPool(ctrl)
-			cp.EXPECT().GetMetricsSnapshot().Return(nntppool.PoolMetricsSnapshot{}).AnyTimes()
+			cp := usenetpoolmock.NewMockPool(ctrl)
+			cp.EXPECT().GetMetricsSnapshot().Return(usenetpool.PoolMetricsSnapshot{}).AnyTimes()
 			pr, pw := bufpipe.New(nil)
 			payload := strings.Repeat("x", 64)
 			seg := &segment{Id: "complete", End: 63, SegmentSize: 64, reader: pr, writer: pw}
@@ -56,7 +57,7 @@ func TestWatchdogAllowsConsumedPayloadToFinish(t *testing.T) {
 
 func TestWatchdogRetiredSegmentCancelsWithoutStarvation(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	cp := nntppool.NewMockUsenetConnectionPool(ctrl)
+	cp := usenetpoolmock.NewMockPool(ctrl)
 	pr, pw := bufpipe.New(nil)
 	seg := &segment{Id: "retired", reader: pr, writer: pw}
 	seg.markRequired()
@@ -97,7 +98,7 @@ func TestRequiredStallStartsWithConsumerDemand(t *testing.T) {
 
 func TestConsumedSegmentFinalizationHasSeparateDeadline(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	cp := nntppool.NewMockUsenetConnectionPool(ctrl)
+	cp := usenetpoolmock.NewMockPool(ctrl)
 	seg := &segment{Id: "finalizing"}
 	cp.EXPECT().Body(gomock.Any(), seg.Id, gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, _ string, w io.Writer, _ []string) (int64, error) {
 		n, err := w.Write([]byte("data"))

@@ -12,7 +12,7 @@ import (
 	metapb "novastream/internal/nzb/metadata/proto"
 	"novastream/internal/pool"
 
-	"github.com/javi11/nntppool/v2"
+	"novastream/internal/usenetpool"
 )
 
 // SevenZipDiscoveryCallback is called when a file is discovered during progressive 7z analysis.
@@ -177,7 +177,7 @@ func (sp *sevenZipProcessor) Analyze7zContentFromNzbProgressive(ctx context.Cont
 }
 
 // analyze7zWithStreaming analyzes 7z archive by streaming from usenet
-func (sp *sevenZipProcessor) analyze7zWithStreaming(ctx context.Context, cp nntppool.UsenetConnectionPool, sortFiles []ParsedFile, main7zFile string, totalSize int64) ([]sevenZipContent, error) {
+func (sp *sevenZipProcessor) analyze7zWithStreaming(ctx context.Context, cp usenetpool.Pool, sortFiles []ParsedFile, main7zFile string, totalSize int64) ([]sevenZipContent, error) {
 	sp.log.Info("Using bounded range approach for 7z analysis")
 
 	reader, size, err := sp.createUsenetMultiPartReader(ctx, cp, sortFiles)
@@ -206,7 +206,7 @@ func (sp *sevenZipProcessor) analyze7zWithStreaming(ctx context.Context, cp nntp
 }
 
 // createUsenetMultiPartReader creates a reader that can read across multiple 7z parts from usenet
-func (sp *sevenZipProcessor) createUsenetMultiPartReader(ctx context.Context, cp nntppool.UsenetConnectionPool, sortFiles []ParsedFile) (*multiPart7zReader, int64, error) {
+func (sp *sevenZipProcessor) createUsenetMultiPartReader(ctx context.Context, cp usenetpool.Pool, sortFiles []ParsedFile) (*multiPart7zReader, int64, error) {
 	reader, err := newMultiPart7zReader(ctx, cp, sortFiles, sp.maxWorkers, sp.maxCacheSizeMB)
 	if err != nil {
 		return nil, 0, err

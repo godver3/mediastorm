@@ -23,7 +23,7 @@ import (
 	"novastream/models"
 	"novastream/services/usenetengine"
 
-	"github.com/javi11/nntppool/v2"
+	"novastream/internal/usenetpool"
 )
 
 type statClient interface {
@@ -619,7 +619,7 @@ func (s *Service) checkSegmentsWithPool(ctx context.Context, segments []string, 
 					return
 				}
 				// Check if pool confirmed segment is missing from all providers
-				if errors.Is(err, nntppool.ErrArticleNotFoundInProviders) {
+				if errors.Is(err, usenetpool.ErrArticleNotFoundInProviders) {
 					// Pool already checked all providers - no need to retry
 					definitelyMissing = append(definitelyMissing, segmentID)
 					return

@@ -7,15 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/javi11/nntppool/v2"
-	"github.com/javi11/nntppool/v2/pkg/nntpcli"
+	"novastream/internal/usenetpool"
 )
 
 func TestSetProvidersReturnsBeforePoolBuildCompletes(t *testing.T) {
 	buildStarted := make(chan struct{})
 	releaseBuild := make(chan struct{})
 	want := &stubPool{quit: make(chan struct{})}
-	m := &manager{newPool: func(config nntppool.Config) (nntppool.UsenetConnectionPool, error) {
+	m := &manager{newPool: func(config usenetpool.Config) (usenetpool.Pool, error) {
 		close(buildStarted)
 		<-releaseBuild
 		return want, nil
@@ -23,7 +22,7 @@ func TestSetProvidersReturnsBeforePoolBuildCompletes(t *testing.T) {
 
 	returned := make(chan struct{})
 	go func() {
-		_ = m.SetProviders([]nntppool.UsenetProviderConfig{{Host: "news.example.com"}})
+		_ = m.SetProviders([]usenetpool.ProviderConfig{{Host: "news.example.com"}})
 		close(returned)
 	}()
 
@@ -51,7 +50,7 @@ func TestSetProvidersDiscardsSupersededBuild(t *testing.T) {
 	second := &stubPool{quit: make(chan struct{})}
 	var mu sync.Mutex
 	build := 0
-	m := &manager{newPool: func(config nntppool.Config) (nntppool.UsenetConnectionPool, error) {
+	m := &manager{newPool: func(config usenetpool.Config) (usenetpool.Pool, error) {
 		mu.Lock()
 		build++
 		current := build
@@ -64,13 +63,13 @@ func TestSetProvidersDiscardsSupersededBuild(t *testing.T) {
 		return second, nil
 	}}
 
-	_ = m.SetProviders([]nntppool.UsenetProviderConfig{{Host: "old.example.com"}})
+	_ = m.SetProviders([]usenetpool.ProviderConfig{{Host: "old.example.com"}})
 	waitFor(t, time.Second, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
 		return build == 1
 	})
-	_ = m.SetProviders([]nntppool.UsenetProviderConfig{{Host: "new.example.com"}})
+	_ = m.SetProviders([]usenetpool.ProviderConfig{{Host: "new.example.com"}})
 	waitFor(t, time.Second, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -98,12 +97,12 @@ func TestSetProvidersDiscardsSupersededBuild(t *testing.T) {
 func TestClearPoolInvalidatesBuildInProgress(t *testing.T) {
 	releaseBuild := make(chan struct{})
 	built := &stubPool{quit: make(chan struct{})}
-	m := &manager{newPool: func(config nntppool.Config) (nntppool.UsenetConnectionPool, error) {
+	m := &manager{newPool: func(config usenetpool.Config) (usenetpool.Pool, error) {
 		<-releaseBuild
 		return built, nil
 	}}
 
-	_ = m.SetProviders([]nntppool.UsenetProviderConfig{{Host: "news.example.com"}})
+	_ = m.SetProviders([]usenetpool.ProviderConfig{{Host: "news.example.com"}})
 	if err := m.ClearPool(); err != nil {
 		t.Fatalf("ClearPool() error = %v", err)
 	}
@@ -136,27 +135,13 @@ type stubPool struct {
 	once sync.Once
 }
 
-func (p *stubPool) GetConnection(context.Context, []string, bool) (nntppool.PooledConnection, error) {
-	return nil, nil
-}
 func (p *stubPool) Body(context.Context, string, io.Writer, []string) (int64, error) {
 	return 0, nil
 }
-func (p *stubPool) BodyReader(context.Context, string, []string) (nntpcli.ArticleBodyReader, error) {
+func (p *stubPool) BodyReader(context.Context, string, []string) (usenetpool.ArticleBodyReader, error) {
 	return nil, nil
 }
-func (p *stubPool) Post(context.Context, io.Reader) error                   { return nil }
-func (p *stubPool) Stat(context.Context, string, []string) (int, error)     { return 0, nil }
-func (p *stubPool) GetProvidersInfo() []nntppool.ProviderInfo               { return nil }
-func (p *stubPool) GetProviderStatus(string) (*nntppool.ProviderInfo, bool) { return nil, false }
-func (p *stubPool) BodyBatch(context.Context, string, []nntppool.BodyBatchRequest) []nntppool.BodyBatchResult {
-	return nil
-}
-func (p *stubPool) TestProviderPipelineSupport(context.Context, string, string) (bool, int, error) {
-	return false, 0, nil
-}
-func (p *stubPool) GetMetrics() *nntppool.PoolMetrics { return nil }
-func (p *stubPool) GetMetricsSnapshot() nntppool.PoolMetricsSnapshot {
-	return nntppool.PoolMetricsSnapshot{}
+func (p *stubPool) GetMetricsSnapshot() usenetpool.PoolMetricsSnapshot {
+	return usenetpool.PoolMetricsSnapshot{}
 }
 func (p *stubPool) Quit() { p.once.Do(func() { close(p.quit) }) }

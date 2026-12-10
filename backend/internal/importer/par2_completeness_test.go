@@ -75,7 +75,7 @@ func TestCheckPar2Completeness(t *testing.T) {
 		{Filename: "movie.part003.rar", FileLength: 1000},
 	}
 	present := []ParsedFile{
-		{Filename: "movie.part001.rar", Segments: segsOfSize(600, 400)},     // 1000 total: complete
+		{Filename: "movie.part001.rar", Segments: segsOfSize(600, 400)},      // 1000 total: complete
 		{Filename: "/dir/movie.part002.rar", Segments: segsOfSize(500, 100)}, // 600 < 980: truncated
 		// part003 entirely absent: missing
 	}
@@ -100,7 +100,7 @@ func TestCheckPar2Completeness(t *testing.T) {
 func TestFindPar2IndexFile(t *testing.T) {
 	files := []ParsedFile{
 		{Filename: "movie.vol00+10.par2", Segments: segsOfSize(1, 2, 3, 4, 5)}, // recovery: many segs
-		{Filename: "movie.par2", Segments: segsOfSize(1, 2)},                    // index: fewest segs
+		{Filename: "movie.par2", Segments: segsOfSize(1, 2)},                   // index: fewest segs
 		{Filename: "movie.vol10+20.par2", Segments: segsOfSize(1, 2, 3)},
 	}
 	idx := findPar2IndexFile(files)

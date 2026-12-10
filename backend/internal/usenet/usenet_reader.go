@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/javi11/nntppool/v2"
 	"github.com/sourcegraph/conc/pool"
+	"novastream/internal/usenetpool"
 )
 
 // Global usenet memory tracking for diagnostics
@@ -112,7 +112,7 @@ type usenetReader struct {
 
 func NewUsenetReader(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 	rg segmentRange,
 	maxDownloadWorkers int,
 	maxCacheSizeMB ...int, // Optional parameter for compatibility
@@ -122,7 +122,7 @@ func NewUsenetReader(
 
 func NewUsenetReaderWithActivity(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 	rg segmentRange,
 	maxDownloadWorkers int,
 	activityLabel string,
@@ -456,7 +456,7 @@ func (b *usenetReader) Read(p []byte) (int, error) {
 
 // isArticleNotFoundError checks if the error indicates articles were not found in providers
 func (b *usenetReader) isArticleNotFoundError(err error) bool {
-	return errors.Is(err, nntppool.ErrArticleNotFoundInProviders)
+	return errors.Is(err, usenetpool.ErrArticleNotFoundInProviders)
 }
 
 func (b *usenetReader) maybeLogReadThroughput(totalRead int64) {
@@ -497,7 +497,7 @@ func (b *usenetReader) maybeLogReadThroughput(totalRead int64) {
 
 func (b *usenetReader) downloadManager(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 ) {
 	select {
 	case _, ok := <-b.init:
@@ -651,7 +651,7 @@ func (b *usenetReader) downloadManager(
 
 func (b *usenetReader) fetchSegmentBody(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 	segmentID string,
 	w io.Writer,
 	groups []string,
@@ -661,7 +661,7 @@ func (b *usenetReader) fetchSegmentBody(
 
 func (b *usenetReader) fetchRequiredSegmentBody(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 	segmentID string,
 	w io.Writer,
 	groups []string,
@@ -674,7 +674,7 @@ func (b *usenetReader) fetchRequiredSegmentBody(
 
 func (b *usenetReader) fetchSegmentBodyWithWatchdog(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 	segmentID string,
 	w io.Writer,
 	groups []string,
@@ -841,7 +841,7 @@ func (b *usenetReader) fetchSegmentBodyWithWatchdog(
 
 func (b *usenetReader) logDownloadProgress(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 	done <-chan struct{},
 	activeDownloads, completedDownloads, failedDownloads, downloadedBytes *int64,
 ) {
@@ -899,7 +899,7 @@ func mbps(bytes int64, duration time.Duration) float64 {
 	return float64(bytes) / 1024 / 1024 / duration.Seconds()
 }
 
-func summarizePoolSnapshot(cp nntppool.UsenetConnectionPool) string {
+func summarizePoolSnapshot(cp usenetpool.Pool) string {
 	if cp == nil {
 		return "unavailable"
 	}
