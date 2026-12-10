@@ -66,6 +66,7 @@ type Server struct {
 	qc        *quickConnect
 	tiles     *tileCache
 	live      liveSettings
+	livetv    liveTVState // channels played, recording positions, DVR events (livetv_state.go)
 	sockets   *socketHub
 	msKey     []byte // media source ID key (see mediaSourceID)
 	// copyFailures remembers, per profile, device and item, a stream copy
@@ -291,6 +292,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// Hijacked WebSockets are invisible to http.Server.Shutdown.
 	s.sockets.closeAll()
 	s.stopSyncPlay()
+	s.stopLiveTV()
 	s.plays.closeAll(s)
 	s.ids.close()
 	s.prefs.close()

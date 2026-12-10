@@ -1066,6 +1066,10 @@ func (s *Server) handleFavorite(add bool) http.HandlerFunc {
 			writeError(w, http.StatusNotFound, "Item not found")
 			return
 		}
+		if ok && ref.Kind == refChannel {
+			s.setChannelFavorite(w, r, p, ref, add) // livetv_state.go
+			return
+		}
 		if !ok || (ref.Kind != refMovie && ref.Kind != refSeries) || s.deps.Watchlist == nil {
 			s.writeUserData(w, r, pathVar(r, "id"))
 			return

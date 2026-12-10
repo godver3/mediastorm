@@ -169,6 +169,11 @@ type Deps struct {
 	// RecordingCommercials returns the commercial breaks comskip found in a
 	// recording file (nil: none known, or comskip is off).
 	RecordingCommercials func(outputPath string) []models.CommercialBreak
+	// ChannelFavorites lists a profile's favourite Live TV channels (their
+	// mediastorm channel IDs, as in the profile's Live TV settings);
+	// SetChannelFavorite adds or removes one. Nil: no channel favourites.
+	ChannelFavorites   func(profileID string) []string
+	SetChannelFavorite func(profileID, channelID string, favorite bool) error
 
 	// ManagedWebClient lists the folders of the automatically updated
 	// jellyfin-web copy, none before its first download: the version served,

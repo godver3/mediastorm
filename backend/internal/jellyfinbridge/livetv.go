@@ -137,6 +137,7 @@ func (s *Server) renderChannels(p *principal, list []numberedChannel, withCurren
 		now := time.Now()
 		current = s.schedule(p, tvgIDs(channels), now.Add(-time.Minute), now.Add(time.Minute))
 	}
+	favorites := s.favoriteChannels(p)
 	out := make([]dto.BaseItemDto, 0, len(list))
 	for _, nc := range list {
 		var cur *dto.BaseItemDto
@@ -144,7 +145,9 @@ func (s *Server) renderChannels(p *principal, list []numberedChannel, withCurren
 			prog := s.programItem(nc.ch, nc.number, progs[0], offset)
 			cur = &prog
 		}
-		out = append(out, s.channelItem(nc.ch, nc.number, cur))
+		item := s.channelItem(nc.ch, nc.number, cur)
+		s.withChannelUserData(p, &item, nc.ch, favorites)
+		out = append(out, item)
 	}
 	return out
 }
@@ -348,7 +351,9 @@ func (s *Server) channelByRef(ctx context.Context, p *principal, ref itemRef) (d
 			cur = &prog
 		}
 	}
-	return s.channelItem(ch, number, cur), true
+	item := s.channelItem(ch, number, cur)
+	s.withChannelUserData(p, &item, ch, s.favoriteChannels(p))
+	return item, true
 }
 
 func (s *Server) programByRef(ctx context.Context, p *principal, ref itemRef) (dto.BaseItemDto, bool) {
@@ -412,9 +417,7 @@ func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
 	}
 	list := numberedChannels(s.liveChannels(r.Context(), p))
 	list = s.channelsShowing(p, list, programParams(r))
-	if fav, ok := queryBool(r, "IsFavorite"); ok && fav {
-		list = nil
-	}
+	list = s.channelOrder(r, p, list)
 	start := max(parseIntDefault(queryValue(r, "StartIndex"), 0), 0)
 	total := len(list)
 	list = list[min(start, total):]
@@ -747,9 +750,11 @@ func (s *Server) handleRecommendedPrograms(w http.ResponseWriter, r *http.Reques
 	now := time.Now()
 	offset := s.epgOffset(p)
 	type numbered struct {
-		number int
-		item   dto.BaseItemDto
+		number   int
+		favorite bool
+		item     dto.BaseItemDto
 	}
+	favorites := s.favoriteChannels(p)
 	var rows []numbered
 	ids := make([]string, 0, len(byTvg))
 	for tvg := range byTvg {
@@ -760,10 +765,16 @@ func (s *Server) handleRecommendedPrograms(w http.ResponseWriter, r *http.Reques
 			continue
 		}
 		for _, nc := range byTvg[tvg] {
-			rows = append(rows, numbered{nc.number, s.programItem(nc.ch, nc.number, progs[0], offset)})
+			rows = append(rows, numbered{nc.number, favorites[nc.ch.ID], s.programItem(nc.ch, nc.number, progs[0], offset)})
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i].number < rows[j].number })
+	// Favourite channels first, as Jellyfin's recommendation score has them.
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].favorite != rows[j].favorite {
+			return rows[i].favorite
+		}
+		return rows[i].number < rows[j].number
+	})
 	items := make([]dto.BaseItemDto, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, row.item)
@@ -883,6 +894,7 @@ func (s *Server) livePlaybackInfo(w http.ResponseWriter, r *http.Request, p *pri
 		writeJSON(w, http.StatusOK, dto.PlaybackInfoResponse{MediaSources: []dto.MediaSourceInfo{}, ErrorCode: "NoCompatibleStream"})
 		return
 	}
+	s.noteChannelPlayed(p, ch.ID) // the guide's "recently played" order
 	channelRef, _ := s.ids.get(s.channelGUID(ch))
 	sess := &playSession{
 		ID:            randomHex(16),

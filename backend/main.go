@@ -2355,6 +2355,8 @@ func main() {
 				current, err := cfgManager.Load()
 				return err == nil && current.Security.EnforceProfilePins
 			},
+			ChannelFavorites:   bridgeChannelFavorites(userSettingsService),
+			SetChannelFavorite: bridgeSetChannelFavorite(userSettingsService),
 			Handlers: jellyfinbridge.Handlers{
 				Prequeue:          prequeueHandler.Prequeue,
 				PrequeueStatus:    prequeueHandler.GetStatus,
@@ -2923,4 +2925,28 @@ func bridgeRecordings(service *recordings.Service, h http.HandlerFunc) http.Hand
 		return nil
 	}
 	return h
+}
+
+// bridgeChannelFavorites gives the Jellyfin bridge the favourite channels of
+// a profile's Live TV settings, the ones mediastorm's own apps show.
+func bridgeChannelFavorites(service *user_settings.Service) func(string) []string {
+	if service == nil {
+		return nil
+	}
+	return func(profileID string) []string {
+		settings, err := service.Get(profileID)
+		if err != nil || settings == nil {
+			return nil
+		}
+		return settings.LiveTV.FavoriteChannels
+	}
+}
+
+// bridgeSetChannelFavorite lets the Jellyfin bridge add a channel to a
+// profile's favourites or remove it, changing nothing else in its settings.
+func bridgeSetChannelFavorite(service *user_settings.Service) func(string, string, bool) error {
+	if service == nil {
+		return nil
+	}
+	return service.SetFavoriteChannel
 }
