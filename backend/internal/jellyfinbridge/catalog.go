@@ -187,6 +187,9 @@ type userState struct {
 	favorites map[string]bool
 	progress  map[string]models.PlaybackProgress
 	watched   map[string]bool
+	// watchedAt is when a watched row was marked (LastPlayedDate for
+	// titles watched elsewhere, e.g. synced from Trakt).
+	watchedAt map[string]time.Time
 
 	seriesOnce sync.Once
 	series     *seriesWatch
@@ -207,6 +210,7 @@ type userStateEntry struct {
 	favorites map[string]bool
 	progress  map[string]models.PlaybackProgress
 	watched   map[string]bool
+	watchedAt map[string]time.Time
 }
 
 type userStateCache struct {
@@ -247,6 +251,7 @@ func (u *userState) load() {
 		if e, ok := u.s.states.entries[u.profileID]; ok && time.Since(e.at) < userStateTTL {
 			u.s.states.mu.Unlock()
 			u.favorites, u.progress, u.watched, u.gen = e.favorites, e.progress, e.watched, e.gen
+			u.watchedAt = e.watchedAt
 			return
 		}
 		u.gen = u.s.states.gen[u.profileID]
@@ -259,13 +264,14 @@ func (u *userState) load() {
 			// Written meanwhile: what this load read may be stale, so it is
 			// used for this request only.
 			if u.s.states.gen[u.profileID] == u.gen {
-				u.s.states.entries[u.profileID] = userStateEntry{at: time.Now(), favorites: u.favorites, progress: u.progress, watched: u.watched, gen: u.gen}
+				u.s.states.entries[u.profileID] = userStateEntry{at: time.Now(), favorites: u.favorites, progress: u.progress, watched: u.watched, watchedAt: u.watchedAt, gen: u.gen}
 			}
 			u.s.states.mu.Unlock()
 		}()
 		u.favorites = map[string]bool{}
 		u.progress = map[string]models.PlaybackProgress{}
 		u.watched = map[string]bool{}
+		u.watchedAt = map[string]time.Time{}
 		if u.s.deps.Watchlist != nil {
 			if items, err := u.s.deps.Watchlist.List(u.profileID); err == nil {
 				for _, wi := range items {
@@ -288,6 +294,9 @@ func (u *userState) load() {
 				if h.Watched {
 					for _, key := range historyKeys(h.MediaType, h.ItemID, h.ExternalIDs, h.SeasonNumber, h.EpisodeNumber) {
 						u.watched[key] = true
+						if h.WatchedAt.After(u.watchedAt[key]) {
+							u.watchedAt[key] = h.WatchedAt
+						}
 					}
 				}
 			}
@@ -358,6 +367,13 @@ func (u *userState) userData(key, itemID string, runtimeTicks int64) *dto.UserIt
 		}
 		updated := p.UpdatedAt.UTC()
 		data.LastPlayedDate = &updated
+	}
+	// Titles watched without playback through mediastorm (marked, or synced
+	// from Trakt) have no progress row; their watch date is the last play.
+	// mediastorm keeps no play count, so a watched title counts once.
+	if at := u.watchedAt[key]; !at.IsZero() && (data.LastPlayedDate == nil || at.After(*data.LastPlayedDate)) {
+		at = at.UTC()
+		data.LastPlayedDate = &at
 	}
 	return data
 }

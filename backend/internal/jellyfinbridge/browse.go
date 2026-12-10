@@ -79,19 +79,72 @@ func (s *Server) handleStudios(w http.ResponseWriter, r *http.Request) {
 		source.IncludeTypes = []string{dto.KindMovie, dto.KindSeries}
 	}
 	seen := map[string]bool{}
+	counts := map[string]*kindCounts{}
+	term := strings.ToLower(q.SearchTerm)
 	var items []dto.BaseItemDto
 	for _, item := range s.queryItems(r.Context(), p, source) {
 		for _, studio := range item.Studios {
+			if counts[studio.ID] == nil {
+				counts[studio.ID] = &kindCounts{}
+			}
+			counts[studio.ID].add(item)
 			if !seen[studio.ID] {
 				seen[studio.ID] = true
+				if term != "" && !strings.Contains(strings.ToLower(studio.Name), term) {
+					continue
+				}
 				if ref, ok := s.ids.get(studio.ID); ok {
 					items = append(items, s.studioItem(studio.ID, ref))
 				}
 			}
 		}
 	}
+	if wantsItemCounts(r) {
+		for i := range items {
+			counts[items[i].ID].apply(&items[i])
+		}
+	}
 	sort.Slice(items, func(i, j int) bool { return items[i].SortName < items[j].SortName })
 	writeJSON(w, http.StatusOK, s.page(items, itemQuery{StartIndex: q.StartIndex, Limit: q.Limit}))
+}
+
+// kindCounts counts the movies and series a genre, studio or person has
+// (Jellyfin's MovieCount/SeriesCount; jellyfin-web only shows the Movies and
+// Shows sections of such a page when they are set).
+type kindCounts struct{ movies, series int }
+
+func (c *kindCounts) add(item dto.BaseItemDto) {
+	switch item.Type {
+	case dto.KindMovie:
+		c.movies++
+	case dto.KindSeries:
+		c.series++
+	}
+}
+
+func (c *kindCounts) apply(item *dto.BaseItemDto) {
+	if c == nil {
+		c = &kindCounts{}
+	}
+	item.MovieCount = intPtr(c.movies)
+	item.SeriesCount = intPtr(c.series)
+	item.EpisodeCount = intPtr(0) // episodes carry their series' genres and studios
+}
+
+// wantsItemCounts reports Fields=ItemCounts.
+func wantsItemCounts(r *http.Request) bool {
+	return containsFold(queryList(r, "Fields"), "ItemCounts")
+}
+
+// libraryCounts counts the profile's movies and shows that match.
+func (s *Server) libraryCounts(ctx context.Context, p *principal, match func(dto.BaseItemDto) bool) *kindCounts {
+	counts := &kindCounts{}
+	for _, item := range s.queryItems(ctx, p, itemQuery{IncludeTypes: []string{dto.KindMovie, dto.KindSeries}, Recursive: true}) {
+		if match(item) {
+			counts.add(item)
+		}
+	}
+	return counts
 }
 
 // resolveGenreIDs turns GenreIds into the genre names items carry.
@@ -116,6 +169,7 @@ func (s *Server) handleGenres(w http.ResponseWriter, r *http.Request) {
 		source.IncludeTypes = []string{dto.KindMovie, dto.KindSeries}
 	}
 	counts := map[string]int{}
+	kinds := map[string]*kindCounts{}
 	names := map[string]string{}
 	for _, item := range s.queryItems(r.Context(), p, source) {
 		for _, name := range item.Genres {
@@ -125,8 +179,10 @@ func (s *Server) handleGenres(w http.ResponseWriter, r *http.Request) {
 			}
 			if _, ok := names[key]; !ok {
 				names[key] = strings.TrimSpace(name)
+				kinds[key] = &kindCounts{}
 			}
 			counts[key]++
+			kinds[key].add(item)
 		}
 	}
 	items := make([]dto.BaseItemDto, 0, len(names))
@@ -137,6 +193,9 @@ func (s *Server) handleGenres(w http.ResponseWriter, r *http.Request) {
 		id := s.genreID(name)
 		item := s.genreItem(id, itemRef{Kind: refGenre, Ctx: refContext{Name: name}})
 		item.ChildCount = intPtr(counts[key])
+		if wantsItemCounts(r) {
+			kinds[key].apply(&item)
+		}
 		items = append(items, item)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].SortName < items[j].SortName })
@@ -208,6 +267,13 @@ func (s *Server) personItem(ctx context.Context, id string, ref itemRef, detaile
 			item.ProductionLocations = []string{place}
 		}
 		item.ProviderIDs = map[string]string{"Tmdb": strconv.FormatInt(personID, 10)}
+		counts := &kindCounts{}
+		for _, title := range details.Filmography {
+			if mt := normalizeMediaType(title.MediaType); mt == "movie" || mt == "series" {
+				counts.add(dto.BaseItemDto{Type: kindForMediaType(mt)})
+			}
+		}
+		counts.apply(&item)
 	}
 	return item
 }

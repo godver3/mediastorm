@@ -252,6 +252,7 @@ type BaseItemDto struct {
 	Overview                string                              `json:"Overview,omitempty"`
 	Genres                  []string                            `json:"Genres,omitempty"`
 	CommunityRating         *float64                            `json:"CommunityRating,omitempty"`
+	CriticRating            *float64                            `json:"CriticRating,omitempty"`
 	RunTimeTicks            *int64                              `json:"RunTimeTicks,omitempty"`
 	PlayAccess              string                              `json:"PlayAccess,omitempty"`
 	ProductionYear          *int                                `json:"ProductionYear,omitempty"`
@@ -270,6 +271,9 @@ type BaseItemDto struct {
 	UserData                *UserItemData                       `json:"UserData,omitempty"`
 	ChildCount              *int                                `json:"ChildCount,omitempty"`
 	RecursiveItemCount      *int                                `json:"RecursiveItemCount,omitempty"`
+	MovieCount              *int                                `json:"MovieCount,omitempty"`
+	SeriesCount             *int                                `json:"SeriesCount,omitempty"`
+	EpisodeCount            *int                                `json:"EpisodeCount,omitempty"`
 	SeriesName              string                              `json:"SeriesName,omitempty"`
 	SeriesID                string                              `json:"SeriesId,omitempty"`
 	SeasonID                string                              `json:"SeasonId,omitempty"`

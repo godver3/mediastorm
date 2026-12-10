@@ -1,6 +1,13 @@
 package jellyfinbridge
 
-import "testing"
+import (
+	"net/http"
+	"testing"
+
+	"novastream/config"
+	"novastream/internal/jellyfinbridge/dto"
+	"novastream/models"
+)
 
 func TestLocalProgressIdentity(t *testing.T) {
 	tests := []struct {
@@ -56,5 +63,38 @@ func TestLocalProgressIdentity(t *testing.T) {
 				t.Fatalf("localProgressIdentity = (%q, %q, %v), want (%q, %q, %v)", gotType, gotID, ok, tc.wantType, tc.wantID, tc.wantTrackable)
 			}
 		})
+	}
+}
+
+// Seasons of a local series take IsSpecialSeason and AdjacentTo like any.
+func TestLocalSeasonsFilters(t *testing.T) {
+	h := newHarness(t, config.JellyfinBridgeSettings{})
+	tok := h.login("Living Room", "alice-pass")
+	episode := func(id string) []models.LocalMediaEpisodeGroup {
+		return []models.LocalMediaEpisodeGroup{{EpisodeNumber: 1, Items: []models.LocalMediaItem{{ID: id}}}}
+	}
+	g := models.LocalMediaItemGroup{ID: "local-show", Title: "Local Show", Seasons: []models.LocalMediaSeasonGroup{
+		{SeasonNumber: 0, Episodes: episode("s0")}, {SeasonNumber: 1, Episodes: episode("s1")}, {SeasonNumber: 2, Episodes: episode("s2")}, {SeasonNumber: 3, Episodes: episode("s3")},
+	}}
+	h.srv.deps.Handlers.LocalGroups = func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, models.LocalMediaGroupListResult{Groups: []models.LocalMediaItemGroup{g}, Total: 1})
+	}
+	localGroups.mu.Lock()
+	localGroups.entries = map[string]localGroupEntry{}
+	localGroups.mu.Unlock()
+	series := h.srv.localSeriesItem(nil, "lib-tv", g).ID
+	seasons := func(query string) []string {
+		t.Helper()
+		return itemNames(decode[dto.QueryResult[dto.BaseItemDto]](t, h.do(http.MethodGet, "/Shows/"+series+"/Seasons?"+query, tok, nil)).Items)
+	}
+	all := decode[dto.QueryResult[dto.BaseItemDto]](t, h.do(http.MethodGet, "/Shows/"+series+"/Seasons", tok, nil)).Items
+	if len(all) != 4 {
+		t.Fatalf("seasons = %v", itemNames(all))
+	}
+	if got := seasons("IsSpecialSeason=false"); len(got) != 3 {
+		t.Fatalf("regular = %v", got)
+	}
+	if got := seasons("AdjacentTo=" + all[2].ID); len(got) != 3 || got[0] != all[1].Name || got[2] != all[3].Name {
+		t.Fatalf("adjacent = %v", got)
 	}
 }
