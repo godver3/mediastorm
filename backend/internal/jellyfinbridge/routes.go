@@ -115,7 +115,7 @@ func (s *Server) routes(r *mux.Router) {
 	h("/shows/{id}/episodes", auth(s.handleEpisodes), get)
 	h("/genres", auth(s.handleGenres), get)
 	h("/musicgenres", auth(emptyQueryResult), get)
-	h("/persons", auth(emptyQueryResult), get)
+	h("/persons", auth(s.handlePersons), get)
 	h("/studios", auth(s.handleStudios), get)
 	h("/artists", auth(emptyQueryResult), get)
 	h("/artists/albumartists", auth(emptyQueryResult), get)

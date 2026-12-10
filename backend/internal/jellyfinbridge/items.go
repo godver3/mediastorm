@@ -198,6 +198,7 @@ func (s *Server) queryItems(ctx context.Context, p *principal, q itemQuery) []dt
 		if q.wants(dto.KindTvChannel) && len(q.IncludeTypes) > 0 {
 			out = append(out, s.searchChannels(ctx, p, q.SearchTerm)...)
 		}
+		out = append(out, s.searchOthers(ctx, p, u, q)...)
 		return s.filterItems(u, q, out)
 	}
 
@@ -275,6 +276,10 @@ func (s *Server) childrenOf(ctx context.Context, p *principal, u *userState, q i
 			}
 			return s.listFolders(p.Profile)
 		case viewLiveTV:
+			// Searching within Live TV finds channels and programmes.
+			if q.SearchTerm != "" {
+				return append(s.searchChannels(ctx, p, q.SearchTerm), s.searchPrograms(ctx, p, q.SearchTerm)...)
+			}
 			return s.channelItems(ctx, p, true)
 		case viewRecordings:
 			term := strings.ToLower(strings.TrimSpace(q.SearchTerm))
@@ -954,7 +959,8 @@ func imageTagsFor(poster string) map[string]string {
 	return map[string]string{dto.ImagePrimary: imageTag(poster)}
 }
 
-// people returns the top-billed cast as Jellyfin people.
+// people returns the top-billed cast, then the directors, writers and
+// producers, as Jellyfin people.
 func (s *Server) people(ctx context.Context, t titleInfo) []dto.Person {
 	if s.deps.Metadata == nil {
 		return nil
@@ -969,15 +975,47 @@ func (s *Server) people(ctx context.Context, t titleInfo) []dto.Person {
 		return nil
 	}
 	var out []dto.Person
-	for i, member := range full.Credits.Cast {
-		if i >= 20 {
+	add := func(tmdbID int64, name, profile, role, kind string) {
+		// Without a TMDB ID every such person would share one GUID.
+		if tmdbID <= 0 || strings.TrimSpace(name) == "" {
+			return
+		}
+		id := s.ids.putTrusted(refPerson, "tmdb:person:"+strconv.FormatInt(tmdbID, 10), refContext{Name: name, Poster: profile})
+		ref, _ := s.ids.get(id)
+		out = append(out, dto.Person{Name: name, ID: id, Role: role, Type: kind, PrimaryImageTag: imageTag(imageURLFor(ref, "primary"))})
+	}
+	for _, member := range full.Credits.Cast {
+		if len(out) >= 20 {
 			break
 		}
-		id := s.ids.putTrusted(refPerson, "tmdb:person:"+strconv.FormatInt(member.ID, 10), refContext{Name: member.Name, Poster: member.ProfileURL})
-		ref, _ := s.ids.get(id)
-		out = append(out, dto.Person{Name: member.Name, ID: id, Role: member.Character, Type: "Actor", PrimaryImageTag: imageTag(imageURLFor(ref, "primary"))})
+		add(member.ID, member.Name, member.ProfileURL, member.Character, "Actor")
+	}
+	for _, member := range full.Credits.Crew {
+		kind := crewPersonKind(member.Job)
+		if kind == "" {
+			continue
+		}
+		role := member.Job
+		if role == kind {
+			role = ""
+		}
+		add(member.ID, member.Name, member.ProfileURL, role, kind)
 	}
 	return out
+}
+
+// crewPersonKind maps a TMDB crew job to Jellyfin's person kind ("" for jobs
+// Jellyfin clients do not show).
+func crewPersonKind(job string) string {
+	switch job {
+	case "Director":
+		return "Director"
+	case "Screenplay", "Writer", "Story", "Teleplay", "Novel":
+		return "Writer"
+	case "Producer", "Executive Producer":
+		return "Producer"
+	}
+	return ""
 }
 
 // userRootFolder answers /Items/Root and lookups of the user's own GUID.

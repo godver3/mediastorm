@@ -251,6 +251,7 @@ func (s *Server) personItem(ctx context.Context, id string, ref itemRef, detaile
 	item := dto.BaseItemDto{
 		Name: ref.Ctx.Name, ServerID: s.serverID, ID: normalizeID(id), Type: "Person",
 		ImageTags: imageTagsFor(ref.Ctx.Poster), LocationType: dto.LocationFileSystem,
+		SortName: strings.ToLower(ref.Ctx.Name), PrimaryImageAspectRatio: floatPtr(2.0 / 3.0),
 	}
 	if !detailed || s.deps.Metadata == nil {
 		return item

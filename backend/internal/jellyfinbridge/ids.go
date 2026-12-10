@@ -266,6 +266,18 @@ func (s *idStore) get(id string) (itemRef, bool) {
 	return ref, ok
 }
 
+// each calls fn for every stored ref of a kind until fn returns false. fn
+// runs under the store's read lock and must not call back into the store.
+func (s *idStore) each(kind string, fn func(id string, ref itemRef) bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for id, ref := range s.refs {
+		if ref.Kind == kind && !fn(id, ref) {
+			return
+		}
+	}
+}
+
 func mergeContext(base, in refContext) refContext {
 	out := base
 	// A placeholder never replaces a real title (stale continue-watching
