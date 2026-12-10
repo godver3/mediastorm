@@ -6,6 +6,7 @@ func TestToNNTPProvidersKeepsOrderAndBackup(t *testing.T) {
 	got := ToNNTPProviders([]UsenetSettings{
 		{Host: "a", Enabled: true},
 		{Host: "off", Enabled: false},
+		{Host: "  ", Enabled: true},
 		{Host: "b", Enabled: true, Backup: true},
 		{Host: "c", Enabled: true},
 	})

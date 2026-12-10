@@ -4,17 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
-	"errors"
 	"fmt"
-	"io"
 	"log"
-	"math/rand"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/semaphore"
 
 	"novastream/config"
 	"novastream/internal/nzbfetch"
@@ -22,12 +22,12 @@ import (
 	"novastream/internal/requestsecurity"
 	"novastream/models"
 	"novastream/services/usenetengine"
-
-	"novastream/internal/usenetpool"
 )
 
+// statClient is one direct NNTP connection used by the health check when
+// the pool cannot be (see probeSamples).
 type statClient interface {
-	CheckArticle(ctx context.Context, messageID string) (bool, error)
+	ProbeArticle(ctx context.Context, messageID string) (probe articleProbe, present bool, err error)
 	Close() error
 }
 
@@ -39,15 +39,26 @@ type Service struct {
 	dialer      dialerFunc
 	poolManager pool.Manager // Connection pool for faster health checks
 	breaker     *nntpCircuitBreaker
-	maxSegments int
-	rand        *rand.Rand
+	cache       *healthCache
+	// probeSem limits health probes running at once across all checks, so
+	// checks never take over the connections streams need (see probeWeight).
+	probeSem *semaphore.Weighted
 }
 
 const (
-	defaultSegmentSample  = 3
 	defaultRequestTimeout = 60 * time.Second
-	edgeSampleCount       = 1 // always pick the first and last article
-	randomSampleCount     = 1 // sample a single article from the middle slice
+	// probesPerCheck articles of one check are fetched at once.
+	probesPerCheck = 4
+	// maxConcurrentProbes caps health probes across all checks.
+	maxConcurrentProbes = 16
+	// probeSemSize is the weight of probeSem; a probe takes probeWeight of
+	// it. Divisible by every limit from 1 to 16.
+	probeSemSize = 720720
+	// healthProbeTimeout bounds the probes of one check from its first probe
+	// on; healthCheckMaxTime bounds the whole check, waiting for probe slots
+	// included. A check that runs out of time is undecided.
+	healthProbeTimeout = 20 * time.Second
+	healthCheckMaxTime = 60 * time.Second
 )
 
 func NewService(cfg *config.Manager, poolManager pool.Manager) *Service {
@@ -57,8 +68,8 @@ func NewService(cfg *config.Manager, poolManager pool.Manager) *Service {
 		dialer:      newNNTPClient,
 		poolManager: poolManager,
 		breaker:     newNNTPCircuitBreaker(),
-		maxSegments: defaultSegmentSample,
-		rand:        rand.New(rand.NewSource(time.Now().UnixNano())),
+		cache:       newHealthCache(),
+		probeSem:    semaphore.NewWeighted(probeSemSize),
 	}
 }
 
@@ -79,7 +90,9 @@ func (s *Service) CheckHealth(ctx context.Context, candidate models.NZBResult) (
 	if err != nil {
 		return nil, err
 	}
+	enabledAll := len(filterEnabledUsenetProviders(settings.Usenet))
 	settings = config.FilterSettingsForProfile(settings, profileID)
+	poolMatches := len(filterEnabledUsenetProviders(settings.Usenet)) == enabledAll
 	if result, handled, err := s.directUsenetHealthPreflight(settings, profileID, candidate, ""); handled {
 		return result, err
 	}
@@ -88,7 +101,7 @@ func (s *Service) CheckHealth(ctx context.Context, candidate models.NZBResult) (
 	if err != nil {
 		return nil, err
 	}
-	return s.evaluateNZBHealth(ctx, settings, candidate, nzbBytes, fileName, start)
+	return s.evaluateNZBHealth(ctx, settings, poolMatches, candidate, nzbBytes, fileName, start)
 }
 
 // CheckHealthWithNZB performs a Usenet health check using a pre-fetched NZB payload.
@@ -105,7 +118,9 @@ func (s *Service) CheckHealthWithNZB(ctx context.Context, candidate models.NZBRe
 	if err != nil {
 		return nil, err
 	}
+	enabledAll := len(filterEnabledUsenetProviders(settings.Usenet))
 	settings = config.FilterSettingsForProfile(settings, profileID)
+	poolMatches := len(filterEnabledUsenetProviders(settings.Usenet)) == enabledAll
 	if result, handled, err := s.directUsenetHealthPreflight(settings, profileID, candidate, fileName); handled {
 		return result, err
 	}
@@ -113,62 +128,75 @@ func (s *Service) CheckHealthWithNZB(ctx context.Context, candidate models.NZBRe
 	if len(nzbBytes) == 0 {
 		return nil, fmt.Errorf("nzb payload is empty")
 	}
-	return s.evaluateNZBHealth(ctx, settings, candidate, nzbBytes, fileName, start)
+	return s.evaluateNZBHealth(ctx, settings, poolMatches, candidate, nzbBytes, fileName, start)
 }
 
-func (s *Service) evaluateNZBHealth(ctx context.Context, settings config.Settings, candidate models.NZBResult, nzbBytes []byte, fileName string, start time.Time) (*models.NZBHealthCheck, error) {
+func (s *Service) evaluateNZBHealth(ctx context.Context, settings config.Settings, poolMatches bool, candidate models.NZBResult, nzbBytes []byte, fileName string, start time.Time) (*models.NZBHealthCheck, error) {
 	nzbMeta, err := extractNZBMetadata(nzbBytes)
 	if err != nil {
 		return nil, err
 	}
-	allSegments := nzbMeta.SegmentIDs
-	totalSegments := len(allSegments)
+	totalSegments := len(nzbMeta.SegmentIDs)
 	if totalSegments == 0 {
 		return nil, fmt.Errorf("nzb did not contain any segments")
 	}
 
 	trimmedName := strings.TrimSpace(fileName)
-	if len(nzbMeta.FileSubjects) > 0 {
-		log.Printf("[usenet] files title=%q count=%d list=%s", strings.TrimSpace(candidate.Title), len(nzbMeta.FileSubjects), summarizeNZBFileList(nzbMeta.FileSubjects))
-	}
-	// Note: 7z archives are now supported (for uncompressed/store mode)
-	// Compressed 7z archives will be rejected during import, not during health check
-	_ = nzbMeta.HasSevenZip // suppress unused variable warning
-
-	sampleSegments := s.sampleSegmentsForHealth(nzbMeta)
-
 	enabledProviders := filterEnabledUsenetProviders(settings.Usenet)
 	if len(enabledProviders) == 0 {
 		return nil, fmt.Errorf("no enabled usenet providers configured")
 	}
+	viaPool := s.poolProber(poolMatches) != nil
 
-	missing, err := s.checkSegmentsConcurrently(ctx, sampleSegments, enabledProviders)
+	key := healthCacheKey(nzbBytes, enabledProviders, viaPool)
+	if cached, ok := s.cache.get(key); ok {
+		result := cloneHealth(cached)
+		result.Cached = true
+		result.FileName = trimmedName
+		logHealthCheckResult(candidate, result, time.Since(start))
+		return result, nil
+	}
+
+	weight := probeWeight(enabledProviders)
+	v, err := s.cache.do(ctx, key, healthCheckMaxTime, func(ctx context.Context) (models.NZBHealthCheck, error) {
+		if len(nzbMeta.FileSubjects) > 0 {
+			log.Printf("[usenet] files title=%q count=%d list=%s", strings.TrimSpace(candidate.Title), len(nzbMeta.FileSubjects), summarizeNZBFileList(nzbMeta.FileSubjects))
+		}
+		plan := planHealthSamples(nzbMeta, nzbBytes)
+		verdict, err := s.probeSamples(ctx, plan, enabledProviders, poolMatches, weight)
+		if err != nil {
+			return models.NZBHealthCheck{}, err
+		}
+		for _, r := range verdict.reasons {
+			log.Printf("[usenet] health check title=%q: corrupt article %s", strings.TrimSpace(candidate.Title), r)
+		}
+		for _, w := range verdict.warnings {
+			log.Printf("[usenet] health check title=%q: %s", strings.TrimSpace(candidate.Title), w)
+		}
+		status := "healthy"
+		switch {
+		case len(verdict.missing) > 0:
+			status = "missing_segments"
+		case len(verdict.corrupt) > 0:
+			status = "corrupt_segments"
+		}
+		return models.NZBHealthCheck{
+			Status:          status,
+			Healthy:         verdict.healthy(),
+			CheckedSegments: verdict.checked,
+			TotalSegments:   totalSegments,
+			MissingSegments: verdict.missing,
+			CorruptSegments: verdict.corrupt,
+			Warnings:        verdict.warnings,
+			Sampled:         totalSegments > verdict.checked,
+		}, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	checkedCount := len(sampleSegments)
-
-	status := "healthy"
-	if len(missing) > 0 {
-		status = "missing_segments"
-	}
-
-	result := &models.NZBHealthCheck{
-		Status:          status,
-		Healthy:         len(missing) == 0,
-		CheckedSegments: checkedCount,
-		TotalSegments:   totalSegments,
-		MissingSegments: missing,
-		FileName:        trimmedName,
-	}
-
-	if totalSegments > checkedCount {
-		result.Sampled = true
-	}
-
+	result := cloneHealth(v)
+	result.FileName = trimmedName
 	logHealthCheckResult(candidate, result, time.Since(start))
-
 	return result, nil
 }
 
@@ -237,7 +265,8 @@ type nzbFile struct {
 }
 
 type nzbSegment struct {
-	ID string `xml:",chardata"`
+	ID     string `xml:",chardata"`
+	Number int    `xml:"number,attr"`
 }
 
 type nzbMetadata struct {
@@ -250,6 +279,11 @@ type nzbMetadata struct {
 type nzbFileSegments struct {
 	Subject  string
 	Segments []string
+	// Numbers are the NZB segment numbers, parallel to Segments (0 when the
+	// NZB gave none). Segments are sorted by them when all are present.
+	Numbers []int
+	// NumberedFromOne is true when Numbers are exactly 1..len(Segments).
+	NumberedFromOne bool
 }
 
 func extractNZBMetadata(data []byte) (nzbMetadata, error) {
@@ -282,7 +316,9 @@ func extractNZBMetadata(data []byte) (nzbMetadata, error) {
 			}
 			ids = append(ids, id)
 			fileSegments.Segments = append(fileSegments.Segments, id)
+			fileSegments.Numbers = append(fileSegments.Numbers, segment.Number)
 		}
+		sortByNumber(&fileSegments)
 		if len(fileSegments.Segments) > 0 {
 			files = append(files, fileSegments)
 		}
@@ -347,178 +383,18 @@ func summarizeNZBFileList(subjects []string) string {
 
 func logHealthCheckResult(candidate models.NZBResult, result *models.NZBHealthCheck, elapsed time.Duration) {
 	log.Printf(
-		"[usenet] health result title=%q status=%s sampled=%t checked=%d total=%d missing=%d duration=%s file=%q",
+		"[usenet] health result title=%q status=%s sampled=%t checked=%d total=%d missing=%d corrupt=%d cached=%t duration=%s file=%q",
 		strings.TrimSpace(candidate.Title),
 		result.Status,
 		result.Sampled,
 		result.CheckedSegments,
 		result.TotalSegments,
 		len(result.MissingSegments),
+		len(result.CorruptSegments),
+		result.Cached,
 		elapsed,
 		strings.TrimSpace(result.FileName),
 	)
-}
-
-func (s *Service) sampleSegments(all []string) []string {
-	total := len(all)
-	if total == 0 {
-		return nil
-	}
-
-	limit := s.maxSegments
-	if limit <= 0 || limit > total {
-		limit = total
-	}
-
-	// If the NZB is small, check everything we parsed.
-	if total <= limit {
-		return append([]string(nil), all...)
-	}
-
-	edge := edgeSampleCount
-	if edge*2 > limit {
-		edge = limit / 2
-	}
-	if edge*2 > total {
-		edge = total / 2
-	}
-	if edge == 0 {
-		edge = 1
-	}
-
-	selected := make([]string, 0, limit)
-	seen := make(map[string]struct{}, limit)
-	add := func(segment string) {
-		if segment == "" {
-			return
-		}
-		if _, ok := seen[segment]; ok {
-			return
-		}
-		seen[segment] = struct{}{}
-		selected = append(selected, segment)
-	}
-
-	for i := 0; i < edge && i < total; i++ {
-		add(all[i])
-	}
-	for i := total - edge; i < total; i++ {
-		if i < 0 {
-			continue
-		}
-		add(all[i])
-	}
-
-	if len(selected) >= limit {
-		return selected[:limit]
-	}
-
-	middleStart := edge
-	middleEnd := total - edge
-	if middleEnd < middleStart {
-		middleStart = 0
-		middleEnd = total
-	}
-
-	middle := all[middleStart:middleEnd]
-
-	randomTarget := randomSampleCount
-	if randomTarget <= 0 {
-		randomTarget = 1
-	}
-	needed := limit - len(selected)
-	if needed < randomTarget {
-		randomTarget = needed
-	}
-	if randomTarget > len(middle) {
-		randomTarget = len(middle)
-	}
-
-	if randomTarget > 0 {
-		perm := s.rand.Perm(len(middle))
-		for _, idx := range perm[:randomTarget] {
-			add(middle[idx])
-		}
-	}
-
-	if len(selected) > limit {
-		return selected[:limit]
-	}
-
-	if len(selected) < limit {
-		for _, segment := range middle {
-			add(segment)
-			if len(selected) >= limit {
-				return selected[:limit]
-			}
-		}
-		for _, segment := range all {
-			add(segment)
-			if len(selected) >= limit {
-				return selected[:limit]
-			}
-		}
-	}
-
-	if len(selected) > limit {
-		return selected[:limit]
-	}
-
-	return selected
-}
-
-func (s *Service) sampleSegmentsForHealth(meta nzbMetadata) []string {
-	preferred := make([]string, 0, len(meta.SegmentIDs))
-	fallback := make([]string, 0, len(meta.SegmentIDs))
-
-	for _, file := range meta.Files {
-		if isLikelyPayloadSubject(file.Subject) {
-			preferred = append(preferred, file.Segments...)
-			continue
-		}
-		fallback = append(fallback, file.Segments...)
-	}
-
-	if len(preferred) > 0 {
-		return s.sampleSegments(preferred)
-	}
-	if len(fallback) > 0 {
-		return s.sampleSegments(fallback)
-	}
-	return s.sampleSegments(meta.SegmentIDs)
-}
-
-func isLikelyPayloadSubject(subject string) bool {
-	name := strings.ToLower(extractSubjectFileName(subject))
-	if name == "" {
-		name = strings.ToLower(subject)
-	}
-
-	ignoredSuffixes := []string{
-		".par2", ".sfv", ".srr", ".srs", ".nfo", ".txt", ".url",
-		".jpg", ".jpeg", ".png", ".gif", ".bmp",
-	}
-	for _, suffix := range ignoredSuffixes {
-		if strings.HasSuffix(name, suffix) {
-			return false
-		}
-	}
-
-	payloadSuffixes := []string{
-		".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".iso",
-		".rar", ".7z", ".zip",
-	}
-	for _, suffix := range payloadSuffixes {
-		if strings.HasSuffix(name, suffix) {
-			return true
-		}
-	}
-
-	if isSplitArchiveName(name) {
-		return true
-	}
-
-	return false
 }
 
 func extractSubjectFileName(subject string) string {
@@ -553,112 +429,27 @@ func isSplitArchiveName(name string) bool {
 			return true
 		}
 	}
-	return strings.Contains(name, ".part") && strings.HasSuffix(name, ".rar")
+	if strings.Contains(name, ".part") && strings.HasSuffix(name, ".rar") {
+		return true
+	}
+	// Numbered volumes: name.7z.001, name.001
+	return numberedVolumeRE.MatchString(name)
 }
 
-// TODO: Consider removing this health check entirely since RAR analysis serves as
-// implicit validation - if the RAR structure can be read from Usenet, the data is healthy.
-// This would save ~5 seconds on playback initiation.
-func (s *Service) checkSegmentsConcurrently(ctx context.Context, segments []string, providers []config.UsenetSettings) ([]string, error) {
-	if len(segments) == 0 {
-		return nil, nil
-	}
-
-	enabled := filterEnabledUsenetProviders(providers)
-	if len(enabled) == 0 {
-		return nil, fmt.Errorf("no enabled usenet providers configured")
-	}
-
-	// Skip pool for health checks - nntppool v1.5.5 has a bug where Stat
-	// returns ErrArticleNotFoundInProviders even when articles exist.
-	// Direct connections work correctly.
-	// TODO: Re-enable pool usage once nntppool Stat is fixed upstream
-	return s.checkSegmentsWithDialer(ctx, segments, enabled)
+func (s *Service) checkSegmentsWithDialer(ctx context.Context, segments []string, providers []config.UsenetSettings) (missing []string, found map[string]articleProbe, err error) {
+	return s.checkSegmentsWithDialerLimit(ctx, segments, providers, 0)
 }
 
-// checkSegmentsWithPool uses the connection pool for faster health checks
-func (s *Service) checkSegmentsWithPool(ctx context.Context, segments []string, providers []config.UsenetSettings) ([]string, error) {
-	pool, err := s.poolManager.GetPool()
-	if err != nil {
-		return nil, fmt.Errorf("get connection pool: %w", err)
-	}
-
-	var (
-		wg                sync.WaitGroup
-		mu                sync.Mutex
-		retryIDs          []string // Segments that need retry (connection issues)
-		definitelyMissing []string // Segments confirmed missing from all providers
-		seen              = make(map[string]struct{})
-	)
-
-	// Check all segments concurrently using the pool
-	for _, segmentID := range segments {
-		segmentID := segmentID
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-
-			normalizedID := normalizeMessageID(segmentID)
-			// Fetch the actual article body rather than STAT. Some providers keep an
-			// article in their overview index (STAT returns 223) long after the body
-			// has been purged/DMCA'd, so STAT yields false-positive health checks that
-			// then fail mid-playback. A body fetch is the only reliable availability
-			// signal; the health sample is tiny (a few segments) so the cost is trivial.
-			_, err := pool.Body(ctx, normalizedID, io.Discard, nil)
-
-			mu.Lock()
-			defer mu.Unlock()
-
-			if _, exists := seen[segmentID]; exists {
-				return
-			}
-			seen[segmentID] = struct{}{}
-
-			if err != nil {
-				if errors.Is(err, context.Canceled) {
-					return
-				}
-				// Check if pool confirmed segment is missing from all providers
-				if errors.Is(err, usenetpool.ErrArticleNotFoundInProviders) {
-					// Pool already checked all providers - no need to retry
-					definitelyMissing = append(definitelyMissing, segmentID)
-					return
-				}
-				// Other errors (connection issues) - queue for retry
-				log.Printf("[usenet] warning: failed to check segment %s: %v", segmentID, err)
-				retryIDs = append(retryIDs, segmentID)
-				return
-			}
-		}()
-	}
-
-	wg.Wait()
-
-	// If any segments are definitively missing, fail fast
-	if len(definitelyMissing) > 0 {
-		log.Printf("[usenet] %d segment(s) confirmed missing from all providers by pool", len(definitelyMissing))
-		return definitelyMissing, nil
-	}
-
-	// Retry segments that had connection issues
-	if len(retryIDs) == 0 {
-		return nil, nil
-	}
-
-	log.Printf("[usenet] retrying %d segment(s) with fresh connections", len(retryIDs))
-	missing, err := s.checkSegmentsWithDialer(ctx, retryIDs, providers)
-	if err != nil {
-		return nil, err
-	}
-
-	return missing, nil
-}
-
-func (s *Service) checkSegmentsWithDialer(ctx context.Context, segments []string, providers []config.UsenetSettings) ([]string, error) {
+// checkSegmentsWithDialerLimit is checkSegmentsWithDialer with at most limit
+// connections per provider (0: as many as the provider allows).
+func (s *Service) checkSegmentsWithDialerLimit(ctx context.Context, segments []string, providers []config.UsenetSettings, limit int) (missing []string, found map[string]articleProbe, err error) {
 	remaining := uniqueStrings(segments)
 	if len(remaining) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
+	found = map[string]articleProbe{}
+	// Backups are asked last, as the pool does.
+	providers = primariesFirst(providers)
 
 	// Carry only missing segments forward to the next provider. This keeps the
 	// "present on any provider" semantics while avoiding a fresh NNTP login per
@@ -671,7 +462,7 @@ func (s *Service) checkSegmentsWithDialer(ctx context.Context, segments []string
 	skippedAny := false
 	for _, provider := range providers {
 		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("usenet health check aborted: %w", err)
+			return nil, nil, fmt.Errorf("usenet health check aborted: %w", err)
 		}
 
 		key := nntpProviderKey(provider)
@@ -689,7 +480,7 @@ func (s *Service) checkSegmentsWithDialer(ctx context.Context, segments []string
 			continue
 		}
 
-		missing, err := s.checkSegmentsOnProvider(ctx, remaining, provider)
+		missing, got, err := s.checkSegmentsOnProvider(ctx, remaining, provider, limit)
 		if err != nil {
 			if ctx.Err() != nil {
 				// The caller went away (e.g. probe budget); this says nothing
@@ -704,26 +495,29 @@ func (s *Service) checkSegmentsWithDialer(ctx context.Context, segments []string
 		}
 		s.breaker.recordSuccess(key, epoch)
 		checkedAny = true
+		for id, p := range got {
+			found[id] = p
+		}
 		remaining = missing
 		if len(remaining) == 0 {
-			return nil, nil
+			return nil, found, nil
 		}
 	}
 
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("usenet health check aborted: %w", err)
+		return nil, nil, fmt.Errorf("usenet health check aborted: %w", err)
 	}
 	if len(remaining) > 0 {
 		if !checkedAny {
 			// No provider yielded an answer. Surface the outage as an error so
 			// the availability probe stays fail-open.
 			if lastErr != nil {
-				return nil, fmt.Errorf("all usenet providers failed: %w", lastErr)
+				return nil, nil, fmt.Errorf("all usenet providers failed: %w", lastErr)
 			}
 			if minRetry <= 0 {
 				minRetry = time.Second
 			}
-			return nil, fmt.Errorf("usenet health check aborted: all providers in cooldown (retry in ~%s)", minRetry.Round(time.Second))
+			return nil, nil, fmt.Errorf("usenet health check aborted: all providers in cooldown (retry in ~%s)", minRetry.Round(time.Second))
 		}
 		if skippedAny || lastErr != nil {
 			// Some provider answered but another was unavailable (errored or
@@ -734,17 +528,17 @@ func (s *Service) checkSegmentsWithDialer(ctx context.Context, segments []string
 			if lastErr != nil {
 				reason = lastErr.Error()
 			}
-			return nil, fmt.Errorf("usenet health check incomplete: %d segment(s) missing from the checked providers, some providers unavailable (%s)", len(remaining), reason)
+			return nil, nil, fmt.Errorf("usenet health check incomplete: %d segment(s) missing from the checked providers, some providers unavailable (%s)", len(remaining), reason)
 		}
 	}
 
 	log.Printf("[usenet] %d segment(s) missing from all providers", len(remaining))
-	return remaining, nil
+	return remaining, found, nil
 }
 
-func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string, provider config.UsenetSettings) ([]string, error) {
+func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string, provider config.UsenetSettings, limit int) ([]string, map[string]articleProbe, error) {
 	if len(segments) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	// Bound the whole provider pass (dial + sampled article checks + retries)
@@ -762,6 +556,9 @@ func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string
 	if maxConcurrency <= 0 {
 		maxConcurrency = 1
 	}
+	if limit > 0 && maxConcurrency > limit {
+		maxConcurrency = limit
+	}
 	if maxConcurrency > len(segments) {
 		maxConcurrency = len(segments)
 	}
@@ -773,6 +570,7 @@ func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string
 		wg      sync.WaitGroup
 		mu      sync.Mutex
 		missing []string
+		found   = map[string]articleProbe{}
 		errOnce sync.Once
 	)
 
@@ -853,12 +651,15 @@ func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string
 						return
 					}
 
-					var okArticle bool
+					var (
+						okArticle bool
+						probe     articleProbe
+					)
 					var lastErr error
 
 					// Try with retries for transient NNTP errors (502, etc.)
 					for attempt := 0; attempt <= maxRetries; attempt++ {
-						okArticle, lastErr = client.CheckArticle(ctx, segmentID)
+						probe, okArticle, lastErr = client.ProbeArticle(ctx, segmentID)
 						if lastErr == nil {
 							break
 						}
@@ -892,11 +693,15 @@ func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string
 						cancel()
 						return
 					}
-					if !okArticle {
+					if okArticle {
 						mu.Lock()
-						missing = append(missing, segmentID)
+						found[segmentID] = probe
 						mu.Unlock()
+						continue
 					}
+					mu.Lock()
+					missing = append(missing, segmentID)
+					mu.Unlock()
 				}
 			}
 		}()
@@ -917,7 +722,7 @@ func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string
 
 	select {
 	case err := <-errCh:
-		return nil, err
+		return nil, nil, err
 	default:
 	}
 
@@ -925,22 +730,10 @@ func (s *Service) checkSegmentsOnProvider(ctx context.Context, segments []string
 	// error (workers exit silently on ctx.Done) must surface as a failure, not
 	// a partial-coverage verdict that could falsely reject a healthy release.
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("usenet provider check aborted: %w", err)
+		return nil, nil, fmt.Errorf("usenet provider check aborted: %w", err)
 	}
 
-	return uniqueStrings(missing), nil
-}
-
-func normalizeMessageID(id string) string {
-	trimmed := strings.TrimSpace(id)
-	if trimmed == "" {
-		return ""
-	}
-	if strings.HasPrefix(trimmed, "<") && strings.HasSuffix(trimmed, ">") {
-		return trimmed
-	}
-	trimmed = strings.Trim(trimmed, "<>")
-	return "<" + trimmed + ">"
+	return uniqueStrings(missing), found, nil
 }
 
 func uniqueStrings(values []string) []string {
@@ -1059,4 +852,96 @@ func ensureNZBExtension(name string) string {
 		return name
 	}
 	return name + ".nzb"
+}
+
+// sortByNumber orders a file's segments by their NZB numbers when every
+// segment has one, and notes whether they run 1..n without gaps.
+func sortByNumber(f *nzbFileSegments) {
+	for _, n := range f.Numbers {
+		if n <= 0 {
+			return
+		}
+	}
+	idx := make([]int, len(f.Segments))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return f.Numbers[idx[a]] < f.Numbers[idx[b]] })
+	segs := make([]string, len(idx))
+	nums := make([]int, len(idx))
+	for i, j := range idx {
+		segs[i], nums[i] = f.Segments[j], f.Numbers[j]
+	}
+	f.Segments, f.Numbers = segs, nums
+	f.NumberedFromOne = len(nums) > 0
+	for i, n := range nums {
+		if n != i+1 {
+			f.NumberedFromOne = false
+			break
+		}
+	}
+}
+
+func subjectFileName(subject string) string {
+	name := strings.ToLower(extractSubjectFileName(subject))
+	if name == "" {
+		name = strings.ToLower(subject)
+	}
+	return name
+}
+
+// isIgnoredSubject reports files that never carry the release: repair and
+// check files, info files and pictures.
+func isIgnoredSubject(subject string) bool {
+	name := subjectFileName(subject)
+	for _, suffix := range []string{
+		".par2", ".sfv", ".srr", ".srs", ".nfo", ".txt", ".url",
+		".jpg", ".jpeg", ".png", ".gif", ".bmp",
+	} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func isLikelyPayloadSubject(subject string) bool {
+	if isIgnoredSubject(subject) {
+		return false
+	}
+	name := subjectFileName(subject)
+	for _, suffix := range []string{
+		".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".iso",
+		".rar", ".7z", ".zip",
+	} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return isSplitArchiveName(name)
+}
+
+var numberedVolumeRE = regexp.MustCompile(`\.\d{3}$`)
+
+func primariesFirst(providers []config.UsenetSettings) []config.UsenetSettings {
+	out := make([]config.UsenetSettings, 0, len(providers))
+	for _, backup := range []bool{false, true} {
+		for _, p := range providers {
+			if p.Backup == backup {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// probeWeight is the share of probeSem one probe takes: health checks run
+// at most a quarter of the configured connections at once (2 to 16).
+func probeWeight(providers []config.UsenetSettings) int64 {
+	conns := 0
+	for _, p := range providers {
+		conns += p.Connections
+	}
+	limit := min(max(conns/4, 2), maxConcurrentProbes)
+	return probeSemSize / int64(limit)
 }

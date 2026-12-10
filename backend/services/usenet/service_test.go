@@ -5,12 +5,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"math/rand"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,18 +23,38 @@ import (
 
 type stubClient struct {
 	results map[string]bool
-	mu      sync.Mutex
-	calls   []string
+	// probes, when set, gives the article a found article reads as.
+	probes map[string]articleProbe
+	// delay holds each probe; active and peak count probes in flight,
+	// shared between the clients of one provider.
+	delay  time.Duration
+	active *atomic.Int32
+	peak   *atomic.Int32
+	mu     sync.Mutex
+	calls  []string
 }
 
-func (s *stubClient) CheckArticle(ctx context.Context, messageID string) (bool, error) {
+func (s *stubClient) ProbeArticle(ctx context.Context, messageID string) (articleProbe, bool, error) {
+	if s.active != nil {
+		n := s.active.Add(1)
+		defer s.active.Add(-1)
+		for m := s.peak.Load(); n > m && !s.peak.CompareAndSwap(m, n); m = s.peak.Load() {
+		}
+	}
+	if s.delay > 0 {
+		time.Sleep(s.delay)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, messageID)
-	if res, ok := s.results[messageID]; ok {
-		return res, nil
+	p, ok := s.probes[messageID]
+	if !ok {
+		p = articleProbe{decoded: -1}
 	}
-	return true, nil // Return true by default to simulate healthy
+	if res, ok := s.results[messageID]; ok {
+		return p, res, nil
+	}
+	return p, true, nil // present by default
 }
 
 func (s *stubClient) Close() error { return nil }
@@ -60,46 +80,6 @@ func (s *stubPoolManager) ClearPool() error {
 func (s *stubPoolManager) HasPool() bool { return s.pool != nil }
 
 func (s *stubPoolManager) AvailableConnections() int { return 0 }
-
-type stubPool struct {
-	mu    sync.Mutex
-	stats map[string]struct {
-		code int
-		err  error
-	}
-	statCalls []string
-}
-
-func newStubPool(stats map[string]struct {
-	code int
-	err  error
-}) *stubPool {
-	return &stubPool{stats: stats}
-}
-
-func (s *stubPool) Body(ctx context.Context, msgID string, w io.Writer, nntpGroups []string) (int64, error) {
-	return 0, fmt.Errorf("not implemented")
-}
-
-func (s *stubPool) BodyReader(ctx context.Context, msgID string, nntpGroups []string) (usenetpool.ArticleBodyReader, error) {
-	return nil, fmt.Errorf("not implemented")
-}
-
-func (s *stubPool) Stat(ctx context.Context, msgID string, nntpGroups []string) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.statCalls = append(s.statCalls, msgID)
-	if resp, ok := s.stats[msgID]; ok {
-		return resp.code, resp.err
-	}
-	return 223, nil
-}
-
-func (s *stubPool) GetMetricsSnapshot() usenetpool.PoolMetricsSnapshot {
-	return usenetpool.PoolMetricsSnapshot{}
-}
-
-func (s *stubPool) Quit() {}
 
 func TestExtractSegmentIDs(t *testing.T) {
 	sample := []byte(`<?xml version="1.0" encoding="UTF-8"?>
@@ -197,7 +177,6 @@ func TestServiceCheckHealth(t *testing.T) {
 	svc.httpClient = newStaticHTTPClient(t, http.StatusOK, sampleNZB, http.Header{
 		"Content-Type": {"application/xml"},
 	})
-	svc.maxSegments = 10 // Check all segments for this test
 
 	candidate := models.NZBResult{Title: "Example", DownloadURL: "https://example.com/test.nzb"}
 
@@ -329,8 +308,6 @@ func TestServiceSamplingStrategy(t *testing.T) {
 	svc.httpClient = newStaticHTTPClient(t, http.StatusOK, sampleNZB, http.Header{
 		"Content-Type": {"application/xml"},
 	})
-	svc.rand = rand.New(rand.NewSource(1))
-	svc.maxSegments = 3 // Sample first, last, and one middle segment
 
 	candidate := models.NZBResult{Title: "Example", DownloadURL: "https://example.com/test.nzb"}
 
@@ -339,8 +316,8 @@ func TestServiceSamplingStrategy(t *testing.T) {
 		t.Fatalf("CheckHealth returned error: %v", err)
 	}
 
-	if res.CheckedSegments != 3 {
-		t.Fatalf("expected 3 sampled segments, got %d", res.CheckedSegments)
+	if res.CheckedSegments != 5 {
+		t.Fatalf("expected 5 sampled segments (first, last, 3 mid-file), got %d", res.CheckedSegments)
 	}
 	if !res.Sampled {
 		t.Fatalf("expected sampled flag to be true when only a subset is checked")
@@ -448,8 +425,6 @@ func TestServiceSamplingPrefersPayloadFiles(t *testing.T) {
 	svc.httpClient = newStaticHTTPClient(t, http.StatusOK, sampleNZB, http.Header{
 		"Content-Type": {"application/xml"},
 	})
-	svc.rand = rand.New(rand.NewSource(1))
-	svc.maxSegments = 3
 
 	candidate := models.NZBResult{Title: "Movie", DownloadURL: "https://example.com/movie.nzb"}
 
@@ -460,11 +435,11 @@ func TestServiceSamplingPrefersPayloadFiles(t *testing.T) {
 	if !res.Healthy {
 		t.Fatalf("expected healthy result, got status %s", res.Status)
 	}
-	if res.CheckedSegments != 3 {
-		t.Fatalf("expected 3 sampled payload segments, got %d", res.CheckedSegments)
+	if res.CheckedSegments != 4 {
+		t.Fatalf("expected all 4 payload segments checked, got %d", res.CheckedSegments)
 	}
 	if !res.Sampled {
-		t.Fatalf("expected sampled flag to be true")
+		t.Fatalf("expected sampled flag (par2 and nfo not checked)")
 	}
 
 	stub.mu.Lock()
@@ -519,8 +494,6 @@ func TestServiceSamplingStrategyLargeNZB(t *testing.T) {
 	svc.httpClient = newStaticHTTPClient(t, http.StatusOK, sampleNZB, http.Header{
 		"Content-Type": {"application/xml"},
 	})
-	svc.rand = rand.New(rand.NewSource(1))
-	svc.maxSegments = 3 // Sample first, last, and one middle segment
 
 	candidate := models.NZBResult{Title: "Example", DownloadURL: "https://example.com/test.nzb"}
 
@@ -529,8 +502,8 @@ func TestServiceSamplingStrategyLargeNZB(t *testing.T) {
 		t.Fatalf("CheckHealth returned error: %v", err)
 	}
 
-	if res.CheckedSegments != 3 {
-		t.Fatalf("expected 3 sampled segments, got %d", res.CheckedSegments)
+	if res.CheckedSegments != 5 {
+		t.Fatalf("expected 5 sampled segments, got %d", res.CheckedSegments)
 	}
 	if !res.Sampled {
 		t.Fatalf("expected sampled flag to be true")
@@ -551,13 +524,13 @@ func TestServiceSamplingStrategyLargeNZB(t *testing.T) {
 		t.Fatalf("expected %d unique segments, got %d", res.CheckedSegments, len(callSet))
 	}
 
-	for i := 0; i < edgeSampleCount; i++ {
+	for i := 0; i < 1; i++ {
 		id := fmt.Sprintf("<seg%03d@test>", i)
 		if _, ok := callSet[id]; !ok {
 			t.Fatalf("missing expected leading sample %s", id)
 		}
 	}
-	for i := segmentCount - edgeSampleCount; i < segmentCount; i++ {
+	for i := segmentCount - 1; i < segmentCount; i++ {
 		id := fmt.Sprintf("<seg%03d@test>", i)
 		if _, ok := callSet[id]; !ok {
 			t.Fatalf("missing expected trailing sample %s", id)
@@ -565,7 +538,7 @@ func TestServiceSamplingStrategyLargeNZB(t *testing.T) {
 	}
 
 	middleHit := false
-	for i := edgeSampleCount; i < segmentCount-edgeSampleCount; i++ {
+	for i := 1; i < segmentCount-1; i++ {
 		id := fmt.Sprintf("<seg%03d@test>", i)
 		if _, ok := callSet[id]; ok {
 			middleHit = true
@@ -739,7 +712,7 @@ func TestFullHealthCheckSpecificNZB(t *testing.T) {
 	}
 
 	// Full check - no sampling, use first provider
-	missing, err := svc.checkSegmentsConcurrently(ctx, allSegments, cfg.Usenet)
+	missing, _, err := svc.checkSegmentsWithDialer(ctx, allSegments, cfg.Usenet)
 	if err != nil {
 		t.Fatalf("Full health check failed: %v", err)
 	}
@@ -759,7 +732,7 @@ func TestFullHealthCheckSpecificNZB(t *testing.T) {
 	}
 }
 
-func TestCheckSegmentsConcurrentlyFallsBackToSecondaryProvider(t *testing.T) {
+func TestCheckSegmentsWithDialerFallsBackToSecondaryProvider(t *testing.T) {
 	ctx := context.Background()
 	segmentID := "missing@example"
 
@@ -780,95 +753,15 @@ func TestCheckSegmentsConcurrentlyFallsBackToSecondaryProvider(t *testing.T) {
 		}
 	}
 
-	missing, err := svc.checkSegmentsConcurrently(ctx, []string{segmentID}, providers)
+	missing, found, err := svc.checkSegmentsWithDialer(ctx, []string{segmentID}, providers)
 	if err != nil {
-		t.Fatalf("checkSegmentsConcurrently returned error: %v", err)
+		t.Fatalf("checkSegmentsWithDialer returned error: %v", err)
+	}
+	if _, ok := found[segmentID]; !ok {
+		t.Fatalf("found = %v, want the backup's article", found)
 	}
 	if len(missing) != 0 {
 		t.Fatalf("expected no missing segments, got %v", missing)
-	}
-}
-
-func TestCheckSegmentsWithPoolTrustsArticleNotFoundError(t *testing.T) {
-	t.Skip("Pool is bypassed for health checks due to nntppool v1.5.5 Stat bug")
-	// When the pool returns ErrArticleNotFoundInProviders, we trust that
-	// all providers were checked and don't retry with the dialer fallback.
-	ctx := context.Background()
-	segmentID := "poolfallback@example"
-	normalized := normalizeMessageID(segmentID)
-
-	pool := newStubPool(map[string]struct {
-		code int
-		err  error
-	}{
-		normalized: {code: 0, err: usenetpool.ErrArticleNotFoundInProviders},
-	})
-
-	providers := []config.UsenetSettings{
-		{Name: "Primary", Host: "primary.example", Enabled: true, Connections: 1},
-		{Name: "Backup", Host: "backup.example", Enabled: true, Connections: 1},
-	}
-
-	dialerCalled := false
-	svc := NewService(nil, &stubPoolManager{pool: pool})
-	svc.dialer = func(ctx context.Context, settings config.UsenetSettings) (statClient, error) {
-		dialerCalled = true
-		return &stubClient{results: map[string]bool{segmentID: true}}, nil
-	}
-
-	missing, err := svc.checkSegmentsConcurrently(ctx, []string{segmentID}, providers)
-	if err != nil {
-		t.Fatalf("checkSegmentsConcurrently returned error: %v", err)
-	}
-	// When pool returns ErrArticleNotFoundInProviders, we trust it and report missing
-	if len(missing) != 1 {
-		t.Fatalf("expected 1 missing segment (pool confirmed missing), got %v", missing)
-	}
-	// Dialer should NOT be called since pool already checked all providers
-	if dialerCalled {
-		t.Fatal("dialer should not be called when pool returns ErrArticleNotFoundInProviders")
-	}
-
-	pool.mu.Lock()
-	callCount := len(pool.statCalls)
-	pool.mu.Unlock()
-	if callCount != 1 {
-		t.Fatalf("expected pool.Stat to be called once, got %d", callCount)
-	}
-}
-
-func TestCheckSegmentsWithPoolFallsBackOnConnectionErrors(t *testing.T) {
-	t.Skip("Pool is bypassed for health checks due to nntppool v1.5.5 Stat bug")
-	// When the pool returns a non-404 error (connection issues), we should
-	// fall back to the dialer to retry with fresh connections.
-	ctx := context.Background()
-	segmentID := "connfail@example"
-	normalized := normalizeMessageID(segmentID)
-
-	pool := newStubPool(map[string]struct {
-		code int
-		err  error
-	}{
-		normalized: {code: 430, err: nil}, // 430 = not found, but not the definitive error
-	})
-
-	providers := []config.UsenetSettings{
-		{Name: "Primary", Host: "primary.example", Enabled: true, Connections: 1},
-	}
-
-	svc := NewService(nil, &stubPoolManager{pool: pool})
-	svc.dialer = func(ctx context.Context, settings config.UsenetSettings) (statClient, error) {
-		// Dialer finds the segment (pool may have had stale connection)
-		return &stubClient{results: map[string]bool{segmentID: true}}, nil
-	}
-
-	missing, err := svc.checkSegmentsConcurrently(ctx, []string{segmentID}, providers)
-	if err != nil {
-		t.Fatalf("checkSegmentsConcurrently returned error: %v", err)
-	}
-	// Fallback dialer found the segment
-	if len(missing) != 0 {
-		t.Fatalf("expected no missing segments after dialer fallback, got %v", missing)
 	}
 }
 

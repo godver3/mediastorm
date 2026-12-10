@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/textproto"
 	"strconv"
@@ -101,9 +100,14 @@ func (c *nntpClient) initialize(ctx context.Context, settings config.UsenetSetti
 	return nil
 }
 
-func (c *nntpClient) CheckArticle(ctx context.Context, messageID string) (bool, error) {
+// ProbeArticle fetches an article body (BODY, not STAT: STAT only consults
+// the provider's overview index, which can still list an article whose body
+// was purged or taken down) and reads it to the end, decoding the yEnc data
+// to check its size and CRC. present is false when the provider does not
+// have the article.
+func (c *nntpClient) ProbeArticle(ctx context.Context, messageID string) (probe articleProbe, present bool, err error) {
 	if strings.TrimSpace(messageID) == "" {
-		return false, errors.New("empty message id")
+		return articleProbe{}, false, errors.New("empty message id")
 	}
 
 	normalizedID := strings.TrimSpace(messageID)
@@ -111,32 +115,26 @@ func (c *nntpClient) CheckArticle(ctx context.Context, messageID string) (bool, 
 		normalizedID = "<" + normalizedID + ">"
 	}
 
-	// Use BODY rather than STAT. STAT only consults the provider's overview index,
-	// which can still list an article (223) whose body has been purged/DMCA'd —
-	// producing false-positive health checks that fail mid-playback. BODY confirms
-	// the article body is actually retrievable. We drain and discard the body.
 	code, _, err := c.sendCommand(ctx, "BODY %s", normalizedID)
 	if err != nil {
-		return false, err
+		return articleProbe{}, false, err
 	}
 
 	switch code {
 	case 222:
-		// Multiline body follows; must be fully consumed to keep the connection
-		// usable for the next command.
-		if _, err := io.Copy(io.Discard, c.reader.DotReader()); err != nil {
-			return false, fmt.Errorf("drain article body: %w", err)
+		// The body must be read to its end to keep the connection usable for
+		// the next command.
+		probe, err := readYencBody(c.reader.DotReader())
+		if err != nil {
+			return articleProbe{}, false, fmt.Errorf("read article body: %w", err)
 		}
-		return true, nil
+		return probe, true, nil
 	case 430, 411, 412:
-		return false, nil
+		return articleProbe{}, false, nil
 	case 503:
-		return false, fmt.Errorf("server indicates bad sequence: code %d", code)
+		return articleProbe{}, false, fmt.Errorf("server indicates bad sequence: code %d", code)
 	default:
-		if code >= 400 {
-			return false, fmt.Errorf("nntp error response: %d", code)
-		}
-		return false, nil
+		return articleProbe{}, false, fmt.Errorf("unexpected BODY response: %d", code)
 	}
 }
 
