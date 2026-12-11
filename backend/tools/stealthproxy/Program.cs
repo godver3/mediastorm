@@ -28,9 +28,11 @@ string radarrUa = Environment.GetEnvironmentVariable("FP_RADARR_UA") ?? "Radarr/
 // download links rewritten to this base, so NZB grabs come back through the
 // proxy (and get the Radarr profile) instead of hitting the indexer directly.
 string publicBase = (Environment.GetEnvironmentVariable("FP_PUBLIC_BASE") ?? "").TrimEnd('/');
-// Upstream hosts this proxy may forward to (comma-separated). mediastorm's
-// managed proxy sets it to the opted-in indexers, so the proxy is never an open
-// forwarder. Empty (standalone use) means no restriction.
+// Upstream domains this proxy may forward to (comma-separated); a domain also
+// allows its subdomains, since indexers hand out NZB links on other hosts of
+// their domain than the API. mediastorm's managed proxy sets it to the opted-in
+// indexers, so the proxy is never an open forwarder. Empty (standalone use)
+// means no restriction.
 var allowedHosts = new HashSet<string>(
     (Environment.GetEnvironmentVariable("FP_ALLOWED_HOSTS") ?? "")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
@@ -79,7 +81,7 @@ async Task Handle(HttpListenerContext ctx)
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri)
             || (originUri.Scheme != Uri.UriSchemeHttps && originUri.Scheme != Uri.UriSchemeHttp))
             throw new InvalidOperationException("invalid upstream origin");
-        if (allowedHosts.Count > 0 && !allowedHosts.Contains(originUri.Host))
+        if (allowedHosts.Count > 0 && !HostAllowed(originUri.Host))
         {
             Console.WriteLine($"rejected upstream host {originUri.Host} (not an opted-in indexer)");
             resp.StatusCode = 403;
@@ -169,6 +171,20 @@ async Task Handle(HttpListenerContext ctx)
         try { resp.StatusCode = 502; var b = Encoding.UTF8.GetBytes("fpproxy: " + e.Message); resp.ContentLength64 = b.Length; await resp.OutputStream.WriteAsync(b); } catch { }
     }
     finally { try { resp.OutputStream.Close(); } catch { } }
+}
+
+// HostAllowed reports whether host is an allowed domain or one of its subdomains
+// (file.example.com for example.com; never notexample.com).
+bool HostAllowed(string host)
+{
+    host = host.TrimEnd('.');
+    foreach (var domain in allowedHosts)
+    {
+        if (host.Equals(domain, StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase))
+            return true;
+    }
+    return false;
 }
 
 // Logged paths drop anything after "&": some indexers (Ninja) carry the API key
