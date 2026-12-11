@@ -80,7 +80,7 @@ func (h *ScheduledTasksHandler) taskIntegrationBelongsToAccount(task config.Sche
 				return account.OwnerAccountID == accountID
 			}
 		}
-	case config.ScheduledTaskTypeScrobHistorySync:
+	case config.ScheduledTaskTypeScrobHistorySync, config.ScheduledTaskTypeScrobWatchlistSync:
 		integrationID := strings.TrimSpace(task.Config["scrobAccountId"])
 		for _, account := range settings.Scrob.Accounts {
 			if account.ID == integrationID {
@@ -250,6 +250,20 @@ func validateScheduledTaskConfig(taskType config.ScheduledTaskType, taskConfig m
 			taskConfig["syncDirection"] = "scrob_to_local"
 		} else if taskConfig["syncDirection"] != "scrob_to_local" && taskConfig["syncDirection"] != "local_to_scrob" && taskConfig["syncDirection"] != "bidirectional" {
 			return fmt.Errorf("Invalid sync direction. Must be scrob_to_local, local_to_scrob, or bidirectional")
+		}
+	case config.ScheduledTaskTypeScrobWatchlistSync:
+		if err := requireProfile("scrobAccountId", "Scrob watchlist sync requires scrobAccountId and profileId in config"); err != nil {
+			return err
+		}
+		switch taskConfig["syncDirection"] {
+		case "", "source_to_target", "target_to_source", "bidirectional":
+		default:
+			return fmt.Errorf("Invalid sync direction. Must be source_to_target, target_to_source, or bidirectional")
+		}
+		if raw := strings.TrimSpace(taskConfig["scrobListId"]); raw != "" {
+			if id, err := strconv.Atoi(raw); err != nil || id <= 0 {
+				return errors.New("scrobListId must be a positive number")
+			}
 		}
 	case config.ScheduledTaskTypeLocalMediaScan:
 		if taskConfig == nil || strings.TrimSpace(taskConfig["libraryId"]) == "" {

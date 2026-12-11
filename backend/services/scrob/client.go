@@ -361,7 +361,9 @@ func (c *Client) doJSONResponse(ctx context.Context, method, baseURL, path, apiK
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	req.Header.Set("X-Api-Key", apiKey)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {

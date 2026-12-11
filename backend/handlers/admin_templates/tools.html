@@ -862,6 +862,7 @@
                             <option value="simkl_history_sync">Simkl History Sync</option>
                             <option value="simkl_watchlist_sync">Simkl Watchlist Sync</option>
                             <option value="scrob_history_sync">Scrob History Sync</option>
+                            <option value="scrob_watchlist_sync">Scrob Watchlist Sync</option>
                             <option value="mdblist_watchlist_sync">MDBList Watchlist Sync</option>
                             <option value="mdblist_history_sync">MDBList History Sync</option>
                             <option value="jellyfin_favorites_sync">Jellyfin Favorites Sync</option>
@@ -1050,6 +1051,14 @@
                             <option value="scrob_to_local" selected>Scrob → Local (Import from Scrob)</option><option value="local_to_scrob">Local → Scrob (Export to Scrob)</option><option value="bidirectional">Bidirectional (Sync both ways)</option>
                         </select><small class="text-muted">Outbound sync requires the username/password stored on the Scrob account.</small></div>
                         <div class="form-group"><label class="form-label">Sync to Profile</label><select id="newTaskScrobHistoryProfile" class="form-select">{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
+                    </div>
+
+                    <!-- Scrob Watchlist Sync specific config -->
+                    <div id="scrobWatchlistSyncConfig" style="display: none;">
+                        <div class="form-group"><label class="form-label">Scrob Account</label><select id="newTaskScrobWatchlistAccount" class="form-select"></select>
+                        <small class="text-muted">Scrob keeps its watchlist as a list. Leave the list ID empty to use the list named "Watchlist" (created on first export). Exporting needs the username/password stored on the Scrob account.</small></div>
+                        <div class="form-group"><label class="form-label">Scrob List ID (optional)</label><input type="number" min="1" id="newTaskScrobWatchlistListId" class="form-input" placeholder="Watchlist"></div>
+                        <div class="form-group"><label class="form-label">Sync to Profile</label><select id="newTaskScrobWatchlistProfile" class="form-select">{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
                     </div>
 
                     <!-- Simkl Watchlist Sync specific config -->
@@ -1296,6 +1305,7 @@
                             <option value="simkl_history_sync">Simkl History Sync</option>
                             <option value="simkl_watchlist_sync">Simkl Watchlist Sync</option>
                             <option value="scrob_history_sync">Scrob History Sync</option>
+                            <option value="scrob_watchlist_sync">Scrob Watchlist Sync</option>
                             <option value="mdblist_watchlist_sync">MDBList Watchlist Sync</option>
                             <option value="mdblist_history_sync">MDBList History Sync</option>
                             <option value="jellyfin_favorites_sync">Jellyfin Favorites Sync</option>
@@ -1477,6 +1487,14 @@
                             <option value="scrob_to_local">Scrob → Local (Import from Scrob)</option><option value="local_to_scrob">Local → Scrob (Export to Scrob)</option><option value="bidirectional">Bidirectional (Sync both ways)</option>
                         </select></div>
                         <div class="form-group"><label class="form-label">Sync to Profile</label><select id="editTaskScrobHistoryProfile" class="form-select">{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
+                    </div>
+
+                    <!-- Scrob Watchlist Sync specific config (edit) -->
+                    <div id="editScrobWatchlistSyncConfig" style="display: none;">
+                        <div class="form-group"><label class="form-label">Scrob Account</label><select id="editTaskScrobWatchlistAccount" class="form-select"></select>
+                        <small class="text-muted">Scrob keeps its watchlist as a list. Leave the list ID empty to use the list named "Watchlist" (created on first export). Exporting needs the username/password stored on the Scrob account.</small></div>
+                        <div class="form-group"><label class="form-label">Scrob List ID (optional)</label><input type="number" min="1" id="editTaskScrobWatchlistListId" class="form-input" placeholder="Watchlist"></div>
+                        <div class="form-group"><label class="form-label">Sync to Profile</label><select id="editTaskScrobWatchlistProfile" class="form-select">{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
                     </div>
 
                     <!-- Simkl Watchlist Sync specific config (edit) -->
@@ -6232,6 +6250,11 @@ function safeProfileColor(c, fallback) {
                     accountSource = 'Scrob';
                     const scrobDirLabels = { scrob_to_local: 'Import', local_to_scrob: 'Export', bidirectional: 'Bidirectional' };
                     listTypeLabel = scrobDirLabels[task.config.syncDirection] || 'Import';
+                } else if (task.type === 'scrob_watchlist_sync') {
+                    const scrobAccount = scrobAccounts.find(a => a.id === task.config.scrobAccountId);
+                    if (scrobAccount) accountName = scrobAccount.name || 'Scrob Account';
+                    accountSource = 'Scrob';
+                    listTypeLabel = task.config.scrobListId ? `List ${task.config.scrobListId}` : 'Watchlist';
                 } else if (task.type === 'mdblist_watchlist_sync') {
                     const mdbWLAccount = mdblistAccounts.find(a => a.id === task.config.mdblistAccountId);
                     if (mdbWLAccount) accountName = mdbWLAccount.name || 'MDBList Account';
@@ -6432,6 +6455,7 @@ function safeProfileColor(c, fallback) {
             case 'simkl_history_sync': return 'Simkl History';
             case 'simkl_watchlist_sync': return 'Simkl Watchlist';
             case 'scrob_history_sync': return 'Scrob History';
+            case 'scrob_watchlist_sync': return 'Scrob Watchlist';
             case 'mdblist_watchlist_sync': return 'MDBList Watchlist';
             case 'mdblist_history_sync': return 'MDBList History';
             case 'jellyfin_favorites_sync': return 'Jellyfin Favorites';
@@ -6773,6 +6797,7 @@ function safeProfileColor(c, fallback) {
         simklHistoryConfig.style.display = taskType === 'simkl_history_sync' ? 'block' : 'none';
         scrobHistoryConfig.style.display = taskType === 'scrob_history_sync' ? 'block' : 'none';
         document.getElementById('simklWatchlistSyncConfig').style.display = taskType === 'simkl_watchlist_sync' ? 'block' : 'none';
+        document.getElementById('scrobWatchlistSyncConfig').style.display = taskType === 'scrob_watchlist_sync' ? 'block' : 'none';
         const mdblistWatchlistConfig = document.getElementById('mdblistWatchlistSyncConfig');
         mdblistWatchlistConfig.style.display = taskType === 'mdblist_watchlist_sync' ? 'block' : 'none';
         const mdblistHistoryConfig = document.getElementById('mdblistHistorySyncConfig');
@@ -6804,6 +6829,12 @@ function safeProfileColor(c, fallback) {
         if (taskType === 'simkl_watchlist_sync') {
             document.getElementById('newTaskSimklWatchlistAccount').innerHTML = simklAccounts.filter(a => a.connected).map(account =>
                 `<option value="${account.id}">${escapeHtml(account.name || account.username || 'Simkl Account')}</option>`
+            ).join('');
+        }
+
+        if (taskType === 'scrob_watchlist_sync') {
+            document.getElementById('newTaskScrobWatchlistAccount').innerHTML = scrobAccounts.map(account =>
+                `<option value="${account.id}">${escapeHtml(account.name || 'Scrob Account')}</option>`
             ).join('');
         }
 
@@ -6864,6 +6895,12 @@ function safeProfileColor(c, fallback) {
             syncDirection.innerHTML = `
                 <option value="source_to_target" selected>Simkl → mediastorm (Import from Simkl)</option>
                 <option value="target_to_source">mediastorm → Simkl (Export to Simkl)</option>
+                <option value="bidirectional">Bidirectional (Sync both ways)</option>
+            `;
+        } else if (taskType === 'scrob_watchlist_sync') {
+            syncDirection.innerHTML = `
+                <option value="source_to_target" selected>Scrob → mediastorm (Import from Scrob)</option>
+                <option value="target_to_source">mediastorm → Scrob (Export to Scrob)</option>
                 <option value="bidirectional">Bidirectional (Sync both ways)</option>
             `;
         } else if (taskType === 'mdblist_watchlist_sync') {
@@ -7035,6 +7072,12 @@ function safeProfileColor(c, fallback) {
             config.scrobAccountId = document.getElementById('newTaskHistoryScrobAccount').value;
             config.profileId = document.getElementById('newTaskScrobHistoryProfile').value;
             config.syncDirection = document.getElementById('newTaskScrobSyncDirection').value;
+            if (!config.scrobAccountId || !config.profileId) { showToast('Please select a Scrob account and profile', 'error'); return; }
+        } else if (taskType === 'scrob_watchlist_sync') {
+            config.scrobAccountId = document.getElementById('newTaskScrobWatchlistAccount').value;
+            config.profileId = document.getElementById('newTaskScrobWatchlistProfile').value;
+            const scrobListId = document.getElementById('newTaskScrobWatchlistListId').value.trim();
+            if (scrobListId) config.scrobListId = scrobListId;
             if (!config.scrobAccountId || !config.profileId) { showToast('Please select a Scrob account and profile', 'error'); return; }
         } else if (taskType === 'simkl_watchlist_sync') {
             config.simklAccountId = document.getElementById('newTaskSimklWatchlistAccount').value;
@@ -7263,6 +7306,7 @@ function safeProfileColor(c, fallback) {
         document.getElementById('editSimklHistorySyncConfig').style.display = 'none';
         document.getElementById('editScrobHistorySyncConfig').style.display = 'none';
         document.getElementById('editSimklWatchlistSyncConfig').style.display = 'none';
+        document.getElementById('editScrobWatchlistSyncConfig').style.display = 'none';
         document.getElementById('editMdblistWatchlistSyncConfig').style.display = 'none';
         document.getElementById('editMdblistHistorySyncConfig').style.display = 'none';
         document.getElementById('editPlexHistorySyncConfig').style.display = 'none';
@@ -7333,6 +7377,15 @@ function safeProfileColor(c, fallback) {
             select.value = task.config.scrobAccountId || '';
             document.getElementById('editTaskScrobSyncDirection').value = task.config.syncDirection || 'scrob_to_local';
             document.getElementById('editTaskScrobHistoryProfile').value = task.config.profileId || '';
+        }
+
+        if (task.type === 'scrob_watchlist_sync' && task.config) {
+            document.getElementById('editScrobWatchlistSyncConfig').style.display = 'block';
+            const select = document.getElementById('editTaskScrobWatchlistAccount');
+            select.innerHTML = scrobAccounts.map(account => `<option value="${account.id}">${escapeHtml(account.name || 'Scrob Account')}</option>`).join('');
+            select.value = task.config.scrobAccountId || '';
+            document.getElementById('editTaskScrobWatchlistListId').value = task.config.scrobListId || '';
+            document.getElementById('editTaskScrobWatchlistProfile').value = task.config.profileId || '';
         }
 
         // Set config values for Simkl watchlist sync
@@ -7436,6 +7489,12 @@ function safeProfileColor(c, fallback) {
             syncDirection.innerHTML = `
                 <option value="source_to_target">Simkl → mediastorm (Import from Simkl)</option>
                 <option value="target_to_source">mediastorm → Simkl (Export to Simkl)</option>
+                <option value="bidirectional">Bidirectional (Sync both ways)</option>
+            `;
+        } else if (task.type === 'scrob_watchlist_sync') {
+            syncDirection.innerHTML = `
+                <option value="source_to_target">Scrob → mediastorm (Import from Scrob)</option>
+                <option value="target_to_source">mediastorm → Scrob (Export to Scrob)</option>
                 <option value="bidirectional">Bidirectional (Sync both ways)</option>
             `;
         } else if (task.type === 'mdblist_watchlist_sync') {
@@ -7595,6 +7654,12 @@ function safeProfileColor(c, fallback) {
             config.scrobAccountId = document.getElementById('editTaskHistoryScrobAccount').value;
             config.profileId = document.getElementById('editTaskScrobHistoryProfile').value;
             config.syncDirection = document.getElementById('editTaskScrobSyncDirection').value;
+            if (!config.scrobAccountId || !config.profileId) { showToast('Please select a Scrob account and profile', 'error'); return; }
+        } else if (taskType === 'scrob_watchlist_sync') {
+            config.scrobAccountId = document.getElementById('editTaskScrobWatchlistAccount').value;
+            config.profileId = document.getElementById('editTaskScrobWatchlistProfile').value;
+            const scrobListId = document.getElementById('editTaskScrobWatchlistListId').value.trim();
+            if (scrobListId) config.scrobListId = scrobListId;
             if (!config.scrobAccountId || !config.profileId) { showToast('Please select a Scrob account and profile', 'error'); return; }
         } else if (taskType === 'simkl_watchlist_sync') {
             config.simklAccountId = document.getElementById('editTaskSimklWatchlistAccount').value;

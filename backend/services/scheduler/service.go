@@ -381,6 +381,8 @@ func (s *Service) executeTask(task config.ScheduledTask) {
 		result, err = s.executeSimklWatchlistSync(task)
 	case config.ScheduledTaskTypeScrobHistorySync:
 		result, err = s.executeScrobHistorySync(task)
+	case config.ScheduledTaskTypeScrobWatchlistSync:
+		result, err = s.executeScrobWatchlistSync(task)
 	case config.ScheduledTaskTypePrewarm:
 		result, err = s.executePrewarm(task)
 	case config.ScheduledTaskTypePlexHistorySync:
@@ -420,6 +422,7 @@ func isWatchlistSyncTask(t config.ScheduledTaskType) bool {
 		config.ScheduledTaskTypeTraktListSync,
 		config.ScheduledTaskTypeMDBListWatchlistSync,
 		config.ScheduledTaskTypeSimklWatchlistSync,
+		config.ScheduledTaskTypeScrobWatchlistSync,
 		config.ScheduledTaskTypeJellyfinFavoritesSync:
 		return true
 	default:

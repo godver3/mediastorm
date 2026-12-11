@@ -2502,6 +2502,7 @@ const (
 	ScheduledTaskTypeMDBListWatchlistSync  ScheduledTaskType = "mdblist_watchlist_sync"
 	ScheduledTaskTypeMDBListHistorySync    ScheduledTaskType = "mdblist_history_sync"
 	ScheduledTaskTypeScrobHistorySync      ScheduledTaskType = "scrob_history_sync"
+	ScheduledTaskTypeScrobWatchlistSync    ScheduledTaskType = "scrob_watchlist_sync"
 	// ScheduledTaskTypeQualityPresetSync checks quality presets whose own
 	// schedule (daily/weekly) is due for an upstream update.
 	ScheduledTaskTypeQualityPresetSync ScheduledTaskType = "quality_preset_sync"

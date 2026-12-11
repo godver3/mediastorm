@@ -53,6 +53,7 @@ func prepareFullSync(task config.ScheduledTask) (config.ScheduledTask, error) {
 		config.ScheduledTaskTypeSimklHistorySync,
 		config.ScheduledTaskTypeSimklWatchlistSync,
 		config.ScheduledTaskTypeScrobHistorySync,
+		config.ScheduledTaskTypeScrobWatchlistSync,
 		config.ScheduledTaskTypePlexHistorySync,
 		config.ScheduledTaskTypeJellyfinFavoritesSync,
 		config.ScheduledTaskTypeJellyfinHistorySync,
