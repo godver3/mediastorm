@@ -1,0 +1,105 @@
+{
+  "case": "item_series",
+  "method": "GET",
+  "path": "/Items/{series}?userId={user}",
+  "client": "web",
+  "auth": true,
+  "schema": "BaseItemDto",
+  "status": 200,
+  "response": {
+    "AirDays": [],
+    "BackdropImageTags": [
+      "<id-13>"
+    ],
+    "CanDelete": false,
+    "CanDownload": false,
+    "ChannelId": null,
+    "Chapters": [],
+    "ChildCount": 1,
+    "CommunityRating": 8.1,
+    "DateCreated": "2000-01-01T00:00:00.0000000Z",
+    "DateLastMediaAdded": "2000-01-01T00:00:00.0000000Z",
+    "DisplayPreferencesId": "<id-16>",
+    "EnableMediaSourceDisplay": true,
+    "Etag": "<id-27>",
+    "ExternalUrls": [
+      {
+        "Name": "TMDB",
+        "Url": "https://www.themoviedb.org/tv/1399"
+      }
+    ],
+    "GenreItems": [
+      {
+        "Id": "<id-11>",
+        "Name": "Drama"
+      }
+    ],
+    "Genres": [
+      "Drama"
+    ],
+    "Id": "<series>",
+    "ImageBlurHashes": {
+      "Backdrop": {
+        "<id-13>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+      },
+      "Primary": {
+        "<id-15>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+      }
+    },
+    "ImageTags": {
+      "Primary": "<id-15>"
+    },
+    "IsFolder": true,
+    "LocalTrailerCount": 0,
+    "LocationType": "FileSystem",
+    "LockData": false,
+    "LockedFields": [],
+    "MediaType": "Unknown",
+    "Name": "Conformance Show",
+    "OfficialRating": "TV-14",
+    "Overview": "A short generated test series.",
+    "ParentId": "<id-28>",
+    "Path": "/media/shows/Conformance Show (2021)",
+    "People": [
+      {
+        "Id": "<person>",
+        "Name": "Alice Actor",
+        "Role": "Detective",
+        "Type": "Actor"
+      }
+    ],
+    "PlayAccess": "Full",
+    "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+    "PrimaryImageAspectRatio": 0.6666666666666666,
+    "ProductionYear": 2021,
+    "ProviderIds": {
+      "Tmdb": "1399",
+      "Tvdb": "121361"
+    },
+    "RecursiveItemCount": 2,
+    "RemoteTrailers": [],
+    "ServerId": "<server>",
+    "SortName": "conformance show",
+    "SpecialFeatureCount": 0,
+    "Status": "Continuing",
+    "Studios": [
+      {
+        "Id": "<id-19>",
+        "Name": "Conformance Network"
+      }
+    ],
+    "Taglines": [],
+    "Tags": [],
+    "Type": "Series",
+    "UserData": {
+      "IsFavorite": false,
+      "ItemId": "<series>",
+      "Key": "121361",
+      "PlayCount": 0,
+      "PlaybackPositionTicks": 0,
+      "Played": false,
+      "PlayedPercentage": 50,
+      "UnplayedItemCount": 1
+    }
+  }
+}

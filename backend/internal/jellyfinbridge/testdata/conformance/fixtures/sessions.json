@@ -1,0 +1,79 @@
+{
+  "case": "sessions",
+  "method": "GET",
+  "path": "/Sessions?ActiveWithinSeconds=960",
+  "client": "web",
+  "auth": true,
+  "schema": "[]SessionInfoDto",
+  "status": 200,
+  "response": [
+    {
+      "AdditionalUsers": [],
+      "ApplicationVersion": "0.20.2",
+      "Capabilities": {
+        "PlayableMediaTypes": [],
+        "SupportedCommands": [],
+        "SupportsMediaControl": false,
+        "SupportsPersistentIdentifier": true
+      },
+      "Client": "Android TV",
+      "DeviceId": "conformance-androidtv-device",
+      "DeviceName": "SHIELD Android TV",
+      "HasCustomDeviceName": false,
+      "Id": "<id-2>",
+      "IsActive": true,
+      "LastActivityDate": "2000-01-01T00:00:00.0000000Z",
+      "LastPlaybackCheckIn": "2000-01-01T00:00:00.0000000Z",
+      "NowPlayingQueue": [],
+      "PlayState": {
+        "CanSeek": false,
+        "IsMuted": false,
+        "IsPaused": false,
+        "PlaybackOrder": "Default",
+        "RepeatMode": "RepeatNone"
+      },
+      "PlayableMediaTypes": [],
+      "RemoteEndPoint": "192.0.2.10",
+      "ServerId": "<server>",
+      "SupportedCommands": [],
+      "SupportsMediaControl": false,
+      "SupportsRemoteControl": false,
+      "UserId": "<user>",
+      "UserName": "conf-user"
+    },
+    {
+      "AdditionalUsers": [],
+      "ApplicationVersion": "12.4.0",
+      "Capabilities": {
+        "PlayableMediaTypes": [],
+        "SupportedCommands": [],
+        "SupportsMediaControl": false,
+        "SupportsPersistentIdentifier": true
+      },
+      "Client": "Jellyfin Web",
+      "DeviceId": "conformance-web-device",
+      "DeviceName": "Firefox",
+      "HasCustomDeviceName": false,
+      "Id": "<id-1>",
+      "IsActive": true,
+      "LastActivityDate": "2000-01-01T00:00:00.0000000Z",
+      "LastPlaybackCheckIn": "2000-01-01T00:00:00.0000000Z",
+      "NowPlayingQueue": [],
+      "PlayState": {
+        "CanSeek": false,
+        "IsMuted": false,
+        "IsPaused": false,
+        "PlaybackOrder": "Default",
+        "RepeatMode": "RepeatNone"
+      },
+      "PlayableMediaTypes": [],
+      "RemoteEndPoint": "192.0.2.10",
+      "ServerId": "<server>",
+      "SupportedCommands": [],
+      "SupportsMediaControl": false,
+      "SupportsRemoteControl": false,
+      "UserId": "<user>",
+      "UserName": "conf-user"
+    }
+  ]
+}

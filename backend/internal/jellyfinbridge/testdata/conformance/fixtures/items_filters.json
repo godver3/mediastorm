@@ -1,0 +1,22 @@
+{
+  "case": "items_filters",
+  "method": "GET",
+  "path": "/Items/Filters?UserId={user}&ParentId={moviesView}&IncludeItemTypes=Movie",
+  "client": "web",
+  "auth": true,
+  "schema": "QueryFiltersLegacy",
+  "status": 200,
+  "response": {
+    "Genres": [
+      "Comedy",
+      "Drama"
+    ],
+    "OfficialRatings": [
+      "PG-13"
+    ],
+    "Tags": [],
+    "Years": [
+      2020
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "case": "localization_cultures",
+  "method": "GET",
+  "path": "/Localization/Cultures",
+  "client": "web",
+  "auth": true,
+  "schema": "[]CultureDto",
+  "status": 200,
+  "response": [
+    {
+      "DisplayName": "Abkhazian",
+      "Name": "Abkhazian",
+      "ThreeLetterISOLanguageName": "abk",
+      "ThreeLetterISOLanguageNames": [
+        "abk"
+      ],
+      "TwoLetterISOLanguageName": "ab"
+    },
+    {
+      "DisplayName": "Achinese",
+      "Name": "Achinese",
+      "ThreeLetterISOLanguageName": "ace",
+      "ThreeLetterISOLanguageNames": [
+        "ace"
+      ],
+      "TwoLetterISOLanguageName": ""
+    },
+    {
+      "DisplayName": "Acoli",
+      "Name": "Acoli",
+      "ThreeLetterISOLanguageName": "ach",
+      "ThreeLetterISOLanguageNames": [
+        "ach"
+      ],
+      "TwoLetterISOLanguageName": ""
+    }
+  ]
+}

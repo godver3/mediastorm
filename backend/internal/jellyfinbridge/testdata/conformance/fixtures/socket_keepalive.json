@@ -1,0 +1,16 @@
+{
+  "case": "socket_keepalive",
+  "method": "WEBSOCKET",
+  "path": "/socket",
+  "client": "web",
+  "auth": true,
+  "body": {
+    "MessageType": "KeepAlive"
+  },
+  "schema": "OutboundKeepAliveMessage",
+  "status": 101,
+  "response": {
+    "MessageId": "<id-39>",
+    "MessageType": "KeepAlive"
+  }
+}

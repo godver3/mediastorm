@@ -1,0 +1,73 @@
+{
+  "case": "genres",
+  "method": "GET",
+  "path": "/Genres?userId={user}&SortBy=SortName&SortOrder=Ascending&IncludeItemTypes=Movie&Recursive=true&Fields=PrimaryImageAspectRatio,ItemCounts&StartIndex=0&ParentId={moviesView}",
+  "client": "web",
+  "auth": true,
+  "schema": "BaseItemDtoQueryResult",
+  "status": 200,
+  "response": {
+    "Items": [
+      {
+        "AlbumCount": 0,
+        "ArtistCount": 0,
+        "BackdropImageTags": [],
+        "ChannelId": null,
+        "ChildCount": 1,
+        "EpisodeCount": 0,
+        "Id": "<id-12>",
+        "ImageBlurHashes": {
+          "Primary": {
+            "<id-17>": "e^KK{AwFfQs_slWEayfQWVj@fQfQfQfQfQV{WVfQWCkARoaffQV]XR"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-17>"
+        },
+        "LocationType": "FileSystem",
+        "MediaType": "Unknown",
+        "MovieCount": 1,
+        "MusicVideoCount": 0,
+        "Name": "Comedy",
+        "PrimaryImageAspectRatio": 1,
+        "ProgramCount": 0,
+        "SeriesCount": 0,
+        "ServerId": "<server>",
+        "SongCount": 0,
+        "TrailerCount": 0,
+        "Type": "Genre"
+      },
+      {
+        "AlbumCount": 0,
+        "ArtistCount": 0,
+        "BackdropImageTags": [],
+        "ChannelId": null,
+        "ChildCount": 1,
+        "EpisodeCount": 0,
+        "Id": "<id-11>",
+        "ImageBlurHashes": {
+          "Primary": {
+            "<id-18>": "e^KK{AwFfQs_slWEayfQWVj@fQfQfQfQfQV{WVfQWCkARoaffQV]XR"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-18>"
+        },
+        "LocationType": "FileSystem",
+        "MediaType": "Unknown",
+        "MovieCount": 1,
+        "MusicVideoCount": 0,
+        "Name": "Drama",
+        "PrimaryImageAspectRatio": 1,
+        "ProgramCount": 0,
+        "SeriesCount": 0,
+        "ServerId": "<server>",
+        "SongCount": 0,
+        "TrailerCount": 0,
+        "Type": "Genre"
+      }
+    ],
+    "StartIndex": 0,
+    "TotalRecordCount": 2
+  }
+}

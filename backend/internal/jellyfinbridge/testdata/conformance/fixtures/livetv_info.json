@@ -1,0 +1,22 @@
+{
+  "case": "livetv_info",
+  "method": "GET",
+  "path": "/LiveTv/Info",
+  "client": "androidtv",
+  "auth": true,
+  "schema": "LiveTvInfo",
+  "status": 200,
+  "response": {
+    "EnabledUsers": [],
+    "IsEnabled": true,
+    "Services": [
+      {
+        "HasUpdateAvailable": false,
+        "IsVisible": false,
+        "Name": "Emby",
+        "Status": "Ok",
+        "Tuners": []
+      }
+    ]
+  }
+}

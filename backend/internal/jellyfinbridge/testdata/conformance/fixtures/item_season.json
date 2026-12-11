@@ -1,0 +1,83 @@
+{
+  "case": "item_season",
+  "method": "GET",
+  "path": "/Items/{season}?userId={user}",
+  "client": "androidtv",
+  "auth": true,
+  "schema": "BaseItemDto",
+  "status": 200,
+  "response": {
+    "BackdropImageTags": [],
+    "CanDelete": false,
+    "CanDownload": false,
+    "ChannelId": null,
+    "Chapters": [],
+    "ChildCount": 2,
+    "DateCreated": "2000-01-01T00:00:00.0000000Z",
+    "DateLastMediaAdded": "2000-01-01T00:00:00.0000000Z",
+    "DisplayPreferencesId": "<id-29>",
+    "EnableMediaSourceDisplay": true,
+    "Etag": "<id-30>",
+    "ExternalUrls": [
+      {
+        "Name": "TMDB",
+        "Url": "https://www.themoviedb.org/tv/1399/season/1"
+      }
+    ],
+    "GenreItems": [],
+    "Genres": [],
+    "Id": "<season>",
+    "ImageBlurHashes": {
+      "Backdrop": {
+        "<id-13>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+      },
+      "Primary": {
+        "<id-15>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+      }
+    },
+    "ImageTags": {},
+    "IndexNumber": 1,
+    "IsFolder": true,
+    "LocalTrailerCount": 0,
+    "LocationType": "FileSystem",
+    "LockData": false,
+    "LockedFields": [],
+    "MediaType": "Unknown",
+    "Name": "Season 1",
+    "ParentBackdropImageTags": [
+      "<id-13>"
+    ],
+    "ParentBackdropItemId": "<series>",
+    "ParentId": "<series>",
+    "Path": "/media/shows/Conformance Show (2021)/Season 01",
+    "People": [],
+    "PlayAccess": "Full",
+    "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+    "PrimaryImageAspectRatio": 0.6666666666666666,
+    "ProductionYear": 2021,
+    "ProviderIds": {},
+    "RecursiveItemCount": 2,
+    "RemoteTrailers": [],
+    "SeriesId": "<series>",
+    "SeriesName": "Conformance Show",
+    "SeriesPrimaryImageTag": "<id-15>",
+    "SeriesStudio": "Conformance Network",
+    "ServerId": "<server>",
+    "SortName": "0001",
+    "SpecialFeatureCount": 0,
+    "Studios": [],
+    "Taglines": [],
+    "Tags": [],
+    "Type": "Season",
+    "UserData": {
+      "IsFavorite": false,
+      "ItemId": "<season>",
+      "Key": "121361001",
+      "PlayCount": 0,
+      "PlaybackPositionTicks": 0,
+      "Played": false,
+      "PlayedPercentage": 50,
+      "UnplayedItemCount": 1
+    }
+  }
+}

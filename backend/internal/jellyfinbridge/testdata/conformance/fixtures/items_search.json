@@ -1,0 +1,101 @@
+{
+  "case": "items_search",
+  "method": "GET",
+  "path": "/Items?userId={user}&searchTerm=conformance&Limit=24&Fields=PrimaryImageAspectRatio,CanDelete,MediaSourceCount&Recursive=true&EnableTotalRecordCount=false&ImageTypeLimit=1&IncludePeople=false&IncludeMedia=true&IncludeGenres=false&IncludeStudios=false&IncludeArtists=false&IncludeItemTypes=Movie,Series",
+  "client": "web",
+  "auth": true,
+  "schema": "BaseItemDtoQueryResult",
+  "status": 200,
+  "response": {
+    "Items": [
+      {
+        "BackdropImageTags": [
+          "<id-9>"
+        ],
+        "CanDelete": false,
+        "ChannelId": null,
+        "CommunityRating": 7.5,
+        "Container": "mkv",
+        "CriticRating": 80,
+        "HasSubtitles": true,
+        "Id": "<movie>",
+        "ImageBlurHashes": {
+          "Backdrop": {
+            "<id-9>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+          },
+          "Primary": {
+            "<id-10>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-10>"
+        },
+        "IsFolder": false,
+        "LocationType": "FileSystem",
+        "MediaType": "Video",
+        "Name": "Conformance Movie",
+        "OfficialRating": "PG-13",
+        "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+        "PrimaryImageAspectRatio": 0.6666666666666666,
+        "ProductionYear": 2020,
+        "RunTimeTicks": 100230000,
+        "ServerId": "<server>",
+        "Type": "Movie",
+        "UserData": {
+          "IsFavorite": true,
+          "ItemId": "<movie>",
+          "Key": "<movie>",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 30000000,
+          "Played": false,
+          "PlayedPercentage": 29.931158335827597
+        },
+        "VideoType": "VideoFile"
+      },
+      {
+        "AirDays": [],
+        "BackdropImageTags": [
+          "<id-13>"
+        ],
+        "CanDelete": false,
+        "ChannelId": null,
+        "CommunityRating": 8.1,
+        "Id": "<series>",
+        "ImageBlurHashes": {
+          "Backdrop": {
+            "<id-13>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+          },
+          "Primary": {
+            "<id-15>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-15>"
+        },
+        "IsFolder": true,
+        "LocationType": "FileSystem",
+        "MediaType": "Unknown",
+        "Name": "Conformance Show",
+        "OfficialRating": "TV-14",
+        "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+        "PrimaryImageAspectRatio": 0.6666666666666666,
+        "ProductionYear": 2021,
+        "ServerId": "<server>",
+        "Status": "Continuing",
+        "Type": "Series",
+        "UserData": {
+          "IsFavorite": false,
+          "ItemId": "<series>",
+          "Key": "<series>",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 0,
+          "Played": false,
+          "PlayedPercentage": 50,
+          "UnplayedItemCount": 1
+        }
+      }
+    ],
+    "StartIndex": 0,
+    "TotalRecordCount": 2
+  }
+}

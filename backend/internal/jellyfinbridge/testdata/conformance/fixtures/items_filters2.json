@@ -1,0 +1,42 @@
+{
+  "case": "items_filters2",
+  "method": "GET",
+  "path": "/Items/Filters2?UserId={user}&ParentId={moviesView}&IncludeItemTypes=Movie",
+  "client": "web",
+  "auth": true,
+  "schema": "QueryFilters",
+  "status": 200,
+  "response": {
+    "AudioLanguages": [
+      {
+        "Name": "English (eng)",
+        "Value": "eng"
+      },
+      {
+        "Name": "German (ger)",
+        "Value": "ger"
+      }
+    ],
+    "Genres": [
+      {
+        "Id": "<id-12>",
+        "Name": "Comedy"
+      },
+      {
+        "Id": "<id-11>",
+        "Name": "Drama"
+      }
+    ],
+    "SubtitleLanguages": [
+      {
+        "Name": "English (eng)",
+        "Value": "eng"
+      },
+      {
+        "Name": "German (deu)",
+        "Value": "deu"
+      }
+    ],
+    "Tags": []
+  }
+}

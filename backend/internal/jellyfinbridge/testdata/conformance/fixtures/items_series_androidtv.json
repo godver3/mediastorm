@@ -1,0 +1,73 @@
+{
+  "case": "items_series_androidtv",
+  "method": "GET",
+  "path": "/Items?userId={user}&parentId={showsView}&includeItemTypes=Series&recursive=true&sortBy=SortName&sortOrder=Ascending&fields=CanDelete,ChannelInfo,Chapters,ChildCount,CumulativeRunTimeTicks,DateCreated,DisplayPreferencesId,Genres,ItemCounts,MediaSourceCount,MediaSources,MediaStreams,Overview,Path,PrimaryImageAspectRatio,Taglines,Trickplay&imageTypeLimit=1&startIndex=0&limit=50&enableTotalRecordCount=true",
+  "client": "androidtv",
+  "auth": true,
+  "schema": "BaseItemDtoQueryResult",
+  "status": 200,
+  "response": {
+    "Items": [
+      {
+        "AirDays": [],
+        "BackdropImageTags": [
+          "<id-13>"
+        ],
+        "CanDelete": false,
+        "ChannelId": null,
+        "Chapters": [],
+        "ChildCount": 1,
+        "CommunityRating": 8.1,
+        "DateCreated": "2000-01-01T00:00:00.0000000Z",
+        "DisplayPreferencesId": "<id-16>",
+        "GenreItems": [
+          {
+            "Id": "<id-11>",
+            "Name": "Drama"
+          }
+        ],
+        "Genres": [
+          "Drama"
+        ],
+        "Id": "<series>",
+        "ImageBlurHashes": {
+          "Backdrop": {
+            "<id-13>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+          },
+          "Primary": {
+            "<id-15>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-15>"
+        },
+        "IsFolder": true,
+        "LocationType": "FileSystem",
+        "MediaType": "Unknown",
+        "Name": "Conformance Show",
+        "OfficialRating": "TV-14",
+        "Overview": "A short generated test series.",
+        "Path": "/media/shows/Conformance Show (2021)",
+        "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+        "PrimaryImageAspectRatio": 0.6666666666666666,
+        "ProductionYear": 2021,
+        "ServerId": "<server>",
+        "Status": "Continuing",
+        "Taglines": [],
+        "Type": "Series",
+        "UserData": {
+          "IsFavorite": false,
+          "ItemId": "<series>",
+          "Key": "<series>",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 0,
+          "Played": false,
+          "PlayedPercentage": 50,
+          "UnplayedItemCount": 1
+        }
+      }
+    ],
+    "StartIndex": 0,
+    "TotalRecordCount": 1
+  }
+}

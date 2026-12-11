@@ -1,0 +1,43 @@
+{
+  "UserId": "{user}",
+  "MaxStreamingBitrate": 120000000,
+  "StartTimeTicks": 0,
+  "MaxAudioChannels": 6,
+  "EnableDirectPlay": true,
+  "EnableDirectStream": true,
+  "EnableTranscoding": true,
+  "AllowVideoStreamCopy": true,
+  "AllowAudioStreamCopy": true,
+  "AutoOpenLiveStream": true,
+  "DeviceProfile": {
+    "Name": "AndroidTV-Default",
+    "MaxStaticBitrate": 120000000,
+    "MaxStreamingBitrate": 120000000,
+    "TranscodingProfiles": [
+      {"Type": "Video", "Context": "Streaming", "Container": "ts", "Protocol": "hls", "VideoCodec": "hevc,h264", "AudioCodec": "aac,mp3", "CopyTimestamps": false, "EnableSubtitlesInManifest": true},
+      {"Type": "Video", "Context": "Streaming", "Container": "mp4", "Protocol": "hls", "VideoCodec": "hevc,h264", "AudioCodec": "aac,mp3,alac,flac,opus", "CopyTimestamps": false, "EnableSubtitlesInManifest": true},
+      {"Type": "Audio", "Context": "Streaming", "Container": "ts", "Protocol": "hls", "AudioCodec": "aac"}
+    ],
+    "DirectPlayProfiles": [
+      {"Type": "Video", "Container": "asf,hls,m4v,mkv,mov,mp4,ogm,ogv,ts,vob,webm,wmv,xvid", "VideoCodec": "av1,h264,hevc,mpeg,mpeg2video,vc1,vp8,vp9", "AudioCodec": "aac,aac_latm,alac,flac,mp2,mp3,opus,pcm_alaw,pcm_mulaw,pcm_s16le,pcm_s20le,pcm_s24le,vorbis"},
+      {"Type": "Audio", "AudioCodec": "aac,aac_latm,alac,flac,mp2,mp3,opus,pcm_alaw,pcm_mulaw,pcm_s16le,pcm_s20le,pcm_s24le,vorbis"}
+    ],
+    "CodecProfiles": [
+      {"Type": "Video", "Codec": "h264", "Conditions": [{"Condition": "EqualsAny", "Property": "VideoProfile", "Value": "high|main|baseline|constrained baseline", "IsRequired": false}]},
+      {"Type": "Video", "Codec": "h264", "Conditions": [{"Condition": "LessThanEqual", "Property": "VideoLevel", "Value": "52", "IsRequired": false}], "ApplyConditions": [{"Condition": "EqualsAny", "Property": "VideoProfile", "Value": "high|main|baseline|constrained baseline", "IsRequired": false}]},
+      {"Type": "Video", "Codec": "h264", "Conditions": [{"Condition": "LessThanEqual", "Property": "RefFrames", "Value": "12", "IsRequired": false}], "ApplyConditions": [{"Condition": "GreaterThanEqual", "Property": "Width", "Value": "1200", "IsRequired": false}]},
+      {"Type": "Video", "Codec": "hevc", "Conditions": [{"Condition": "EqualsAny", "Property": "VideoProfile", "Value": "main|main 10", "IsRequired": false}]},
+      {"Type": "Video", "Codec": "h264", "Conditions": [{"Condition": "LessThanEqual", "Property": "Width", "Value": "3840", "IsRequired": false}, {"Condition": "LessThanEqual", "Property": "Height", "Value": "2160", "IsRequired": false}]}
+    ],
+    "SubtitleProfiles": [
+      {"Format": "vtt", "Method": "Embed"}, {"Format": "vtt", "Method": "External"}, {"Format": "vtt", "Method": "Hls"},
+      {"Format": "webvtt", "Method": "Embed"}, {"Format": "webvtt", "Method": "External"}, {"Format": "webvtt", "Method": "Hls"},
+      {"Format": "srt", "Method": "Embed"}, {"Format": "srt", "Method": "External"},
+      {"Format": "subrip", "Method": "Embed"}, {"Format": "subrip", "Method": "External"},
+      {"Format": "ttml", "Method": "Embed"}, {"Format": "ttml", "Method": "External"},
+      {"Format": "dvbsub", "Method": "Embed"}, {"Format": "dvbsub", "Method": "Encode"},
+      {"Format": "pgssub", "Method": "Encode"},
+      {"Format": "ass", "Method": "Encode"}, {"Format": "ssa", "Method": "Encode"}
+    ]
+  }
+}

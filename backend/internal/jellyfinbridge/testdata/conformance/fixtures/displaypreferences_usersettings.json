@@ -1,0 +1,30 @@
+{
+  "case": "displaypreferences_usersettings",
+  "method": "GET",
+  "path": "/DisplayPreferences/usersettings?userId={user}&client=emby",
+  "client": "web",
+  "auth": true,
+  "schema": "DisplayPreferencesDto",
+  "status": 200,
+  "response": {
+    "Client": "emby",
+    "CustomPrefs": {
+      "chromecastVersion": "stable",
+      "dashboardTheme": null,
+      "enableNextVideoInfoOverlay": "False",
+      "skipBackLength": "10000",
+      "skipForwardLength": "30000",
+      "tvhome": null
+    },
+    "Id": "<id-8>",
+    "PrimaryImageHeight": 250,
+    "PrimaryImageWidth": 250,
+    "RememberIndexing": false,
+    "RememberSorting": false,
+    "ScrollDirection": "Horizontal",
+    "ShowBackdrop": true,
+    "ShowSidebar": false,
+    "SortBy": "SortName",
+    "SortOrder": "Ascending"
+  }
+}

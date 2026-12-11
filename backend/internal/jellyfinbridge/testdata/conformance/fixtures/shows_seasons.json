@@ -1,0 +1,57 @@
+{
+  "case": "shows_seasons",
+  "method": "GET",
+  "path": "/Shows/{series}/Seasons?userId={user}&Fields=ItemCounts,PrimaryImageAspectRatio,CanDelete,MediaSourceCount",
+  "client": "web",
+  "auth": true,
+  "schema": "BaseItemDtoQueryResult",
+  "status": 200,
+  "response": {
+    "Items": [
+      {
+        "BackdropImageTags": [],
+        "CanDelete": false,
+        "ChannelId": null,
+        "Id": "<season>",
+        "ImageBlurHashes": {
+          "Backdrop": {
+            "<id-13>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+          },
+          "Primary": {
+            "<id-15>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+          }
+        },
+        "ImageTags": {},
+        "IndexNumber": 1,
+        "IsFolder": true,
+        "LocationType": "FileSystem",
+        "MediaType": "Unknown",
+        "Name": "Season 1",
+        "ParentBackdropImageTags": [
+          "<id-13>"
+        ],
+        "ParentBackdropItemId": "<series>",
+        "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+        "PrimaryImageAspectRatio": 0.6666666666666666,
+        "ProductionYear": 2021,
+        "SeriesId": "<series>",
+        "SeriesName": "Conformance Show",
+        "SeriesPrimaryImageTag": "<id-15>",
+        "ServerId": "<server>",
+        "Type": "Season",
+        "UserData": {
+          "IsFavorite": false,
+          "ItemId": "<season>",
+          "Key": "121361001",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 0,
+          "Played": false,
+          "PlayedPercentage": 50,
+          "UnplayedItemCount": 1
+        }
+      }
+    ],
+    "StartIndex": 0,
+    "TotalRecordCount": 1
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "case": "useritems_resume",
+  "method": "GET",
+  "path": "/UserItems/Resume?userId={user}&Limit=12&Recursive=true&Fields=PrimaryImageAspectRatio&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Banner,Thumb&EnableTotalRecordCount=false&MediaTypes=Video",
+  "client": "web",
+  "auth": true,
+  "schema": "BaseItemDtoQueryResult",
+  "status": 200,
+  "response": {
+    "Items": [
+      {
+        "BackdropImageTags": [
+          "<id-9>"
+        ],
+        "ChannelId": null,
+        "CommunityRating": 7.5,
+        "Container": "mkv",
+        "CriticRating": 80,
+        "HasSubtitles": true,
+        "Id": "<movie>",
+        "ImageBlurHashes": {
+          "Backdrop": {
+            "<id-9>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+          },
+          "Primary": {
+            "<id-10>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-10>"
+        },
+        "IsFolder": false,
+        "LocationType": "FileSystem",
+        "MediaType": "Video",
+        "Name": "Conformance Movie",
+        "OfficialRating": "PG-13",
+        "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+        "PrimaryImageAspectRatio": 0.6666666666666666,
+        "ProductionYear": 2020,
+        "RunTimeTicks": 100230000,
+        "ServerId": "<server>",
+        "Type": "Movie",
+        "UserData": {
+          "IsFavorite": true,
+          "ItemId": "<movie>",
+          "Key": "<movie>",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 30000000,
+          "Played": false,
+          "PlayedPercentage": 29.931158335827597
+        },
+        "VideoType": "VideoFile"
+      }
+    ],
+    "StartIndex": 0,
+    "TotalRecordCount": 1
+  }
+}

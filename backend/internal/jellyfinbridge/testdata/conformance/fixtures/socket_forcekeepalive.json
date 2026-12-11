@@ -1,0 +1,14 @@
+{
+  "case": "socket_forcekeepalive",
+  "method": "WEBSOCKET",
+  "path": "/socket",
+  "client": "web",
+  "auth": true,
+  "schema": "ForceKeepAliveMessage",
+  "status": 101,
+  "response": {
+    "Data": 60,
+    "MessageId": "<id-38>",
+    "MessageType": "ForceKeepAlive"
+  }
+}

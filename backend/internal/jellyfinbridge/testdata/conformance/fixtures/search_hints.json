@@ -1,0 +1,63 @@
+{
+  "case": "search_hints",
+  "method": "GET",
+  "path": "/Search/Hints?userId={user}&searchTerm=conformance&limit=10",
+  "client": "androidtv",
+  "auth": true,
+  "schema": "SearchHintResult",
+  "status": 200,
+  "response": {
+    "SearchHints": [
+      {
+        "Artists": [],
+        "BackdropImageItemId": "<movie>",
+        "BackdropImageTag": "<id-9>",
+        "ChannelId": null,
+        "Id": "<movie>",
+        "ItemId": "<movie>",
+        "MediaType": "Video",
+        "Name": "Conformance Movie",
+        "PrimaryImageAspectRatio": 0.6666666666666666,
+        "PrimaryImageTag": "<id-10>",
+        "ProductionYear": 2020,
+        "RunTimeTicks": 100230000,
+        "Type": "Movie"
+      },
+      {
+        "Artists": [],
+        "ChannelId": null,
+        "Id": "<id-19>",
+        "ItemId": "<id-19>",
+        "MediaType": "Unknown",
+        "Name": "Conformance Network",
+        "Type": "Studio"
+      },
+      {
+        "Artists": [],
+        "BackdropImageItemId": "<series>",
+        "BackdropImageTag": "<id-13>",
+        "ChannelId": null,
+        "Id": "<series>",
+        "IsFolder": true,
+        "ItemId": "<series>",
+        "MediaType": "Unknown",
+        "Name": "Conformance Show",
+        "PrimaryImageAspectRatio": 0.6666666666666666,
+        "PrimaryImageTag": "<id-15>",
+        "ProductionYear": 2021,
+        "Status": "Continuing",
+        "Type": "Series"
+      },
+      {
+        "Artists": [],
+        "ChannelId": null,
+        "Id": "<id-20>",
+        "ItemId": "<id-20>",
+        "MediaType": "Unknown",
+        "Name": "Conformance Studio",
+        "Type": "Studio"
+      }
+    ],
+    "TotalRecordCount": 4
+  }
+}

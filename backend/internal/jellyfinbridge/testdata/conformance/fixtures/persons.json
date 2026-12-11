@@ -1,0 +1,35 @@
+{
+  "case": "persons",
+  "method": "GET",
+  "path": "/Persons?userId={user}&searchTerm=Alice&Limit=24&Fields=PrimaryImageAspectRatio&EnableTotalRecordCount=false&ImageTypeLimit=1",
+  "client": "web",
+  "auth": true,
+  "schema": "BaseItemDtoQueryResult",
+  "status": 200,
+  "response": {
+    "Items": [
+      {
+        "BackdropImageTags": [],
+        "ChannelId": null,
+        "Id": "<person>",
+        "ImageBlurHashes": {},
+        "ImageTags": {},
+        "LocationType": "FileSystem",
+        "MediaType": "Unknown",
+        "Name": "Alice Actor",
+        "ServerId": "<server>",
+        "Type": "Person",
+        "UserData": {
+          "IsFavorite": false,
+          "ItemId": "<person>",
+          "Key": "Person-Alice Actor",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 0,
+          "Played": false
+        }
+      }
+    ],
+    "StartIndex": 0,
+    "TotalRecordCount": 1
+  }
+}

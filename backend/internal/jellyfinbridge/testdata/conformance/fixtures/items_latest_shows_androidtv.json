@@ -1,0 +1,67 @@
+{
+  "case": "items_latest_shows_androidtv",
+  "method": "GET",
+  "path": "/Items/Latest?userId={user}&parentId={showsView}&fields=CanDelete,ChildCount,DateCreated,Genres,Overview,PrimaryImageAspectRatio&imageTypeLimit=1&groupItems=true&limit=50",
+  "client": "androidtv",
+  "auth": true,
+  "schema": "[]BaseItemDto",
+  "status": 200,
+  "response": [
+    {
+      "BackdropImageTags": [],
+      "CanDelete": false,
+      "ChannelId": null,
+      "Container": "mkv",
+      "DateCreated": "2000-01-01T00:00:00.0000000Z",
+      "GenreItems": [],
+      "Genres": [],
+      "HasSubtitles": true,
+      "Id": "<episode2>",
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "<id-13>": "W~K-::$=fz*Zi%|FozW,WojJWojaW=WVW;f6W:a|oyf5W;WDa#j?"
+        },
+        "Primary": {
+          "<id-14>": "W~KUf+wVX2z6W=]}bJV@NyWEXPocRlR.WCX5X7X7X7WXW.Sxbabs",
+          "<id-15>": "d~Kd=4#fsk*ZRoR*k9oeRoV[XQocWDV]X7bYeqSLbYbb"
+        }
+      },
+      "ImageTags": {
+        "Primary": "<id-14>"
+      },
+      "IndexNumber": 2,
+      "IsFolder": false,
+      "LocationType": "FileSystem",
+      "MediaType": "Video",
+      "Name": "Episode 2",
+      "Overview": "Episode 2 of the generated series.",
+      "ParentBackdropImageTags": [
+        "<id-13>"
+      ],
+      "ParentBackdropItemId": "<series>",
+      "ParentIndexNumber": 1,
+      "ParentPrimaryImageItemId": "<series>",
+      "ParentPrimaryImageTag": "<id-15>",
+      "PremiereDate": "2000-01-01T00:00:00.0000000Z",
+      "PrimaryImageAspectRatio": 1.7777777777777777,
+      "ProductionYear": 2021,
+      "RunTimeTicks": 100230000,
+      "SeasonId": "<season>",
+      "SeasonName": "Season 1",
+      "SeriesId": "<series>",
+      "SeriesName": "Conformance Show",
+      "SeriesPrimaryImageTag": "<id-15>",
+      "ServerId": "<server>",
+      "Type": "Episode",
+      "UserData": {
+        "IsFavorite": false,
+        "ItemId": "<episode2>",
+        "Key": "121361001002",
+        "PlayCount": 0,
+        "PlaybackPositionTicks": 0,
+        "Played": false
+      },
+      "VideoType": "VideoFile"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "case": "branding_configuration",
+  "method": "GET",
+  "path": "/Branding/Configuration",
+  "client": "web",
+  "auth": false,
+  "schema": "BrandingOptionsDto",
+  "status": 200,
+  "response": {
+    "SplashscreenEnabled": false
+  }
+}

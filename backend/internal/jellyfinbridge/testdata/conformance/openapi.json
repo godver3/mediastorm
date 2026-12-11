@@ -1,0 +1,1038 @@
+{
+  "source": "Jellyfin 12.4.0 /api-docs/openapi.json, reduced by record.go",
+  "schemas": {
+    "AccessSchedule": {
+      "required": [
+        "DayOfWeek",
+        "EndHour",
+        "Id",
+        "StartHour",
+        "UserId"
+      ],
+      "props": {
+        "DayOfWeek": "enum:DynamicDayOfWeek"
+      }
+    },
+    "AuthenticationResult": {
+      "required": [],
+      "props": {
+        "SessionInfo": "SessionInfoDto",
+        "User": "UserDto"
+      }
+    },
+    "BaseItemDto": {
+      "required": [
+        "Id",
+        "Type"
+      ],
+      "props": {
+        "AirDays": "[]enum:DayOfWeek",
+        "AlbumArtists": "[]NameGuidPair",
+        "ArtistItems": "[]NameGuidPair",
+        "Audio": "enum:ProgramAudio",
+        "ChannelType": "enum:ChannelType",
+        "Chapters": "[]ChapterInfo",
+        "CollectionType": "enum:CollectionType",
+        "CurrentProgram": "BaseItemDto",
+        "ExternalUrls": "[]ExternalUrl",
+        "ExtraType": "enum:ExtraType",
+        "GenreItems": "[]NameGuidPair",
+        "ImageOrientation": "enum:ImageOrientation",
+        "IsoType": "enum:IsoType",
+        "LocationType": "enum:LocationType",
+        "LockedFields": "[]enum:MetadataField",
+        "MediaSources": "[]MediaSourceInfo",
+        "MediaStreams": "[]MediaStream",
+        "MediaType": "enum:MediaType",
+        "People": "[]BaseItemPerson",
+        "PlayAccess": "enum:PlayAccess",
+        "RemoteTrailers": "[]MediaUrl",
+        "Studios": "[]NameGuidPair",
+        "Trickplay": "{}{}TrickplayInfoDto",
+        "Type": "enum:BaseItemKind",
+        "UserData": "UserItemDataDto",
+        "Video3DFormat": "enum:Video3DFormat",
+        "VideoType": "enum:VideoType"
+      }
+    },
+    "BaseItemDtoQueryResult": {
+      "required": [
+        "Items",
+        "StartIndex",
+        "TotalRecordCount"
+      ],
+      "props": {
+        "Items": "[]BaseItemDto"
+      }
+    },
+    "BaseItemPerson": {
+      "required": [
+        "Id"
+      ],
+      "props": {
+        "Type": "enum:PersonKind"
+      }
+    },
+    "BrandingOptionsDto": {
+      "required": [
+        "SplashscreenEnabled"
+      ]
+    },
+    "CastReceiverApplication": {
+      "required": [
+        "Id",
+        "Name"
+      ]
+    },
+    "ChapterInfo": {
+      "required": [
+        "ImageDateModified",
+        "StartPositionTicks"
+      ]
+    },
+    "ClientCapabilitiesDto": {
+      "required": [
+        "PlayableMediaTypes",
+        "SupportedCommands",
+        "SupportsMediaControl",
+        "SupportsPersistentIdentifier"
+      ],
+      "props": {
+        "DeviceProfile": "DeviceProfile",
+        "PlayableMediaTypes": "[]enum:MediaType",
+        "SupportedCommands": "[]enum:GeneralCommandType"
+      }
+    },
+    "CodecProfile": {
+      "required": [
+        "ApplyConditions",
+        "Conditions",
+        "Type"
+      ],
+      "props": {
+        "ApplyConditions": "[]ProfileCondition",
+        "Conditions": "[]ProfileCondition",
+        "Type": "enum:CodecType"
+      }
+    },
+    "ContainerProfile": {
+      "required": [
+        "Conditions",
+        "Type"
+      ],
+      "props": {
+        "Conditions": "[]ProfileCondition",
+        "Type": "enum:DlnaProfileType"
+      }
+    },
+    "CultureDto": {
+      "required": [
+        "DisplayName",
+        "Name",
+        "ThreeLetterISOLanguageNames",
+        "TwoLetterISOLanguageName"
+      ]
+    },
+    "DeviceProfile": {
+      "required": [
+        "CodecProfiles",
+        "ContainerProfiles",
+        "DirectPlayProfiles",
+        "SubtitleProfiles",
+        "TranscodingProfiles"
+      ],
+      "props": {
+        "CodecProfiles": "[]CodecProfile",
+        "ContainerProfiles": "[]ContainerProfile",
+        "DirectPlayProfiles": "[]DirectPlayProfile",
+        "SubtitleProfiles": "[]SubtitleProfile",
+        "TranscodingProfiles": "[]TranscodingProfile"
+      }
+    },
+    "DirectPlayProfile": {
+      "required": [
+        "Container",
+        "Type"
+      ],
+      "props": {
+        "Type": "enum:DlnaProfileType"
+      }
+    },
+    "DisplayPreferencesDto": {
+      "required": [
+        "CustomPrefs",
+        "PrimaryImageHeight",
+        "PrimaryImageWidth",
+        "RememberIndexing",
+        "RememberSorting",
+        "ScrollDirection",
+        "ShowBackdrop",
+        "ShowSidebar",
+        "SortOrder"
+      ],
+      "props": {
+        "ScrollDirection": "enum:ScrollDirection",
+        "SortOrder": "enum:SortOrder"
+      }
+    },
+    "ExternalUrl": {
+      "required": []
+    },
+    "ForceKeepAliveMessage": {
+      "required": [
+        "Data",
+        "MessageId"
+      ],
+      "props": {
+        "MessageType": "enum:SessionMessageType"
+      }
+    },
+    "InstallationInfo": {
+      "required": [
+        "Guid"
+      ],
+      "props": {
+        "PackageInfo": "PackageInfo"
+      }
+    },
+    "LiveTvInfo": {
+      "required": [
+        "EnabledUsers",
+        "IsEnabled",
+        "Services"
+      ],
+      "props": {
+        "Services": "[]LiveTvServiceInfo"
+      }
+    },
+    "LiveTvServiceInfo": {
+      "required": [
+        "HasUpdateAvailable",
+        "IsVisible",
+        "Status"
+      ],
+      "props": {
+        "Status": "enum:LiveTvServiceStatus"
+      }
+    },
+    "MediaAttachment": {
+      "required": [
+        "Index"
+      ]
+    },
+    "MediaSourceInfo": {
+      "required": [
+        "GenPtsInput",
+        "HasSegments",
+        "IgnoreDts",
+        "IgnoreIndex",
+        "IsInfiniteStream",
+        "IsRemote",
+        "Protocol",
+        "ReadAtNativeFramerate",
+        "RequiresClosing",
+        "RequiresLooping",
+        "RequiresOpening",
+        "SupportsDirectPlay",
+        "SupportsDirectStream",
+        "SupportsProbing",
+        "SupportsTranscoding",
+        "TranscodingSubProtocol",
+        "Type"
+      ],
+      "props": {
+        "EncoderProtocol": "enum:MediaProtocol",
+        "IsoType": "enum:IsoType",
+        "MediaAttachments": "[]MediaAttachment",
+        "MediaStreams": "[]MediaStream",
+        "Protocol": "enum:MediaProtocol",
+        "Timestamp": "enum:TransportStreamTimestamp",
+        "TranscodingSubProtocol": "enum:MediaStreamProtocol",
+        "Type": "enum:MediaSourceType",
+        "Video3DFormat": "enum:Video3DFormat",
+        "VideoType": "enum:VideoType"
+      }
+    },
+    "MediaStream": {
+      "required": [
+        "Index",
+        "IsDefault",
+        "IsExternal",
+        "IsForced",
+        "IsHearingImpaired",
+        "IsInterlaced",
+        "IsOriginal",
+        "IsTextSubtitleStream",
+        "SupportsExternalStream",
+        "Type"
+      ],
+      "props": {
+        "AudioSpatialFormat": "enum:AudioSpatialFormat",
+        "DeliveryMethod": "enum:SubtitleDeliveryMethod",
+        "Type": "enum:MediaStreamType",
+        "VideoRange": "enum:VideoRange",
+        "VideoRangeType": "enum:VideoRangeType"
+      }
+    },
+    "MediaUrl": {
+      "required": []
+    },
+    "NameGuidPair": {
+      "required": [
+        "Id"
+      ]
+    },
+    "NameValuePair": {
+      "required": []
+    },
+    "OutboundKeepAliveMessage": {
+      "required": [
+        "MessageId"
+      ],
+      "props": {
+        "MessageType": "enum:SessionMessageType"
+      }
+    },
+    "PackageInfo": {
+      "required": [
+        "category",
+        "description",
+        "guid",
+        "name",
+        "overview",
+        "owner",
+        "versions"
+      ],
+      "props": {
+        "versions": "[]VersionInfo"
+      }
+    },
+    "PlaybackInfoResponse": {
+      "required": [
+        "MediaSources"
+      ],
+      "props": {
+        "ErrorCode": "enum:PlaybackErrorCode",
+        "MediaSources": "[]MediaSourceInfo"
+      }
+    },
+    "PlayerStateInfo": {
+      "required": [
+        "CanSeek",
+        "IsMuted",
+        "IsPaused",
+        "PlaybackOrder",
+        "RepeatMode"
+      ],
+      "props": {
+        "PlayMethod": "enum:PlayMethod",
+        "PlaybackOrder": "enum:PlaybackOrder",
+        "RepeatMode": "enum:RepeatMode"
+      }
+    },
+    "ProfileCondition": {
+      "required": [
+        "Condition",
+        "IsRequired",
+        "Property"
+      ],
+      "props": {
+        "Condition": "enum:ProfileConditionType",
+        "Property": "enum:ProfileConditionValue"
+      }
+    },
+    "PublicSystemInfo": {
+      "required": []
+    },
+    "QueryFilters": {
+      "required": [],
+      "props": {
+        "AudioLanguages": "[]NameValuePair",
+        "Genres": "[]NameGuidPair",
+        "SubtitleLanguages": "[]NameValuePair"
+      }
+    },
+    "QueryFiltersLegacy": {
+      "required": []
+    },
+    "QueueItem": {
+      "required": [
+        "Id"
+      ]
+    },
+    "SearchHint": {
+      "required": [
+        "Artists",
+        "Id",
+        "ItemId",
+        "Name",
+        "Type"
+      ],
+      "props": {
+        "MediaType": "enum:MediaType",
+        "Type": "enum:BaseItemKind"
+      }
+    },
+    "SearchHintResult": {
+      "required": [
+        "SearchHints",
+        "TotalRecordCount"
+      ],
+      "props": {
+        "SearchHints": "[]SearchHint"
+      }
+    },
+    "SessionInfoDto": {
+      "required": [
+        "HasCustomDeviceName",
+        "IsActive",
+        "LastActivityDate",
+        "LastPlaybackCheckIn",
+        "PlayableMediaTypes",
+        "SupportedCommands",
+        "SupportsMediaControl",
+        "SupportsRemoteControl",
+        "UserId"
+      ],
+      "props": {
+        "AdditionalUsers": "[]SessionUserInfo",
+        "Capabilities": "ClientCapabilitiesDto",
+        "NowPlayingItem": "BaseItemDto",
+        "NowPlayingQueue": "[]QueueItem",
+        "NowViewingItem": "BaseItemDto",
+        "PlayState": "PlayerStateInfo",
+        "PlayableMediaTypes": "[]enum:MediaType",
+        "SupportedCommands": "[]enum:GeneralCommandType",
+        "TranscodingInfo": "TranscodingInfo"
+      }
+    },
+    "SessionUserInfo": {
+      "required": [
+        "UserId"
+      ]
+    },
+    "SubtitleProfile": {
+      "required": [
+        "Method"
+      ],
+      "props": {
+        "Method": "enum:SubtitleDeliveryMethod"
+      }
+    },
+    "SystemInfo": {
+      "required": [
+        "HasPendingRestart",
+        "IsShuttingDown",
+        "SupportsLibraryMonitor",
+        "WebSocketPortNumber"
+      ],
+      "props": {
+        "CastReceiverApplications": "[]CastReceiverApplication",
+        "CompletedInstallations": "[]InstallationInfo"
+      }
+    },
+    "TranscodingInfo": {
+      "required": [
+        "IsAudioDirect",
+        "IsVideoDirect",
+        "TranscodeReasons"
+      ],
+      "props": {
+        "HardwareAccelerationType": "enum:HardwareAccelerationType",
+        "TranscodeReasons": "[]enum:TranscodeReason"
+      }
+    },
+    "TranscodingProfile": {
+      "required": [
+        "AudioCodec",
+        "Conditions",
+        "Container",
+        "Protocol",
+        "Type",
+        "VideoCodec"
+      ],
+      "props": {
+        "Conditions": "[]ProfileCondition",
+        "Context": "enum:EncodingContext",
+        "Protocol": "enum:MediaStreamProtocol",
+        "TranscodeSeekInfo": "enum:TranscodeSeekInfo",
+        "Type": "enum:DlnaProfileType"
+      }
+    },
+    "TrickplayInfoDto": {
+      "required": [
+        "Bandwidth",
+        "Height",
+        "Interval",
+        "ThumbnailCount",
+        "TileHeight",
+        "TileWidth",
+        "Width"
+      ]
+    },
+    "UserConfiguration": {
+      "required": [
+        "DisplayCollectionsView",
+        "DisplayMissingEpisodes",
+        "EnableLocalPassword",
+        "EnableNextEpisodeAutoPlay",
+        "GroupedFolders",
+        "HidePlayedInLatest",
+        "LatestItemsExcludes",
+        "MyMediaExcludes",
+        "OrderedViews",
+        "PlayDefaultAudioTrack",
+        "RememberAudioSelections",
+        "RememberSubtitleSelections",
+        "SubtitleMode"
+      ],
+      "props": {
+        "SubtitleMode": "enum:SubtitlePlaybackMode"
+      }
+    },
+    "UserDto": {
+      "required": [
+        "Id"
+      ],
+      "props": {
+        "Configuration": "UserConfiguration",
+        "Policy": "UserPolicy"
+      }
+    },
+    "UserItemDataDto": {
+      "required": [
+        "IsFavorite",
+        "ItemId",
+        "Key",
+        "PlayCount",
+        "PlaybackPositionTicks",
+        "Played"
+      ]
+    },
+    "UserPolicy": {
+      "required": [
+        "AuthenticationProviderId",
+        "EnableAllChannels",
+        "EnableAllDevices",
+        "EnableAllFolders",
+        "EnableAudioPlaybackTranscoding",
+        "EnableContentDeletion",
+        "EnableContentDownloading",
+        "EnableLiveTvAccess",
+        "EnableLiveTvManagement",
+        "EnableMediaConversion",
+        "EnableMediaPlayback",
+        "EnablePlaybackRemuxing",
+        "EnablePublicSharing",
+        "EnableRemoteAccess",
+        "EnableRemoteControlOfOtherUsers",
+        "EnableSharedDeviceControl",
+        "EnableSyncTranscoding",
+        "EnableUserPreferenceAccess",
+        "EnableVideoPlaybackTranscoding",
+        "ForceRemoteSourceTranscoding",
+        "InvalidLoginAttemptCount",
+        "IsAdministrator",
+        "IsDisabled",
+        "IsHidden",
+        "LoginAttemptsBeforeLockout",
+        "MaxActiveSessions",
+        "PasswordResetProviderId",
+        "RemoteClientBitrateLimit",
+        "SyncPlayAccess"
+      ],
+      "props": {
+        "AccessSchedules": "[]AccessSchedule",
+        "BlockUnratedItems": "[]enum:UnratedItem",
+        "SyncPlayAccess": "enum:SyncPlayUserAccessType"
+      }
+    },
+    "VersionInfo": {
+      "required": [
+        "VersionNumber",
+        "repositoryName",
+        "repositoryUrl",
+        "version"
+      ]
+    }
+  },
+  "enums": {
+    "AudioSpatialFormat": [
+      "None",
+      "DolbyAtmos",
+      "DTSX"
+    ],
+    "BaseItemKind": [
+      "AggregateFolder",
+      "Audio",
+      "AudioBook",
+      "BasePluginFolder",
+      "Book",
+      "BoxSet",
+      "Channel",
+      "ChannelFolderItem",
+      "CollectionFolder",
+      "Episode",
+      "Folder",
+      "Genre",
+      "ManualPlaylistsFolder",
+      "Movie",
+      "LiveTvChannel",
+      "LiveTvProgram",
+      "MusicAlbum",
+      "MusicArtist",
+      "MusicGenre",
+      "MusicVideo",
+      "Person",
+      "Photo",
+      "PhotoAlbum",
+      "Playlist",
+      "PlaylistsFolder",
+      "Program",
+      "Recording",
+      "Season",
+      "Series",
+      "Studio",
+      "Trailer",
+      "TvChannel",
+      "TvProgram",
+      "UserRootFolder",
+      "UserView",
+      "Video",
+      "Year"
+    ],
+    "ChannelType": [
+      "TV",
+      "Radio"
+    ],
+    "CodecType": [
+      "Video",
+      "VideoAudio",
+      "Audio"
+    ],
+    "CollectionType": [
+      "unknown",
+      "movies",
+      "tvshows",
+      "music",
+      "musicvideos",
+      "trailers",
+      "homevideos",
+      "boxsets",
+      "books",
+      "photos",
+      "livetv",
+      "playlists",
+      "folders"
+    ],
+    "DayOfWeek": [
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday"
+    ],
+    "DlnaProfileType": [
+      "Audio",
+      "Video",
+      "Photo",
+      "Subtitle",
+      "Lyric"
+    ],
+    "DynamicDayOfWeek": [
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Everyday",
+      "Weekday",
+      "Weekend"
+    ],
+    "EncodingContext": [
+      "Streaming",
+      "Static"
+    ],
+    "ExtraType": [
+      "Unknown",
+      "Clip",
+      "Trailer",
+      "BehindTheScenes",
+      "DeletedScene",
+      "Interview",
+      "Scene",
+      "Sample",
+      "ThemeSong",
+      "ThemeVideo",
+      "Featurette",
+      "Short"
+    ],
+    "GeneralCommandType": [
+      "MoveUp",
+      "MoveDown",
+      "MoveLeft",
+      "MoveRight",
+      "PageUp",
+      "PageDown",
+      "PreviousLetter",
+      "NextLetter",
+      "ToggleOsd",
+      "ToggleContextMenu",
+      "Select",
+      "Back",
+      "TakeScreenshot",
+      "SendKey",
+      "SendString",
+      "GoHome",
+      "GoToSettings",
+      "VolumeUp",
+      "VolumeDown",
+      "Mute",
+      "Unmute",
+      "ToggleMute",
+      "SetVolume",
+      "SetAudioStreamIndex",
+      "SetSubtitleStreamIndex",
+      "ToggleFullscreen",
+      "DisplayContent",
+      "GoToSearch",
+      "DisplayMessage",
+      "SetRepeatMode",
+      "ChannelUp",
+      "ChannelDown",
+      "Guide",
+      "ToggleStats",
+      "PlayMediaSource",
+      "PlayTrailers",
+      "SetShuffleQueue",
+      "PlayState",
+      "PlayNext",
+      "ToggleOsdMenu",
+      "Play",
+      "SetMaxStreamingBitrate",
+      "SetPlaybackOrder"
+    ],
+    "HardwareAccelerationType": [
+      "none",
+      "amf",
+      "qsv",
+      "nvenc",
+      "v4l2m2m",
+      "vaapi",
+      "videotoolbox",
+      "rkmpp"
+    ],
+    "ImageOrientation": [
+      "TopLeft",
+      "TopRight",
+      "BottomRight",
+      "BottomLeft",
+      "LeftTop",
+      "RightTop",
+      "RightBottom",
+      "LeftBottom"
+    ],
+    "IsoType": [
+      "Dvd",
+      "BluRay"
+    ],
+    "LiveTvServiceStatus": [
+      "Ok",
+      "Unavailable"
+    ],
+    "LocationType": [
+      "FileSystem",
+      "Remote",
+      "Virtual",
+      "Offline"
+    ],
+    "MediaProtocol": [
+      "File",
+      "Http",
+      "Rtmp",
+      "Rtsp",
+      "Udp",
+      "Rtp",
+      "Ftp"
+    ],
+    "MediaSourceType": [
+      "Default",
+      "Grouping",
+      "Placeholder"
+    ],
+    "MediaStreamProtocol": [
+      "http",
+      "hls"
+    ],
+    "MediaStreamType": [
+      "Audio",
+      "Video",
+      "Subtitle",
+      "EmbeddedImage",
+      "Data",
+      "Lyric"
+    ],
+    "MediaType": [
+      "Unknown",
+      "Video",
+      "Audio",
+      "Photo",
+      "Book"
+    ],
+    "MetadataField": [
+      "Cast",
+      "Genres",
+      "ProductionLocations",
+      "Studios",
+      "Tags",
+      "Name",
+      "Overview",
+      "Runtime",
+      "OfficialRating"
+    ],
+    "PersonKind": [
+      "Unknown",
+      "Actor",
+      "Director",
+      "Composer",
+      "Writer",
+      "GuestStar",
+      "Producer",
+      "Conductor",
+      "Lyricist",
+      "Arranger",
+      "Engineer",
+      "Mixer",
+      "Remixer",
+      "Creator",
+      "Artist",
+      "AlbumArtist",
+      "Author",
+      "Illustrator",
+      "Penciller",
+      "Inker",
+      "Colorist",
+      "Letterer",
+      "CoverArtist",
+      "Editor",
+      "Translator",
+      "Narrator"
+    ],
+    "PlayAccess": [
+      "Full",
+      "None"
+    ],
+    "PlayMethod": [
+      "Transcode",
+      "DirectStream",
+      "DirectPlay"
+    ],
+    "PlaybackErrorCode": [
+      "NotAllowed",
+      "NoCompatibleStream",
+      "RateLimitExceeded"
+    ],
+    "PlaybackOrder": [
+      "Default",
+      "Shuffle"
+    ],
+    "ProfileConditionType": [
+      "Equals",
+      "NotEquals",
+      "LessThanEqual",
+      "GreaterThanEqual",
+      "EqualsAny"
+    ],
+    "ProfileConditionValue": [
+      "AudioChannels",
+      "AudioBitrate",
+      "AudioProfile",
+      "Width",
+      "Height",
+      "Has64BitOffsets",
+      "PacketLength",
+      "VideoBitDepth",
+      "VideoBitrate",
+      "VideoFramerate",
+      "VideoLevel",
+      "VideoProfile",
+      "VideoTimestamp",
+      "IsAnamorphic",
+      "RefFrames",
+      "NumAudioStreams",
+      "NumVideoStreams",
+      "IsSecondaryAudio",
+      "VideoCodecTag",
+      "IsAvc",
+      "IsInterlaced",
+      "AudioSampleRate",
+      "AudioBitDepth",
+      "VideoRangeType",
+      "NumStreams",
+      "VideoRotation"
+    ],
+    "ProgramAudio": [
+      "Mono",
+      "Stereo",
+      "Dolby",
+      "DolbyDigital",
+      "Thx",
+      "Atmos"
+    ],
+    "RepeatMode": [
+      "RepeatNone",
+      "RepeatAll",
+      "RepeatOne"
+    ],
+    "ScrollDirection": [
+      "Horizontal",
+      "Vertical"
+    ],
+    "SessionMessageType": [
+      "ForceKeepAlive",
+      "GeneralCommand",
+      "UserDataChanged",
+      "Sessions",
+      "Play",
+      "SyncPlayCommand",
+      "SyncPlayGroupUpdate",
+      "Playstate",
+      "RestartRequired",
+      "ServerShuttingDown",
+      "ServerRestarting",
+      "LibraryChanged",
+      "UserDeleted",
+      "UserUpdated",
+      "SeriesTimerCreated",
+      "TimerCreated",
+      "SeriesTimerCancelled",
+      "TimerCancelled",
+      "RefreshProgress",
+      "ScheduledTaskEnded",
+      "PackageInstallationCancelled",
+      "PackageInstallationFailed",
+      "PackageInstallationCompleted",
+      "PackageInstalling",
+      "PackageUninstalled",
+      "ActivityLogEntry",
+      "ScheduledTasksInfo",
+      "ActivityLogEntryStart",
+      "ActivityLogEntryStop",
+      "SessionsStart",
+      "SessionsStop",
+      "ScheduledTasksInfoStart",
+      "ScheduledTasksInfoStop",
+      "KeepAlive"
+    ],
+    "SortOrder": [
+      "Ascending",
+      "Descending"
+    ],
+    "SubtitleDeliveryMethod": [
+      "Encode",
+      "Embed",
+      "External",
+      "Hls",
+      "Drop"
+    ],
+    "SubtitlePlaybackMode": [
+      "Default",
+      "Always",
+      "OnlyForced",
+      "None",
+      "Smart"
+    ],
+    "SyncPlayUserAccessType": [
+      "CreateAndJoinGroups",
+      "JoinGroups",
+      "None"
+    ],
+    "TranscodeReason": [
+      "ContainerNotSupported",
+      "VideoCodecNotSupported",
+      "AudioCodecNotSupported",
+      "SubtitleCodecNotSupported",
+      "AudioIsExternal",
+      "SecondaryAudioNotSupported",
+      "VideoProfileNotSupported",
+      "VideoLevelNotSupported",
+      "VideoResolutionNotSupported",
+      "VideoBitDepthNotSupported",
+      "VideoFramerateNotSupported",
+      "RefFramesNotSupported",
+      "AnamorphicVideoNotSupported",
+      "InterlacedVideoNotSupported",
+      "AudioChannelsNotSupported",
+      "AudioProfileNotSupported",
+      "AudioSampleRateNotSupported",
+      "AudioBitDepthNotSupported",
+      "ContainerBitrateExceedsLimit",
+      "VideoBitrateNotSupported",
+      "AudioBitrateNotSupported",
+      "UnknownVideoStreamInfo",
+      "UnknownAudioStreamInfo",
+      "DirectPlayError",
+      "VideoRangeTypeNotSupported",
+      "VideoCodecTagNotSupported",
+      "StreamCountExceedsLimit",
+      "VideoRotationNotSupported"
+    ],
+    "TranscodeSeekInfo": [
+      "Auto",
+      "Bytes"
+    ],
+    "TransportStreamTimestamp": [
+      "None",
+      "Zero",
+      "Valid"
+    ],
+    "UnratedItem": [
+      "Movie",
+      "Trailer",
+      "Series",
+      "Music",
+      "Book",
+      "LiveTvChannel",
+      "LiveTvProgram",
+      "ChannelContent",
+      "Other"
+    ],
+    "Video3DFormat": [
+      "HalfSideBySide",
+      "FullSideBySide",
+      "FullTopAndBottom",
+      "HalfTopAndBottom",
+      "MVC"
+    ],
+    "VideoRange": [
+      "Unknown",
+      "SDR",
+      "HDR"
+    ],
+    "VideoRangeType": [
+      "Unknown",
+      "SDR",
+      "HDR10",
+      "HLG",
+      "DOVI",
+      "DOVIWithHDR10",
+      "DOVIWithHLG",
+      "DOVIWithSDR",
+      "DOVIWithEL",
+      "DOVIWithHDR10Plus",
+      "DOVIWithELHDR10Plus",
+      "DOVIInvalid",
+      "HDR10Plus"
+    ],
+    "VideoType": [
+      "VideoFile",
+      "Iso",
+      "Dvd",
+      "BluRay"
+    ]
+  }
+}

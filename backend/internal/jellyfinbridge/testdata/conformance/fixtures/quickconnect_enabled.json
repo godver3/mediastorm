@@ -1,0 +1,9 @@
+{
+  "case": "quickconnect_enabled",
+  "method": "GET",
+  "path": "/QuickConnect/Enabled",
+  "client": "androidtv",
+  "auth": false,
+  "status": 200,
+  "response": true
+}

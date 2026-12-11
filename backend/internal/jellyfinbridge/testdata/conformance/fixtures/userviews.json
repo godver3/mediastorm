@@ -1,0 +1,125 @@
+{
+  "case": "userviews",
+  "method": "GET",
+  "path": "/UserViews?userId={user}",
+  "client": "web",
+  "auth": true,
+  "schema": "BaseItemDtoQueryResult",
+  "status": 200,
+  "response": {
+    "Items": [
+      {
+        "BackdropImageTags": [],
+        "CanDelete": false,
+        "CanDownload": false,
+        "ChannelId": null,
+        "Chapters": [],
+        "ChildCount": 1,
+        "CollectionType": "movies",
+        "DateCreated": "2000-01-01T00:00:00.0000000Z",
+        "DateLastMediaAdded": "2000-01-01T00:00:00.0000000Z",
+        "DisplayPreferencesId": "<moviesView>",
+        "EnableMediaSourceDisplay": true,
+        "Etag": "<id-3>",
+        "ExternalUrls": [],
+        "GenreItems": [],
+        "Genres": [],
+        "Id": "<moviesView>",
+        "ImageBlurHashes": {
+          "Primary": {
+            "<id-4>": "WNB|Tw$FMxz5nl]OkCW.WVa#W.a#E1WUx]jcWqj=S1aybbbHjbbF"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-4>"
+        },
+        "IsFolder": true,
+        "LocalTrailerCount": 0,
+        "LocationType": "FileSystem",
+        "LockData": false,
+        "LockedFields": [],
+        "MediaType": "Unknown",
+        "Name": "Movies",
+        "ParentId": "<id-5>",
+        "Path": "/config/root/default/Movies",
+        "People": [],
+        "PlayAccess": "Full",
+        "PrimaryImageAspectRatio": 1.7777777777777777,
+        "ProviderIds": {},
+        "RemoteTrailers": [],
+        "ServerId": "<server>",
+        "SortName": "movies",
+        "SpecialFeatureCount": 0,
+        "Studios": [],
+        "Taglines": [],
+        "Tags": [],
+        "Type": "CollectionFolder",
+        "UserData": {
+          "IsFavorite": false,
+          "ItemId": "<moviesView>",
+          "Key": "<moviesView>",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 0,
+          "Played": false
+        }
+      },
+      {
+        "BackdropImageTags": [],
+        "CanDelete": false,
+        "CanDownload": false,
+        "ChannelId": null,
+        "Chapters": [],
+        "ChildCount": 1,
+        "CollectionType": "tvshows",
+        "DateCreated": "2000-01-01T00:00:00.0000000Z",
+        "DateLastMediaAdded": "2000-01-01T00:00:00.0000000Z",
+        "DisplayPreferencesId": "<showsView>",
+        "EnableMediaSourceDisplay": true,
+        "Etag": "<id-6>",
+        "ExternalUrls": [],
+        "GenreItems": [],
+        "Genres": [],
+        "Id": "<showsView>",
+        "ImageBlurHashes": {
+          "Primary": {
+            "<id-7>": "WNB|Qo$FMxz5sp]5f+W.WVa#W.a#E1WUx]e?R*j=WUaybbbHjba_"
+          }
+        },
+        "ImageTags": {
+          "Primary": "<id-7>"
+        },
+        "IsFolder": true,
+        "LocalTrailerCount": 0,
+        "LocationType": "FileSystem",
+        "LockData": false,
+        "LockedFields": [],
+        "MediaType": "Unknown",
+        "Name": "Shows",
+        "ParentId": "<id-5>",
+        "Path": "/config/root/default/Shows",
+        "People": [],
+        "PlayAccess": "Full",
+        "PrimaryImageAspectRatio": 1.7777777777777777,
+        "ProviderIds": {},
+        "RemoteTrailers": [],
+        "ServerId": "<server>",
+        "SortName": "shows",
+        "SpecialFeatureCount": 0,
+        "Studios": [],
+        "Taglines": [],
+        "Tags": [],
+        "Type": "CollectionFolder",
+        "UserData": {
+          "IsFavorite": false,
+          "ItemId": "<showsView>",
+          "Key": "<showsView>",
+          "PlayCount": 0,
+          "PlaybackPositionTicks": 0,
+          "Played": false
+        }
+      }
+    ],
+    "StartIndex": 0,
+    "TotalRecordCount": 2
+  }
+}

@@ -1,0 +1,2 @@
+# record.sh runs in bash, also on Windows checkouts.
+*.sh text eol=lf
