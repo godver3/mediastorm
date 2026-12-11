@@ -43,6 +43,19 @@ func (req *playbackInfoRequest) ignoreCopyFallback() {
 	req.AllowVideoCopy, req.AllowAudioCopy = nil, nil
 }
 
+// dropQuotedSubtitleOff ignores a SubtitleStreamIndex of "-1" sent as a
+// string. Only jellyfin-web's item details page sends the index that way:
+// its subtitle select's value, "-1" ("Off") whenever the item's media
+// sources list no subtitle tracks to pick from, which the bridge's never do
+// (the tracks are known once a release is resolved). That is no pick and
+// must not turn off the subtitles mediastorm or the series' track memory
+// chose. The player's own menu sends numbers.
+func (req *playbackInfoRequest) dropQuotedSubtitleOff() {
+	if req.subtitleQuoted && req.SubtitleStreamIndex != nil && *req.SubtitleStreamIndex == -1 {
+		req.SubtitleStreamIndex = nil
+	}
+}
+
 // informational reports whether a PlaybackInfo only asks what would play
 // (IsPlayback=false): it must not start resolving a release, which costs
 // indexer, debrid and usenet requests. Without IsPlayback (also on GET,

@@ -22,6 +22,7 @@ type optsFixture struct {
 	caps  []string
 	probe map[string]any
 	path  string
+	subs  []playback.SubtitleTrackInfo
 }
 
 func newOptsFixture(t *testing.T, probe map[string]any) *optsFixture {
@@ -41,7 +42,8 @@ func newOptsFixture(t *testing.T, probe map[string]any) *optsFixture {
 		writeJSON(w, http.StatusOK, playback.PrequeueStatusResponse{
 			PrequeueID: "pq1", Status: playback.PrequeueStatusReady, StreamPath: f.path,
 			Duration: 120, SelectedAudioTrack: 1, SelectedSubtitleTrack: -1,
-			AudioTracks: []playback.AudioTrackInfo{{Index: 1, Codec: "aac", Language: "eng"}},
+			AudioTracks:    []playback.AudioTrackInfo{{Index: 1, Codec: "aac", Language: "eng"}},
+			SubtitleTracks: f.subs,
 		})
 	}
 	if probe != nil {

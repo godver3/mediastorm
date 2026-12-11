@@ -2,7 +2,9 @@ package jellyfinbridge
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -226,12 +228,12 @@ type subtitleStartResponse struct {
 	SessionID string `json:"sessionId"`
 }
 
-// handleSubtitle serves /Videos/{id}/{msid}/Subtitles/{index}/.../Stream.{fmt}
-// by extracting the text track with mediastorm's subtitle extractor.
 // subtitleExtractWait is how long a subtitle request waits for the
 // extraction to finish (a variable for tests).
 var subtitleExtractWait = 10 * time.Minute
 
+// handleSubtitle serves /Videos/{id}/{msid}/Subtitles/{index}/.../Stream.{fmt}
+// by extracting the text track with mediastorm's subtitle extractor.
 func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.mediaSession(r, normalizeID(pathVar(r, "id")), pathVar(r, "msid"))
 	if !ok {
@@ -252,10 +254,13 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 	}
 	absolute := parseIntDefault(pathVar(r, "index"), -1)
 	relative := -1
+	bitmap, pgs := false, false
 	for i, track := range status.SubtitleTracks {
 		idx := subtitleTrackIndex(track)
 		if idx == absolute {
-			relative = i
+			relative, bitmap = i, track.IsBitmap
+			codec := strings.ToLower(track.Codec)
+			pgs = codec == "hdmv_pgs_subtitle" || codec == "pgssub"
 			break
 		}
 	}
@@ -263,12 +268,22 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Unknown subtitle stream")
 		return
 	}
-	// Stream.vtt and Stream.js (jellyfin-web's JSON cues) come from a WebVTT
-	// extraction, Stream.ass/.ssa keep the track's own format.
+	// Stream.vtt, Stream.srt and Stream.js (jellyfin-web's JSON cues) come
+	// from a WebVTT extraction, Stream.ass/.ssa keep the track's own format,
+	// Stream.sup is a PGS track copied out as it is.
 	format, file := "vtt", "subtitles.vtt"
 	want := strings.ToLower(pathVar(r, "fmt"))
-	if want == "ass" || want == "ssa" {
+	switch {
+	case want == "ass" || want == "ssa":
 		format, file = "ass", "subtitles.ass"
+	case want == "sup":
+		format, file = "sup", "subtitles.sup"
+	}
+	// A .sup file holds PGS only; other picture tracks (VobSub, DVB) have no
+	// format here.
+	if bitmap != (format == "sup") || (format == "sup" && !pgs) {
+		writeError(w, http.StatusNotFound, "Subtitle stream not available in this format")
+		return
 	}
 	q := url.Values{"path": {status.StreamPath}, "subtitleTrack": {strconv.Itoa(relative)}, "format": {format}}
 	var started subtitleStartResponse
@@ -277,12 +292,14 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "Subtitle extraction failed")
 		return
 	}
-	// The extractor writes progressively; clients fetch the file once, so wait
-	// for it to finish (text tracks extract in seconds).
+	// The extractor writes progressively, but clients load external subtitles
+	// once, so they are served complete. Text tracks of remote files are
+	// interleaved with the video and can take minutes to extract: a client
+	// waiting that long without a byte gives up (ExoPlayer's read timeout),
+	// so WebVTT, SubRip and JSON cues start at once and are kept alive with
+	// blank lines (whitespace in JSON), which their parsers skip.
+	trickle := newSubtitleTrickle(w, want)
 	if s.deps.SubtitleDone != nil {
-		// Clients load external subtitles once, so serve them complete. Text
-		// tracks of remote files are interleaved with the video and can take
-		// minutes to extract.
 		deadline := time.Now().Add(subtitleExtractWait)
 		done := s.deps.SubtitleDone(started.SessionID)
 		for !done && time.Now().Before(deadline) {
@@ -292,12 +309,18 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 			case <-time.After(250 * time.Millisecond):
 			}
 			done = s.deps.SubtitleDone(started.SessionID)
+			trickle.keepAlive()
 		}
 		// A partial file would look complete to a client that loads it once
 		// (jellyfin-web keeps Stream.js cues for the whole playback), so the
-		// track ends early with no sign of it. Report it as unavailable.
+		// track ends early with no sign of it. Report it as unavailable, or
+		// cut a response already started, which the client sees as a failed
+		// load.
 		if !done {
 			log.Printf("[jellyfin-bridge] subtitle extract %s still running after %s", started.SessionID, subtitleExtractWait)
+			if trickle.started {
+				panic(http.ErrAbortHandler)
+			}
 			w.Header().Set("Retry-After", "60")
 			writeError(w, http.StatusServiceUnavailable, "Subtitles are still being extracted")
 			return
@@ -305,15 +328,128 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 	}
 	vars := map[string]string{"sessionID": started.SessionID}
 	target := "/api/video/subtitles/" + started.SessionID + "/" + file
-	if want != "js" {
+	if want != "js" && want != "srt" && !trickle.started {
 		forward(w, r, p, s.deps.Handlers.SubtitleServe, target, vars)
 		return
 	}
 	rec := httptest.NewRecorder()
 	forward(rec, r, p, s.deps.Handlers.SubtitleServe, target, vars)
 	if rec.Code != http.StatusOK {
+		if trickle.started {
+			// Too late for a status. Ending the body normally would hand the
+			// client a valid, empty subtitle; the connection is cut instead,
+			// which it sees as a failed load.
+			log.Printf("[jellyfin-bridge] subtitle %s of %s: extraction failed (%d) after the response started; aborting it", pathVar(r, "index"), sess.ItemID, rec.Code)
+			panic(http.ErrAbortHandler)
+		}
 		writeError(w, rec.Code, "Subtitles not available")
 		return
 	}
-	writeJSON(w, http.StatusOK, subtitleTrackInfo{TrackEvents: vttTrackEvents(rec.Body.String())})
+	var body []byte
+	switch want {
+	case "js":
+		body, _ = json.Marshal(subtitleTrackInfo{TrackEvents: vttTrackEvents(rec.Body.String())})
+	case "srt":
+		body = []byte(vttToSRT(rec.Body.String()))
+	default:
+		body = rec.Body.Bytes()
+	}
+	trickle.finish(body)
+}
+
+// subtitleTrickleAfter is how long a subtitle request waits for the
+// extraction before its response starts.
+var subtitleTrickleAfter = 3 * time.Second
+
+// subtitleTrickle starts a text subtitle response before the extraction is
+// done and keeps it alive (see handleSubtitle).
+type subtitleTrickle struct {
+	w        http.ResponseWriter
+	format   string
+	begun    time.Time
+	last     time.Time
+	started  bool
+	disabled bool
+}
+
+func newSubtitleTrickle(w http.ResponseWriter, format string) *subtitleTrickle {
+	now := time.Now()
+	return &subtitleTrickle{w: w, format: format, begun: now, last: now, disabled: format != "vtt" && format != "srt" && format != "js"}
+}
+
+func (t *subtitleTrickle) contentType() string {
+	switch t.format {
+	case "js":
+		return "application/json; charset=utf-8"
+	case "srt":
+		return "application/x-subrip; charset=utf-8"
+	}
+	return "text/vtt; charset=utf-8"
+}
+
+// keepAlive starts the response once the extraction takes a while, and
+// then sends a filler byte every two seconds.
+func (t *subtitleTrickle) keepAlive() {
+	if t.disabled || time.Since(t.begun) < subtitleTrickleAfter {
+		return
+	}
+	if !t.started {
+		t.started = true
+		t.w.Header().Set("Content-Type", t.contentType())
+		t.w.Header().Set("Cache-Control", "no-cache")
+		t.w.WriteHeader(http.StatusOK)
+		if t.format == "vtt" {
+			_, _ = io.WriteString(t.w, "WEBVTT\n\n")
+		}
+	} else if time.Since(t.last) < 2*time.Second {
+		return
+	} else if t.format == "js" {
+		_, _ = io.WriteString(t.w, " ")
+	} else {
+		_, _ = io.WriteString(t.w, "\n")
+	}
+	t.last = time.Now()
+	if f, ok := t.w.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// finish writes the complete subtitle: the whole response, or the rest of
+// one already started (a WebVTT file without the header sent first).
+func (t *subtitleTrickle) finish(body []byte) {
+	if !t.started {
+		t.w.Header().Set("Content-Type", t.contentType())
+		t.w.WriteHeader(http.StatusOK)
+		_, _ = t.w.Write(body)
+		return
+	}
+	if t.format == "vtt" {
+		body = []byte(vttBody(string(body)))
+	}
+	_, _ = t.w.Write(body)
+}
+
+// vttBody is a WebVTT file without its header block.
+func vttBody(vtt string) string {
+	vtt = strings.ReplaceAll(strings.TrimPrefix(vtt, string(rune(0xFEFF))), "\r\n", "\n")
+	if !strings.HasPrefix(vtt, "WEBVTT") {
+		return vtt
+	}
+	if i := strings.Index(vtt, "\n\n"); i >= 0 {
+		return vtt[i+2:]
+	}
+	return ""
+}
+
+// vttToSRT converts WebVTT cues to SubRip (Stream.srt).
+func vttToSRT(vtt string) string {
+	var b strings.Builder
+	stamp := func(ticks int64) string {
+		ms := ticks / 10_000
+		return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3_600_000, ms/60_000%60, ms/1000%60, ms%1000)
+	}
+	for i, ev := range vttTrackEvents(vtt) {
+		fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", i+1, stamp(ev.StartPositionTicks), stamp(ev.EndPositionTicks), ev.Text)
+	}
+	return b.String()
 }

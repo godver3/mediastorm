@@ -81,8 +81,10 @@ func TestTextSubtitleDeliveryFollowsDeviceProfile(t *testing.T) {
 	if srt := subs[4]; srt.Codec != "subrip" || !strings.Contains(srt.DeliveryURL, "/Stream.vtt?") {
 		t.Errorf("SubRip = %q %q", srt.Codec, srt.DeliveryURL)
 	}
-	if pgs := subs[5]; pgs.DeliveryMethod != "Encode" || pgs.DeliveryURL != "" {
-		t.Errorf("PGS = %s %q, want burned in", pgs.DeliveryMethod, pgs.DeliveryURL)
+	// mediastorm cannot burn PGS in: a client that does not take it gets
+	// it dropped, not promised as Encode.
+	if pgs := subs[5]; pgs.DeliveryMethod != "Drop" || pgs.DeliveryURL != "" {
+		t.Errorf("PGS = %s %q, want dropped", pgs.DeliveryMethod, pgs.DeliveryURL)
 	}
 
 	h.srv.plays = newPlaySessions()

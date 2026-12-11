@@ -232,6 +232,9 @@ type playbackInfoRequest struct {
 	AllowAudioCopy      *bool           `json:"AllowAudioStreamCopy"`
 	IsPlayback          *bool           `json:"IsPlayback"`
 	DeviceProfile       json.RawMessage `json:"DeviceProfile"`
+	// subtitleQuoted: SubtitleStreamIndex came as a string (jellyfin-web's
+	// item details page sends its select value that way).
+	subtitleQuoted bool
 }
 
 func (s *Server) handlePlaybackInfo(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +270,7 @@ func (s *Server) handlePlaybackInfo(w http.ResponseWriter, r *http.Request) {
 	applyPlaybackInfoQuery(r, &req)
 
 	itemID := normalizeID(pathVar(r, "id"))
+	req.dropQuotedSubtitleOff()
 	s.clearStopped(p.Profile.ID, itemID) // started again after a stop
 	if v := requestedVersion(r); v != "" && req.MediaSourceID == "" {
 		// PlaybackInfo for a version item: the release on its item.

@@ -335,6 +335,9 @@ func mergeKaraokeCues(content string) string {
 }
 
 func stripLingeringSubtitleEscapes(content string, format string, sessionID string) string {
+	if format == "sup" {
+		return content // binary
+	}
 	if !strings.Contains(content, "\\h") {
 		return content
 	}

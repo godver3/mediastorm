@@ -350,6 +350,9 @@ func decodePlaybackInfoRequest(body []byte) playbackInfoRequest {
 		AllowAudioCopy:      boolField("AllowAudioStreamCopy"),
 		IsPlayback:          boolField("IsPlayback"),
 	}
+	if v, ok := field("SubtitleStreamIndex"); ok {
+		req.subtitleQuoted = strings.HasPrefix(strings.TrimSpace(string(v)), `"`)
+	}
 	if v, ok := field("DeviceProfile"); ok {
 		req.DeviceProfile = v
 	}
