@@ -98,6 +98,9 @@ type Server struct {
 	seriesCounts sync.Map // profile|series GUID -> seriesCount
 	states       userStateCache
 	proxies      []*net.IPNet
+	// capabilities holds what each token's client reported with
+	// Sessions/Capabilities (sessioncompat.go).
+	capabilities capabilityStore
 
 	// userConfigs holds the user configuration Jellyfin clients saved per
 	// profile (see userconfig.go).

@@ -228,8 +228,11 @@ func (s *Server) awaitPrequeue(ctx context.Context, p *principal, sess *playSess
 func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession, status *playback.PrequeueStatusResponse, req playbackInfoRequest) dto.MediaSourceInfo {
 	streams := mediaStreamsFromStatus(status)
 	probe := s.probeMedia(r.Context(), p, sess, status)
-	s.applyClientCaps(p, sess, req)
+	if !req.readOnly {
+		s.applyClientCaps(p, sess, req)
+	}
 	applyProbe(streams, probe)
+	describeStreams(streams, status, probe)
 	var runtime *int64
 	if status != nil && status.Duration > 0 {
 		runtime = int64Ptr(secondsToTicks(status.Duration))
@@ -267,10 +270,12 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 	// Without the stream's tracks the defaults above are placeholders: the
 	// stream starts on mediastorm's own pick, which the first report reveals.
 	tracksKnown := status != nil && len(status.AudioTracks) > 0
-	sess.mu.Lock()
-	sess.audioPick.handedOut(audio, fallbackAudio, audioFrom == "request", tracksKnown)
-	sess.subtitlePick.handedOut(subtitle, fallbackSubtitle, subtitleFrom == "request", tracksKnown)
-	sess.mu.Unlock()
+	if !req.readOnly {
+		sess.mu.Lock()
+		sess.audioPick.handedOut(audio, fallbackAudio, audioFrom == "request", tracksKnown)
+		sess.subtitlePick.handedOut(subtitle, fallbackSubtitle, subtitleFrom == "request", tracksKnown)
+		sess.mu.Unlock()
+	}
 	if trackLogs {
 		log.Printf("[jellyfin-bridge] tracks %s (%s): default audio=%s (%s) subtitle=%s (%s); available %s",
 			sess.ItemID, p.Client.Client, describeTrack(status, audio, true), audioFrom, describeTrack(status, subtitle, false), subtitleFrom, describeTracks(status))
@@ -295,7 +300,7 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 	// What keeps the client from playing the file as it is, and what the
 	// HLS stream may copy (see hlsOptions).
 	profile := parseClientProfile(req.DeviceProfile)
-	if profile != nil {
+	if profile != nil && !req.readOnly {
 		sess.mu.Lock()
 		sess.profile = req.DeviceProfile
 		sess.mu.Unlock()

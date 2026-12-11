@@ -235,6 +235,9 @@ type playbackInfoRequest struct {
 	// subtitleQuoted: SubtitleStreamIndex came as a string (jellyfin-web's
 	// item details page sends its select value that way).
 	subtitleQuoted bool
+	// readOnly: an informational PlaybackInfo describes the session's source
+	// without changing what the session learned (caps, picks, profile).
+	readOnly bool
 }
 
 func (s *Server) handlePlaybackInfo(w http.ResponseWriter, r *http.Request) {
@@ -268,9 +271,15 @@ func (s *Server) handlePlaybackInfo(w http.ResponseWriter, r *http.Request) {
 		req.MediaSourceID = queryValue(r, "MediaSourceId")
 	}
 	applyPlaybackInfoQuery(r, &req)
+	if len(req.DeviceProfile) == 0 {
+		req.DeviceProfile = s.capabilities.deviceProfile(capabilityKey(p))
+	}
 
 	itemID := normalizeID(pathVar(r, "id"))
 	req.dropQuotedSubtitleOff()
+	if req.informational() && s.informationalPlaybackInfo(w, r, p, itemID, req) {
+		return
+	}
 	s.clearStopped(p.Profile.ID, itemID) // started again after a stop
 	if v := requestedVersion(r); v != "" && req.MediaSourceID == "" {
 		// PlaybackInfo for a version item: the release on its item.

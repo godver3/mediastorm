@@ -67,7 +67,7 @@ func (u *userState) userData(key, itemID string, runtimeTicks int64) *dto.UserIt
 	}
 	if p, ok := u.progress[key]; ok && !p.HiddenFromContinueWatching {
 		pct := p.PercentWatched
-		if p.Position > 0 && pct < 90 {
+		if p.Position > 0 && pct < 90 && !belowResumeFloor(p.Position, pct) {
 			data.PlaybackPositionTicks = secondsToTicks(p.Position)
 			data.PlayedPercentage = floatPtr(pct)
 		}

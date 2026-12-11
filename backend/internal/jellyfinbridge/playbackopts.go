@@ -205,6 +205,11 @@ func (s *Server) copyLimits(ctx context.Context, p *principal, sess *playSession
 	sess.mu.Lock()
 	raw := sess.profile
 	sess.mu.Unlock()
+	if len(raw) == 0 {
+		// A stream opened without PlaybackInfo: the profile the client
+		// reported with its capabilities.
+		raw = s.capabilities.deviceProfile(capabilityKey(p))
+	}
 	profile := parseClientProfile(raw)
 	if profile == nil && opts.maxBitrate <= 0 {
 		return opts

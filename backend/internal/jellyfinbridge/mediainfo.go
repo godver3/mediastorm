@@ -43,15 +43,16 @@ type mediaProbe struct {
 		Interlaced     bool   `json:"interlaced"`
 	} `json:"videoStreams"`
 	AudioStreams []struct {
-		Index         int    `json:"index"`
-		CodecName     string `json:"codecName"`
-		Channels      int    `json:"channels"`
-		SampleRate    int    `json:"sampleRate"`
-		BitRate       int64  `json:"bitRate"`
-		ChannelLayout string `json:"channelLayout"`
-		Profile       string `json:"profile"`
-		Language      string `json:"language"`
-		Title         string `json:"title"`
+		Index         int            `json:"index"`
+		CodecName     string         `json:"codecName"`
+		Channels      int            `json:"channels"`
+		SampleRate    int            `json:"sampleRate"`
+		BitRate       int64          `json:"bitRate"`
+		ChannelLayout string         `json:"channelLayout"`
+		Profile       string         `json:"profile"`
+		Language      string         `json:"language"`
+		Title         string         `json:"title"`
+		Disposition   map[string]int `json:"disposition"`
 	} `json:"audioStreams"`
 	SubtitleStreams []struct {
 		Index       int            `json:"index"`
