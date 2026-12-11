@@ -223,6 +223,10 @@ type Service struct {
 	providerBreaker    *providerbreaker.Breaker
 	presets            QualityPresetProvider
 	titlePresets       TitlePresetProvider
+
+	// titleCollisions remembers which series share their name with another
+	// series of another year (title_collision.go).
+	titleCollisions titleCollisionCache
 }
 
 type searchCacheEntry struct {
@@ -998,6 +1002,15 @@ func episodeYearWithinTolerance(candidate, expected int) bool {
 // episode's air year, season premiere year, and verified mapped identity year
 // are valid and must not be treated as reboot conflicts.
 func applyEpisodeYearPriority(results []models.NZBResult, seriesYear, episodeAirYear int) {
+	applyEpisodeYearPriorityFor(results, seriesYear, episodeAirYear, false)
+}
+
+// applyEpisodeYearPriorityFor is applyEpisodeYearPriority for a series whose
+// name another series of another year shares (nameShared, see
+// title_collision.go). Then releases without a year are as suspect as ones
+// with a conflicting year: they are how the older series is named. Releases
+// naming a valid year (the series, season, air or mapped year) take precedence.
+func applyEpisodeYearPriorityFor(results []models.NZBResult, seriesYear, episodeAirYear int, nameShared bool) {
 	for i := range results {
 		delete(results[i].Attributes, "episodeYearPriority")
 	}
@@ -1019,6 +1032,15 @@ func applyEpisodeYearPriority(results []models.NZBResult, seriesYear, episodeAir
 		}
 		hasConflict = true
 		break
+	}
+	if nameShared {
+		for i := range results {
+			a := results[i].Attributes
+			if a["episodeYearMatch"] == "true" || a["episodeSeasonYearMatch"] == "true" || a["episodeMappedYearMatch"] == "true" || a["episodeAirYearMatch"] == "true" {
+				a["episodeYearPriority"] = "true"
+			}
+		}
+		return
 	}
 	if !hasConflict {
 		return
@@ -1346,6 +1368,10 @@ type SearchOptions struct {
 	// strips the preferences) for a source whose preset chain falls back to
 	// the simple ranking in the split search.
 	presetFallbackFilters *presetFallbackFilters
+
+	// seriesNameShared reports whether another series shares this one's name
+	// (title_collision.go); nil when not checked.
+	seriesNameShared func() bool
 
 	// Internal Newznab request controls used by the daily-show tiered search.
 	usenetSearchType      string
@@ -1689,6 +1715,7 @@ func (s *Service) demoScored(opts SearchOptions) []models.ScoredNZBResult {
 
 func (s *Service) Search(ctx context.Context, opts SearchOptions) ([]models.NZBResult, error) {
 	opts = withNZBIdentity(opts)
+	opts = s.withSeriesNameCheck(ctx, opts)
 	if s.demo != nil {
 		return s.demo.Results(opts.IMDBID, opts.Query, opts.MediaType), nil
 	}
@@ -1882,7 +1909,7 @@ func (s *Service) Search(ctx context.Context, opts SearchOptions) ([]models.NZBR
 	if expectedYear == 0 {
 		expectedYear = parsedQuery.Year
 	}
-	applyEpisodeYearPriority(aggregated, expectedYear, opts.EpisodeAirYear)
+	applyEpisodeYearPriorityFor(aggregated, expectedYear, opts.EpisodeAirYear, opts.nameShared())
 
 	// Check if ranking should be bypassed for AIOStreams-only mode
 	// Only bypass when: setting is enabled, AIOStreams is the only scraper, and no usenet results are mixed in
@@ -1962,6 +1989,7 @@ func (s *Service) Search(ctx context.Context, opts SearchOptions) ([]models.NZBR
 // When opts.IncludeFiltered is true, filtered results are appended after passed results.
 func (s *Service) SearchWithScoring(ctx context.Context, opts SearchOptions) ([]models.ScoredNZBResult, error) {
 	opts = withNZBIdentity(opts)
+	opts = s.withSeriesNameCheck(ctx, opts)
 	if s.demo != nil {
 		return s.demoScored(opts), nil
 	}
@@ -2075,7 +2103,7 @@ func (s *Service) SearchWithScoring(ctx context.Context, opts SearchOptions) ([]
 	if expectedYear == 0 {
 		expectedYear = debrid.ParseQueryWithYear(rawOpts.Query, rawOpts.Year).Year
 	}
-	applyEpisodeYearPriority(passedResults, expectedYear, rawOpts.EpisodeAirYear)
+	applyEpisodeYearPriorityFor(passedResults, expectedYear, rawOpts.EpisodeAirYear, rawOpts.nameShared())
 	passedIndex := 0
 	for i := range detailed {
 		if detailed[i].Passed {
@@ -2229,6 +2257,7 @@ type searchSplitOutcome struct {
 // both sources settle (only when neither failed and no source was incomplete).
 func (s *Service) SearchWithScoringSplit(ctx context.Context, opts SearchOptions) (usenetCh, debridCh <-chan ScoredSplitSearchResult) {
 	opts = withNZBIdentity(opts)
+	opts = s.withSeriesNameCheck(ctx, opts)
 	callNum := s.searchSplitCount.Add(1)
 	searchStart := time.Now()
 	log.Printf("[search-stats] SearchSplit #%d started (query=%q, mediaType=%q, user=%q, client=%q)",
@@ -2614,7 +2643,7 @@ func (s *Service) scoreSourceCandidates(opts SearchOptions, settings config.Sett
 			passedResults = append(passedResults, result.Result)
 		}
 	}
-	applyEpisodeYearPriority(passedResults, expectedYear, opts.EpisodeAirYear)
+	applyEpisodeYearPriorityFor(passedResults, expectedYear, opts.EpisodeAirYear, opts.nameShared())
 	passedIndex := 0
 	for i := range detailed {
 		if detailed[i].Passed {

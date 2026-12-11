@@ -4215,7 +4215,49 @@ func presetPreferenceBuckets(scored []models.ScoredNZBResult) ([]int, string) {
 	return buckets, indexer.PresetBreakdownCriterion
 }
 
+// prequeuePreferenceBuckets lets the releases the search gave precedence for
+// naming the series year (indexer episodeYearPriority: a namesake series or a
+// surviving conflicting year) race first. The quality buckets apply within
+// them and within the rest, so a higher-quality release of the other series
+// cannot win the race.
 func prequeuePreferenceBuckets(scored []models.ScoredNZBResult) ([]int, string) {
+	var prioritized, rest []int
+	for i, result := range scored {
+		if result.Attributes["episodeYearPriority"] == "true" {
+			prioritized = append(prioritized, i)
+		} else {
+			rest = append(rest, i)
+		}
+	}
+	if len(prioritized) == 0 || len(rest) == 0 {
+		return qualityPreferenceBuckets(scored)
+	}
+	buckets := make([]int, len(scored))
+	pick := func(indexes []int) []models.ScoredNZBResult {
+		out := make([]models.ScoredNZBResult, len(indexes))
+		for j, i := range indexes {
+			out[j] = scored[i]
+		}
+		return out
+	}
+	first, criterion := qualityPreferenceBuckets(pick(prioritized))
+	for j, i := range prioritized {
+		buckets[i] = first[j]
+	}
+	offset := prequeueBucketCount(first)
+	second, restCriterion := qualityPreferenceBuckets(pick(rest))
+	for j, i := range rest {
+		buckets[i] = offset + second[j]
+	}
+	if criterion == "" {
+		criterion = restCriterion
+	}
+	return buckets, criterion
+}
+
+// qualityPreferenceBuckets is prequeuePreferenceBuckets without the year
+// precedence.
+func qualityPreferenceBuckets(scored []models.ScoredNZBResult) ([]int, string) {
 	buckets := make([]int, len(scored))
 	if len(scored) < 2 {
 		return buckets, ""
