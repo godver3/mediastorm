@@ -215,6 +215,55 @@ const (
 // TLS port) would hang New and the connection for good. A var for tests.
 var handshakeTimeout = 15 * time.Second
 
+// warmConnections is how many connections per provider stay open without
+// traffic.
+const warmConnections = 2
+
+// Backoff between dials after failed connects or logins: v5 redials a warm
+// slot a second after it fails, which a wrong password or a closed account
+// would turn into a login every second for good. Vars for tests.
+var (
+	minLoginBackoff = 5 * time.Second
+	maxLoginBackoff = 5 * time.Minute
+)
+
+// loginGuard counts a provider's failed connects and logins in a row, and
+// makes the next dial wait the longer the more there were.
+type loginGuard struct {
+	failures atomic.Int32
+}
+
+func (g *loginGuard) failed() { g.failures.Add(1) }
+
+func (g *loginGuard) succeeded() { g.failures.Store(0) }
+
+func (g *loginGuard) backoff() time.Duration {
+	n := g.failures.Load()
+	if n <= 0 {
+		return 0
+	}
+	d := minLoginBackoff
+	for i := int32(1); i < n && d < maxLoginBackoff; i++ {
+		d *= 2
+	}
+	return min(d, maxLoginBackoff)
+}
+
+func (g *loginGuard) wait(ctx context.Context) error {
+	d := g.backoff()
+	if d == 0 {
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func v5Provider(pc ProviderConfig, name string) nntp.Provider {
 	host := pc.Host
 	if pc.Port > 0 {
@@ -227,7 +276,14 @@ func v5Provider(pc ProviderConfig, name string) nntp.Provider {
 		Connections:    pc.MaxConnections,
 		IdleTimeout:    pc.IdleTimeout,
 		ReconnectDelay: reconnectDelay,
-		Factory:        dialer(host, pc),
+		// A warm floor, as the v2 pool kept: without it every request that
+		// finds no idle connection (at the start of playback, after 10 s
+		// without traffic, or while the last connection drains a cancelled
+		// body) waits for a dial and login, about a second per provider.
+		// v5 redials these slots a second after a failure; the dialer backs
+		// off after failed logins instead (loginGuard).
+		MinConnections: min(warmConnections, pc.MaxConnections),
+		Factory:        dialer(host, pc, &loginGuard{}),
 	}
 	if pc.TLS {
 		// Unused while Factory is set, kept for v5's own reporting.
@@ -242,11 +298,15 @@ func tlsConfig(pc ProviderConfig) *tls.Config {
 
 // dialer opens a provider connection with handshakeTimeout on the dial, the
 // TLS handshake and the login that v5 runs on it next.
-func dialer(addr string, pc ProviderConfig) nntp.ConnFactory {
+func dialer(addr string, pc ProviderConfig, guard *loginGuard) nntp.ConnFactory {
 	return func(ctx context.Context) (net.Conn, error) {
+		if err := guard.wait(ctx); err != nil {
+			return nil, err
+		}
 		d := net.Dialer{Timeout: handshakeTimeout, KeepAlive: 30 * time.Second}
 		conn, err := d.DialContext(ctx, "tcp", addr)
 		if err != nil {
+			guard.failed()
 			return nil, err
 		}
 		if pc.TLS {
@@ -256,11 +316,12 @@ func dialer(addr string, pc ProviderConfig) nntp.ConnFactory {
 			cancel()
 			if err != nil {
 				_ = conn.Close()
+				guard.failed()
 				return nil, err
 			}
 			conn = tc
 		}
-		return newLoginConn(conn, handshakeTimeout)
+		return newLoginConn(conn, handshakeTimeout, guard)
 	}
 }
 
@@ -268,27 +329,55 @@ func dialer(addr string, pc ProviderConfig) nntp.ConnFactory {
 // v5 clears deadlines (a zero time) while it reads the login, which would
 // let a silent server block it forever; those clears are ignored until v5
 // sets its first real deadline, which it does for every request.
+//
+// It also tells the provider's loginGuard how the login went: v5 sets its
+// first real deadline only once logged in, while an error status or a
+// failed read before that is a failed login.
 type loginConn struct {
 	net.Conn
+	guard *loginGuard
 	mu    sync.Mutex
 	owned bool // v5 set a deadline of its own
+	// failed is set once this connection's login counted as failed.
+	failed bool
 }
 
-func newLoginConn(c net.Conn, timeout time.Duration) (net.Conn, error) {
+func newLoginConn(c net.Conn, timeout time.Duration, guard *loginGuard) (net.Conn, error) {
 	if err := c.SetDeadline(time.Now().Add(timeout)); err != nil {
 		_ = c.Close()
+		guard.failed()
 		return nil, err
 	}
-	return &loginConn{Conn: c}, nil
+	return &loginConn{Conn: c, guard: guard}, nil
 }
 
 func (c *loginConn) pass(t time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !t.IsZero() {
+	if !t.IsZero() && !c.owned {
 		c.owned = true
+		if !c.failed {
+			c.guard.succeeded()
+		}
 	}
 	return c.owned
+}
+
+// Read watches the login's replies: a 4xx or 5xx status (a full account,
+// a wrong password, service unavailable) or a failed read counts as a
+// failed login.
+func (c *loginConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.owned || c.failed {
+		return n, err
+	}
+	if err != nil || (n > 0 && (b[0] == '4' || b[0] == '5')) {
+		c.failed = true
+		c.guard.failed()
+	}
+	return n, err
 }
 
 func (c *loginConn) SetDeadline(t time.Time) error {
@@ -485,6 +574,9 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 			hooks.onMeta(m)
 		}
 	}
+	// Whether this attempt has to wait for v5 to dial a connection: a slow
+	// connect is not a silent provider (see the first-byte timeout below).
+	cold := canFailOver && p.mustDial(pr)
 	if canFailOver {
 		t := time.AfterFunc(firstByteTimeout, func() {
 			if !started.Load() {
@@ -535,7 +627,13 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 			pr.missing.Add(1)
 			pr.speed.recordMiss()
 			p.markOK(pr)
-		} else {
+		} else if !cold || !errors.Is(err, errFirstByteTimeout) {
+			// A first-byte timeout while still dialling fails over but is not
+			// counted against the provider. TCP connects sometimes take
+			// seconds, and with 10 s idle timeouts a lightly used provider
+			// dials for most requests, so counting these took healthy
+			// providers out of rotation. v5 keeps dialling in its own slot; a
+			// dial that fails comes back as an error and counts then.
 			res.down = p.markFailure(pr, err)
 		}
 		res.err = err
@@ -634,4 +732,20 @@ func (p *pool) Quit() {
 		}()
 	}
 	wg.Wait()
+}
+
+// mustDial reports whether pr has no open connection to spare for a request
+// that already holds one of its slots: v5 then dials before sending BODY.
+func (p *pool) mustDial(pr *provider) bool {
+	if pr.client == nil {
+		return false
+	}
+	p.mu.Lock()
+	others := pr.inUse - 1
+	p.mu.Unlock()
+	open := 0
+	for _, ps := range pr.client.Stats().Providers {
+		open += ps.ActiveConnections
+	}
+	return open <= others
 }

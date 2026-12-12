@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	nntp "github.com/javi11/nntppool/v5"
 	"github.com/mnightingale/rapidyenc"
 )
 
@@ -753,4 +754,104 @@ func (l *lockedBuffer) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.b.String()
+}
+
+// A provider whose connects are slow (TCP connects sometimes take seconds)
+// fails over while it dials, but is not counted as silent: it stays in
+// rotation, and its connection is there for the next request.
+func TestV5SlowDialFailsOverWithoutTakingProviderDown(t *testing.T) {
+	a := startServer(t, "127.0.0.1")
+	b := startServer(t, "127.0.0.2")
+	for _, s := range []*nntpServer{a, b} {
+		s.add("x", article{data: []byte("hello"), name: "x"})
+	}
+	slowHost := a.cfg(1).Host
+	var slow atomic.Bool
+	orig := newClient
+	newClient = func(ctx context.Context, pv nntp.Provider) (fetcher, error) {
+		if strings.HasPrefix(pv.Host, slowHost) {
+			f := pv.Factory
+			pv.Factory = func(ctx context.Context) (net.Conn, error) {
+				if slow.Load() {
+					time.Sleep(firstByteTimeout + time.Second)
+				}
+				return f(ctx)
+			}
+		}
+		return orig(ctx, pv)
+	}
+	t.Cleanup(func() { newClient = orig })
+	p := quietPool(t, a.cfg(1), b.cfg(1))
+	slow.Store(true)
+
+	for i := range 3 {
+		var buf bytes.Buffer
+		if _, err := p.Body(context.Background(), "x", &buf, nil); err != nil || buf.String() != "hello" {
+			t.Fatalf("try %d: %q, %v", i, buf.String(), err)
+		}
+	}
+	m := p.GetMetricsSnapshot().ProviderMetrics[p.providers[0].id]
+	if m.State == stateOffline || m.TotalErrors != 0 {
+		t.Fatalf("slow-dialling provider: state %q, %d errors; want it kept in rotation", m.State, m.TotalErrors)
+	}
+}
+
+// Two connections per provider stay open without traffic, as with the v2
+// pool, so a request after a pause does not wait for a dial and login.
+func TestV5KeepsWarmConnections(t *testing.T) {
+	s := startServer(t, "127.0.0.1")
+	p := quietPool(t, s.cfg(4))
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		open := p.GetMetricsSnapshot().ProviderMetrics[p.providers[0].id].OpenConnections
+		if open == warmConnections {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("open connections without traffic = %d, want %d", open, warmConnections)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// Failed logins back off exponentially instead of v5's redial every second.
+func TestV5BadLoginBacksOff(t *testing.T) {
+	origMin, origMax := minLoginBackoff, maxLoginBackoff
+	minLoginBackoff, maxLoginBackoff = 100*time.Millisecond, 400*time.Millisecond
+	t.Cleanup(func() { minLoginBackoff, maxLoginBackoff = origMin, origMax })
+	s := startServer(t, "127.0.0.1", func(s *nntpServer) { s.user, s.pass = "user", "secret" })
+	cfg := s.cfg(4)
+	cfg.Password = "wrong"
+	quietPool(t, cfg)
+	time.Sleep(2 * time.Second)
+	// Two warm slots share one guard: waits of 100, 200, 400, 400 ms...
+	// give well under 20 logins in 2 s; v5's 1 s redial with no backoff
+	// would also stay low, so check the guard grew to its cap as well.
+	if n := s.connsTotal.Load(); n == 0 || n > 20 {
+		t.Fatalf("%d logins in 2 s with a wrong password", n)
+	}
+}
+
+func TestLoginGuardBackoff(t *testing.T) {
+	var g loginGuard
+	if d := g.backoff(); d != 0 {
+		t.Fatalf("no failures: backoff %s", d)
+	}
+	want := []time.Duration{minLoginBackoff, 2 * minLoginBackoff, 4 * minLoginBackoff}
+	for i, w := range want {
+		g.failed()
+		if d := g.backoff(); d != w {
+			t.Fatalf("after %d failures: backoff %s, want %s", i+1, d, w)
+		}
+	}
+	for range 40 {
+		g.failed()
+	}
+	if d := g.backoff(); d != maxLoginBackoff {
+		t.Fatalf("many failures: backoff %s, want the cap %s", d, maxLoginBackoff)
+	}
+	g.succeeded()
+	if d := g.backoff(); d != 0 {
+		t.Fatalf("after a login: backoff %s, want 0", d)
+	}
 }

@@ -595,7 +595,7 @@ func TestEmptyMessageID(t *testing.T) {
 
 func TestV5ProviderSettings(t *testing.T) {
 	p := v5Provider(ProviderConfig{Host: "news.example", Port: 563, TLS: true, MaxConnections: 1, IdleTimeout: 10 * time.Second, Username: "u", Password: "p"}, "n")
-	if p.Host != "news.example:563" || p.Name != "n" || p.Connections != 1 || p.MinConnections != 0 || p.Factory == nil {
+	if p.Host != "news.example:563" || p.Name != "n" || p.Connections != 1 || p.MinConnections != 1 || p.Factory == nil {
 		t.Fatalf("provider = %+v", p)
 	}
 	if p.TLSConfig == nil || p.TLSConfig.ServerName != "news.example" {
@@ -604,7 +604,7 @@ func TestV5ProviderSettings(t *testing.T) {
 	if p.IdleTimeout != 10*time.Second || p.ReconnectDelay <= 0 || p.Auth.Username != "u" || p.Auth.Password != "p" {
 		t.Fatalf("provider = %+v", p)
 	}
-	if v6 := v5Provider(ProviderConfig{Host: "::1", Port: 119, MaxConnections: 4}, "n"); v6.Host != "[::1]:119" || v6.TLSConfig != nil {
+	if v6 := v5Provider(ProviderConfig{Host: "::1", Port: 119, MaxConnections: 4}, "n"); v6.Host != "[::1]:119" || v6.TLSConfig != nil || v6.MinConnections != warmConnections {
 		t.Fatalf("provider = %+v", v6)
 	}
 }

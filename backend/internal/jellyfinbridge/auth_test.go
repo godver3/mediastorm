@@ -140,7 +140,7 @@ func TestSignInReplacesTheDevicesOlderTokens(t *testing.T) {
 		t.Fatal("a sign-in without DeviceId signed out other sessions")
 	}
 }
-
+
 func TestConcurrentSignInsOnOneDeviceKeepATokenValid(t *testing.T) {
 	h := newHarness(t, config.JellyfinBridgeSettings{})
 	for round := 0; round < 20; round++ {
