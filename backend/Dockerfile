@@ -168,9 +168,9 @@ ARG JELLYFIN_FFMPEG_VERSION=7.1.4-3
 ARG JELLYFIN_FFMPEG_AMD64_SHA256=0cf62bc2423822c9ec7a38dbc8f526d9a58671bd01843daa7817ece35619fc1c
 # BtbN retains the final build of each month for two years; use that durable
 # release instead of a daily artifact that is pruned after 14 days.
-ARG BTBN_FFMPEG_RELEASE=autobuild-2026-07-31-14-10
-ARG BTBN_FFMPEG_ARM64_ARCHIVE=ffmpeg-N-125875-g5d4d3bdc61-linuxarm64-gpl.tar.xz
-ARG BTBN_FFMPEG_ARM64_SHA256=a38f9976ff6377ed0a1117ed726c580da968cc8a0e9dc1328297cc60673e6f92
+ARG BTBN_FFMPEG_RELEASE=autobuild-2026-11-30-12-45
+ARG BTBN_FFMPEG_ARM64_ARCHIVE=ffmpeg-N-129410-g7deb6639f9-linuxarm64-gpl.tar.xz
+ARG BTBN_FFMPEG_ARM64_SHA256=6845ae01fb79bd25224c27d63a201eff24888c7c59e7e533c6e4ce07da3fa8ea
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /out
@@ -205,7 +205,7 @@ RUN wget -q "https://ffmpeg.org/releases/ffmpeg-${COMSKIP_FFMPEG_VERSION}.tar.xz
 		--enable-decoder=h264,hevc,mpeg2video,mpeg1video,mp2,mp3,ac3,eac3,aac,aac_latm \
 		--enable-parser=h264,hevc,mpegvideo,mpegaudio,ac3,aac,aac_latm \
 	&& make -j"$(nproc)" && make install
-ARG COMSKIP_COMMIT=a140b6ac8bc8f596729e9052819affc779c3b377
+ARG COMSKIP_COMMIT=0b0785b320dc15a3cf497a7ed6731a930debee94
 RUN git clone --filter=blob:none https://github.com/erikkaashoek/Comskip /tmp/comskip \
 	&& cd /tmp/comskip && git checkout "${COMSKIP_COMMIT}" \
 	&& ./autogen.sh \
@@ -281,7 +281,7 @@ RUN ln -sf "$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -n 1)" /
 
 # Create Python virtual environment and install dependencies
 RUN python3 -m venv /.venv && \
-    /.venv/bin/pip install --no-cache-dir parsett==1.8.5 subliminal==2.6.0
+    /.venv/bin/pip install --no-cache-dir parsett==1.8.5 subliminal==2.8.0
 
 # Guard the compatibility contract and Dolby Vision feature set at image build
 # time. The driver-floor string is compiled into libavcodec by FFmpeg's NVENC
@@ -339,13 +339,13 @@ RUN wget -q "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}
 	&& test "$(/usr/local/bin/yt-dlp --version)" = "${YTDLP_VERSION}"
 
 # Install deno (JavaScript runtime required by yt-dlp for YouTube challenge solving)
-ARG DENO_VERSION=2.9.3
+ARG DENO_VERSION=2.9.9
 RUN if [ "$TARGETARCH" = "arm64" ]; then \
 		DENO_ARCH="aarch64-unknown-linux-gnu"; \
-		DENO_SHA256="753937db98a4b56cbbbd26e8f00eb4b789191a229afec93f74bcfa4e79bc2c8b"; \
+		DENO_SHA256="038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1"; \
 	else \
 		DENO_ARCH="x86_64-unknown-linux-gnu"; \
-		DENO_SHA256="8101865641cbede56f08ad19c0a67a87df84bce127fee0d3e3e1f7467717ffa6"; \
+		DENO_SHA256="96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909"; \
 	fi && \
 	wget -q "https://github.com/denoland/deno/releases/download/v${DENO_VERSION}/deno-${DENO_ARCH}.zip" -O /tmp/deno.zip \
 	&& echo "${DENO_SHA256}  /tmp/deno.zip" | sha256sum -c - \
