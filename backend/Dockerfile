@@ -4,7 +4,7 @@
 # Web client (web/), served at /watch. Its output is static and architecture
 # independent, so build it once on the native builder platform instead of per
 # target platform in multi-arch buildx jobs.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web-builder
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web-builder
 
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
@@ -219,7 +219,7 @@ RUN git clone --filter=blob:none https://github.com/erikkaashoek/Comskip /tmp/co
 # instead of mediastorm's Go HTTP client. Published self-contained so the final
 # image needs no .NET runtime; mediastorm supervises the process at runtime.
 # Cross-published from the native builder (output is per-RID, not emulated).
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS stealthproxy-build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS stealthproxy-build
 ARG TARGETARCH
 WORKDIR /src
 COPY backend/tools/stealthproxy/fpproxy.csproj .
