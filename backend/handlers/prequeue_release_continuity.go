@@ -171,10 +171,33 @@ func continuityTier(prev, candidate releaseFingerprint) int {
 // preferSameReleaseOrder stably reorders results so candidates continuing the
 // previous release come first (best tier first). Everything else keeps its
 // ranked order after them. It returns the number of matching candidates.
+//
+// When the search gave releases naming the series year precedence (another
+// series shares the name, or a conflicting year survived; see the indexer's
+// episodeYearPriority), only those are reordered and they stay ahead of the
+// rest: a remembered release of the namesake series, which names no year,
+// must not come back to the front.
 func preferSameReleaseOrder(results []models.NZBResult, prev releaseFingerprint) ([]models.NZBResult, int) {
 	if !prev.valid() || len(results) == 0 {
 		return results, 0
 	}
+	var prioritized, rest []models.NZBResult
+	for _, r := range results {
+		if r.Attributes["episodeYearPriority"] == "true" {
+			prioritized = append(prioritized, r)
+		} else {
+			rest = append(rest, r)
+		}
+	}
+	if len(prioritized) > 0 {
+		ordered, matched := continuityOrder(prioritized, prev)
+		return append(ordered, rest...), matched
+	}
+	return continuityOrder(results, prev)
+}
+
+// continuityOrder is preferSameReleaseOrder without the year precedence.
+func continuityOrder(results []models.NZBResult, prev releaseFingerprint) ([]models.NZBResult, int) {
 	buckets := make([][]models.NZBResult, 5)
 	for _, r := range results {
 		tier := continuityTier(prev, fingerprintRelease(r.Title))

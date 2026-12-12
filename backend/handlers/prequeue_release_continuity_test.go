@@ -100,3 +100,26 @@ func TestPreviousReleaseForDefaultsOff(t *testing.T) {
 		t.Fatal("continuity must be off when the setting is unset")
 	}
 }
+
+// A remembered release of a namesake series (no year in its name) must not
+// come back ahead of the releases the search preferred for naming the
+// series year; continuity applies among those.
+func TestPreferSameReleaseKeepsYearPriority(t *testing.T) {
+	prev := fingerprintRelease("Stolz.und.Vorurteil.S01E02.German.DD51.Synced.DL.720p.BD.x264-TVS")
+	year := map[string]string{"episodeYearPriority": "true"}
+	results := []models.NZBResult{
+		{Title: "Pride.and.Prejudice.2026.S01E03.German.DL.1080p.NF.WEB.H265-WAREZCX", Attributes: year},
+		{Title: "Stolz.und.Vorurteil.2026.S01E03.GERMAN.DL.720p.WEB.h264-SAUERKRAUT", Attributes: year},
+		{Title: "Stolz.und.Vorurteil.S01E03.German.DD51.Synced.DL.720p.BD.x264-TVS"},
+	}
+	got, matched := preferSameReleaseOrder(results, prev)
+	if matched != 0 || got[0].Title != results[0].Title || got[2].Title != results[2].Title {
+		t.Fatalf("order = %v, matched = %d", titles(got), matched)
+	}
+
+	prev = fingerprintRelease("Stolz.und.Vorurteil.2026.S01E02.GERMAN.DL.720p.WEB.h264-SAUERKRAUT")
+	got, matched = preferSameReleaseOrder(results, prev)
+	if matched != 1 || got[0].Title != results[1].Title || got[2].Title != results[2].Title {
+		t.Fatalf("continuity within the year group: order = %v, matched = %d", titles(got), matched)
+	}
+}

@@ -2953,3 +2953,38 @@ func TestPrequeuePreferenceBucketsFollowQualityPreset(t *testing.T) {
 		t.Fatalf("the proper must rank alone: %v", b)
 	}
 }
+
+// Releases naming the series year race before the namesake series' releases,
+// whatever their quality; the quality buckets apply within each group.
+func TestPrequeuePreferenceBucketsKeepYearPriority(t *testing.T) {
+	preset := func(title string, quality int64, year bool) models.ScoredNZBResult {
+		r := models.ScoredNZBResult{NZBResult: models.NZBResult{Title: title}, ScoreBreakdown: []models.ScoreBreakdownItem{
+			{Criterion: indexer.PresetBreakdownCriterion},
+			{Criterion: indexer.PresetQualityCriterion, RankValue: quality},
+		}}
+		if year {
+			r.Attributes = map[string]string{"episodeYearPriority": "true"}
+		}
+		return r
+	}
+	scored := []models.ScoredNZBResult{
+		preset("Show.2026.S01E03.1080p.WEB-A", 15, true),
+		preset("Show.2026.S01E03.1080p.WEB-B", 15, true),
+		preset("Show.2026.S01E03.720p.WEB-C", 10, true),
+		preset("Show.S01E03.1080p.BluRay-OLD", 20, false),
+		preset("Show.S01E03.720p.BluRay-OLD", 12, false),
+	}
+	buckets, criterion := prequeuePreferenceBuckets(scored)
+	if criterion != indexer.PresetBreakdownCriterion {
+		t.Fatalf("criterion = %q", criterion)
+	}
+	if want := []int{0, 0, 1, 2, 3}; !reflect.DeepEqual(buckets, want) {
+		t.Fatalf("buckets = %v, want %v", buckets, want)
+	}
+	for i := range scored {
+		scored[i].Attributes = nil
+	}
+	if b, _ := prequeuePreferenceBuckets(scored); !reflect.DeepEqual(b, []int{1, 1, 3, 0, 2}) {
+		t.Fatalf("without year priority quality decides: %v", b)
+	}
+}
