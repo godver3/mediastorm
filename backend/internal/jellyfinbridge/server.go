@@ -90,6 +90,10 @@ type Server struct {
 	states       userStateCache
 	proxies      []*net.IPNet
 
+	// userConfigs holds the user configuration Jellyfin clients saved per
+	// profile (see userconfig.go).
+	userConfigs *prefsStore
+
 	httpSrv *http.Server
 	udp     *discoveryResponder
 
@@ -138,6 +142,11 @@ func New(deps Deps, cfg config.JellyfinBridgeSettings) *Server {
 		msKey:     randomBytes(32),
 		states:    userStateCache{entries: map[string]userStateEntry{}},
 	}
+	configPath := ""
+	if deps.CacheDir != "" {
+		configPath = filepath.Join(deps.CacheDir, "jellyfin_bridge", "user_config.json")
+	}
+	s.userConfigs = newNamedPrefsStore(configPath, "user configuration", 1)
 	for _, cidr := range cfg.TrustedProxies {
 		cidr = strings.TrimSpace(cidr)
 		if !strings.Contains(cidr, "/") {
@@ -221,7 +230,7 @@ func (s *Server) Handler() http.Handler {
 	s.routes(r)
 	r.NotFoundHandler = http.HandlerFunc(s.notFound)
 	r.MethodNotAllowedHandler = http.HandlerFunc(s.notFound)
-	return s.cors(s.accessLog(s.webClient(lowercasePath(r))))
+	return s.withBasePath(s.cors(s.accessLog(s.webClient(lowercasePath(r)))))
 }
 
 // Start begins listening. It returns once the listener is bound; serving
@@ -240,6 +249,7 @@ func (s *Server) Start() error {
 		s.ids.close()
 		s.prefs.close()
 		s.tracks.close()
+		s.userConfigs.close()
 		return fmt.Errorf("jellyfin bridge listen on %s: %w", addr, err)
 	}
 	s.httpSrv = &http.Server{
@@ -295,6 +305,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.ids.close()
 	s.prefs.close()
 	s.tracks.close()
+	s.userConfigs.close()
 	s.started = false
 	return err
 }

@@ -64,6 +64,7 @@ var jellyfinBridgeFields = []map[string]any{
 	{"key": "serverName", "type": "text", "group": "Connection", "label": "Server Name", "description": "Name shown in Jellyfin apps."},
 	{"key": "udpDiscovery", "type": "boolean", "group": "Connection", "label": "LAN Discovery", "description": "Answer Jellyfin server discovery broadcasts on UDP port 7359."},
 	{"key": "trustedProxies", "type": "tags", "group": "Connection", "label": "Trusted Proxies", "description": "Reverse proxy addresses or CIDRs (e.g. 172.18.0.0/16) whose X-Forwarded-For header is trusted for per-client login limits, comma-separated. Loopback is always trusted."},
+	{"key": "baseUrl", "type": "text", "group": "Connection", "label": "Base URL", "placeholder": "/jellyfin", "description": "Path prefix for a reverse proxy that serves the bridge under a subpath without removing it (e.g. https://example.com/jellyfin). Jellyfin apps then connect to that address including the prefix; the bridge keeps answering without it as well. Leave empty when the bridge has an address of its own."},
 	{"key": "showUserList", "type": "boolean", "group": "Sign-in", "warning": true, "label": "Show Profile List", "description": "Security warning: think this through before turning it on. Lists every profile as account/profile (e.g. \"household/Anna\") on the Jellyfin sign-in screen to anyone who can reach the bridge port, so the account login names are public and only the password is left to guess. Use it only on a LAN or behind a VPN with people you trust, never when the port is reachable from the internet. Off, users type account/profile (or the profile name) or use Quick Connect."},
 	{"key": "allowPinLogin", "type": "boolean", "group": "Sign-in", "label": "Allow PIN Login", "description": "Accept a profile's PIN alone as the Jellyfin password. Weaker than the account password: a 4-digit PIN is easy to guess. With Enforce Profile PINs on and this off, PIN-locked profiles sign in with the account password followed by the PIN."},
 	{"key": "quickConnect", "type": "boolean", "group": "Sign-in", "label": "Quick Connect", "description": "Let a signed-in user approve another device (e.g. a TV) by entering the code it shows, instead of typing the password on the TV."},
@@ -171,6 +172,12 @@ func (a *JellyfinBridgeAdmin) Put(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	in.TrustedProxies = proxies
+	baseURL, ok := config.NormalizeJellyfinBaseURL(in.BaseURL)
+	if !ok {
+		writeBridgeError(w, http.StatusBadRequest, "base URL must be a path such as /jellyfin (letters, digits, - _ . ~) that does not start with one of the bridge's own paths (/web, /users, /items, ...)")
+		return
+	}
+	in.BaseURL = baseURL
 
 	wasActive := false
 	if err := a.cfg.Update(func(s *config.Settings) error {

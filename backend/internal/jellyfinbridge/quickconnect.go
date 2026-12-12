@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"novastream/internal/jellyfinbridge/dto"
-	"novastream/models"
 )
 
 // Quick Connect lets a device without a keyboard (a TV) sign in: it shows a
@@ -248,16 +247,12 @@ func (s *Server) handleAuthenticateWithQuickConnect(w http.ResponseWriter, r *ht
 		return
 	}
 	userAgent := strings.TrimSpace(strings.Join([]string{req.Client.Client, req.Client.Version, req.Client.Device}, " "))
-	session, err := s.deps.Sessions.CreateScopedWithResource(account.ID, account.IsMaster, "Jellyfin: "+userAgent, s.clientIP(r), bridgeTokenTTL, models.SessionScopeJellyfin, profile.ID)
+	session, err := s.issueToken(account, profile, req.Client, userAgent, s.clientIP(r))
 	if err != nil {
 		log.Printf("[jellyfin-bridge] create session: %v", err)
 		writeError(w, http.StatusInternalServerError, "Could not create session")
 		return
 	}
 	log.Printf("[jellyfin-bridge] %q signed in as profile %q via quick connect (client %s %s)", account.Username, profile.Name, req.Client.Client, req.Client.Device)
-	writeJSON(w, http.StatusOK, dto.AuthenticationResult{
-		User:        s.userDto(profile),
-		AccessToken: session.Token,
-		ServerID:    s.serverID,
-	})
+	writeJSON(w, http.StatusOK, s.authenticationResult(r, session, profile, req.Client))
 }

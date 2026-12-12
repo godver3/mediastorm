@@ -2388,6 +2388,10 @@ type JellyfinBridgeSettings struct {
 	// X-Forwarded-For header identifies the real client (loopback is always
 	// trusted). Needed for per-client login limits behind a Docker proxy.
 	TrustedProxies []string `json:"trustedProxies,omitempty"`
+	// BaseURL is Jellyfin's "BaseUrl": a path prefix such as "/jellyfin"
+	// for a reverse proxy that serves the bridge under a subpath without
+	// stripping it. The bridge answers with and without it.
+	BaseURL string `json:"baseUrl,omitempty"`
 	// PlaybackInfoWaitSeconds bounds how long PlaybackInfo blocks on stream resolution.
 	PlaybackInfoWaitSeconds int  `json:"playbackInfoWaitSeconds,omitempty"`
 	UDPDiscovery            bool `json:"udpDiscovery"`

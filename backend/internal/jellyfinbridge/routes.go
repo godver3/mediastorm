@@ -51,8 +51,8 @@ func (s *Server) routes(r *mux.Router) {
 	h("/users/me", auth(s.handleMe), get)
 	h("/users", auth(s.handleUsers), get)
 	h("/users/{uid}", auth(s.handleUserByID), get)
-	h("/users/{uid}/configuration", auth(noContent), post)
-	h("/users/configuration", auth(noContent), post)
+	h("/users/{uid}/configuration", auth(s.handleSetUserConfiguration), post)
+	h("/users/configuration", auth(s.handleSetUserConfiguration), post)
 	h("/sessions", auth(s.handleSessions), get)
 	h("/sessions/logout", auth(s.handleLogout), post)
 	h("/sessions/capabilities", auth(noContent), post)
@@ -162,7 +162,7 @@ func (s *Server) routes(r *mux.Router) {
 	h("/system/configuration/{key}", auth(emptyObject), get)
 	h("/localization/options", auth(emptyArray), get)
 	h("/localization/countries", auth(emptyArray), get)
-	h("/localization/cultures", auth(emptyArray), get)
+	h("/localization/cultures", auth(s.handleCultures), get)
 
 	// Playback.
 	h("/items/{id}/playbackinfo", auth(s.handlePlaybackInfo), get, post)

@@ -45,7 +45,7 @@ func (d *discoveryResponder) serve(s *Server) {
 			continue
 		}
 		reply, _ := json.Marshal(map[string]any{
-			"Address":         fmt.Sprintf("http://%s:%d", localIPFor(addr.IP), s.cfg.Port),
+			"Address":         fmt.Sprintf("http://%s:%d%s", localIPFor(addr.IP), s.cfg.Port, s.basePath()),
 			"Id":              s.serverID,
 			"Name":            s.settings().ServerName,
 			"EndpointAddress": nil,

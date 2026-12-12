@@ -209,18 +209,60 @@ func (s *Server) handleAuthenticateByName(w http.ResponseWriter, r *http.Request
 	if userAgent == "" {
 		userAgent = r.UserAgent()
 	}
-	session, err := s.deps.Sessions.CreateScopedWithResource(account.ID, account.IsMaster, "Jellyfin: "+userAgent, ip, bridgeTokenTTL, models.SessionScopeJellyfin, profile.ID)
+	session, err := s.issueToken(account, profile, info, userAgent, ip)
 	if err != nil {
 		log.Printf("[jellyfin-bridge] create session: %v", err)
 		writeError(w, http.StatusInternalServerError, "Could not create session")
 		return
 	}
 	log.Printf("[jellyfin-bridge] %q signed in as profile %q (client %s %s)", account.Username, profile.Name, info.Client, info.Device)
-	writeJSON(w, http.StatusOK, dto.AuthenticationResult{
+	writeJSON(w, http.StatusOK, s.authenticationResult(r, session, profile, info))
+}
+
+// deviceClientID is the session ClientID of a Jellyfin device: the client
+// ID mediastorm already sees for it (X-Client-ID of in-process calls), whose
+// prefix keeps Jellyfin DeviceIds apart from the IDs of mediastorm's apps.
+func deviceClientID(deviceID string) string {
+	if deviceID = strings.TrimSpace(deviceID); deviceID == "" {
+		return ""
+	}
+	return "jellyfin-" + deviceID
+}
+
+// issueToken creates the bridge session for a sign-in and, like Jellyfin,
+// signs out the profile's older sessions on the same device (DeviceId as
+// sent with the sign-in), so reinstalls and repeated sign-ins do not leave
+// valid year-long tokens behind. Without a DeviceId nothing is revoked.
+func (s *Server) issueToken(account models.Account, profile models.User, client clientInfo, userAgent, ip string) (models.Session, error) {
+	clientID := deviceClientID(client.DeviceID)
+	if clientID == "" {
+		return s.deps.Sessions.CreateScopedWithResource(account.ID, account.IsMaster, "Jellyfin: "+userAgent, ip, bridgeTokenTTL, models.SessionScopeJellyfin, profile.ID)
+	}
+	session, err := s.deps.Sessions.CreateScopedForClient(account.ID, account.IsMaster, "Jellyfin: "+userAgent, ip, bridgeTokenTTL, models.SessionScopeJellyfin, profile.ID, clientID)
+	if err != nil {
+		return models.Session{}, err
+	}
+	n, err := s.deps.Sessions.RevokeScopedForClient(models.SessionScopeJellyfin, profile.ID, clientID, session.CreatedAt)
+	if n > 0 {
+		log.Printf("[jellyfin-bridge] signed out %d older session(s) of profile %q on device %q", n, profile.Name, client.Device)
+	}
+	if err != nil {
+		log.Printf("[jellyfin-bridge] signing out older sessions of profile %q on device %q: %v", profile.Name, client.Device, err)
+	}
+	return session, nil
+}
+
+// authenticationResult is the answer to a successful sign-in, with the new
+// session as Jellyfin reports it.
+func (s *Server) authenticationResult(r *http.Request, session models.Session, profile models.User, client clientInfo) dto.AuthenticationResult {
+	client.Token = session.Token
+	info := s.sessionInfo(r, &principal{Session: session, Profile: profile, Client: client})
+	return dto.AuthenticationResult{
 		User:        s.userDto(profile),
+		SessionInfo: &info,
 		AccessToken: session.Token,
 		ServerID:    s.serverID,
-	})
+	}
 }
 
 func (s *Server) userDto(profile models.User) dto.UserDto {
@@ -240,7 +282,7 @@ func (s *Server) userDto(profile models.User) dto.UserDto {
 		EnableAutoLogin:           false,
 		LastLoginDate:             &now,
 		LastActivityDate:          &now,
-		Configuration:             defaultUserConfiguration(),
+		Configuration:             s.userConfiguration(profile),
 		Policy:                    s.userPolicy(profile),
 	}
 }
@@ -351,7 +393,11 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 // handleSessions returns the caller's own session. jellyfin-web reads it to
 // populate the remote-control menu and its playback info overlay.
 func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
-	p := principalFrom(r)
+	writeJSON(w, http.StatusOK, []dto.SessionInfoDto{s.sessionInfo(r, principalFrom(r))})
+}
+
+// sessionInfo describes a principal's session as Jellyfin's SessionInfoDto.
+func (s *Server) sessionInfo(r *http.Request, p *principal) dto.SessionInfoDto {
 	info := dto.SessionInfoDto{
 		ID:                       deriveID("session", p.Session.Token),
 		UserID:                   s.userID(p.Profile),
@@ -371,7 +417,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		PlayState:                dto.PlayerStateInfo{RepeatMode: "RepeatNone", PlaybackOrder: "Default"},
 	}
 	s.fillNowPlaying(r.Context(), p, &info)
-	writeJSON(w, http.StatusOK, []dto.SessionInfoDto{info})
+	return info
 }
 
 // loginLimiter throttles login attempts per key (client network and each

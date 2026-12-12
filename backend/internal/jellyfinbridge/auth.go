@@ -20,8 +20,13 @@ type clientInfo struct {
 	Token    string
 }
 
-// parseAuthorization parses `MediaBrowser Client="x", Device="y", Token="z"`.
-// Values may be quoted and URL-encoded (the Kotlin SDK encodes them).
+// parseAuthorization parses `MediaBrowser Client="x", Device="y", Token="z"`
+// (scheme MediaBrowser or Emby) the way Jellyfin does: a quote opens or
+// closes a value, a comma outside quotes ends it, backslashes are ordinary
+// characters (the legacy web client sends device names unescaped), and
+// values are URL-decoded (the Kotlin SDK encodes them). Keys match in their
+// exact case first, as Jellyfin's lookup does, then in any case; of several
+// equal keys the last counts, as in Jellyfin.
 func parseAuthorization(header string) (clientInfo, bool) {
 	header = strings.TrimSpace(header)
 	if header == "" {
@@ -36,83 +41,114 @@ func parseAuthorization(header string) (clientInfo, bool) {
 	default:
 		return clientInfo{}, false
 	}
-	var info clientInfo
-	for _, part := range splitAuthParams(rest) {
+	params := authParams(rest)
+	return clientInfo{
+		Client:   params.get("Client"),
+		Device:   params.get("Device"),
+		DeviceID: params.get("DeviceId"),
+		Version:  params.get("Version"),
+		Token:    params.get("Token"),
+	}, true
+}
+
+type authParam struct{ key, value string }
+
+type authParamList []authParam
+
+// get returns the last value of key in its exact case, else the last value
+// of key in any case.
+func (l authParamList) get(key string) string {
+	for i := len(l) - 1; i >= 0; i-- {
+		if l[i].key == key {
+			return l[i].value
+		}
+	}
+	for i := len(l) - 1; i >= 0; i-- {
+		if strings.EqualFold(l[i].key, key) {
+			return l[i].value
+		}
+	}
+	return ""
+}
+
+// authParams splits `key=value, key="quoted, value"` into its parts. Parts
+// without "=" are skipped, as Jellyfin does.
+func authParams(s string) authParamList {
+	var parts []string
+	start, quoted := 0, false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			quoted = !quoted
+		case ',':
+			if !quoted {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, s[start:])
+
+	var params authParamList
+	for _, part := range parts {
 		key, value, ok := strings.Cut(part, "=")
-		if !ok {
+		key = strings.TrimSpace(key)
+		if !ok || key == "" {
 			continue
 		}
-		key = strings.TrimSpace(key)
 		value = strings.Trim(strings.TrimSpace(value), `"`)
 		if decoded, err := url.QueryUnescape(value); err == nil {
 			value = decoded
 		}
-		switch strings.ToLower(key) {
-		case "client":
-			info.Client = value
-		case "device":
-			info.Device = value
-		case "deviceid":
-			info.DeviceID = value
-		case "version":
-			info.Version = value
-		case "token":
-			info.Token = value
-		}
+		params = append(params, authParam{key: key, value: value})
 	}
-	return info, true
+	return params
 }
 
-// splitAuthParams splits on commas that are not inside quotes.
-func splitAuthParams(s string) []string {
-	var parts []string
-	var b strings.Builder
-	inQuotes := false
-	for _, r := range s {
-		switch {
-		case r == '"':
-			inQuotes = !inQuotes
-			b.WriteRune(r)
-		case r == ',' && !inQuotes:
-			parts = append(parts, b.String())
-			b.Reset()
-		default:
-			b.WriteRune(r)
+// fill sets the fields info lacks from other.
+func (info *clientInfo) fill(other clientInfo) {
+	for _, f := range []struct{ dst, src *string }{
+		{&info.Client, &other.Client},
+		{&info.Device, &other.Device},
+		{&info.DeviceID, &other.DeviceID},
+		{&info.Version, &other.Version},
+		{&info.Token, &other.Token},
+	} {
+		if *f.dst == "" {
+			*f.dst = *f.src
 		}
 	}
-	if b.Len() > 0 {
-		parts = append(parts, b.String())
+}
+
+// identityHeader reads one of the separate X-Emby-* identity headers, which
+// Emby-style clients may send URL-encoded.
+func identityHeader(r *http.Request, name string) string {
+	value := strings.TrimSpace(r.Header.Get(name))
+	if decoded, err := url.PathUnescape(value); err == nil {
+		value = decoded
 	}
-	return parts
+	return value
 }
 
 // requestClientInfo collects client identity and the access token from every
-// place Jellyfin clients put them.
+// place Jellyfin and Emby clients put them: the Authorization header, then
+// X-Emby-Authorization, the separate X-Emby-* headers and the query.
 func requestClientInfo(r *http.Request) clientInfo {
 	info, _ := parseAuthorization(r.Header.Get("Authorization"))
 	if alt, ok := parseAuthorization(r.Header.Get("X-Emby-Authorization")); ok {
-		if info.Client == "" {
-			info.Client = alt.Client
-		}
-		if info.Device == "" {
-			info.Device = alt.Device
-		}
-		if info.DeviceID == "" {
-			info.DeviceID = alt.DeviceID
-		}
-		if info.Version == "" {
-			info.Version = alt.Version
-		}
-		if info.Token == "" {
-			info.Token = alt.Token
-		}
+		info.fill(alt)
 	}
-	if info.Token == "" {
-		info.Token = strings.TrimSpace(r.Header.Get("X-Emby-Token"))
+	token := strings.TrimSpace(r.Header.Get("X-Emby-Token"))
+	if token == "" {
+		token = strings.TrimSpace(r.Header.Get("X-MediaBrowser-Token"))
 	}
-	if info.Token == "" {
-		info.Token = strings.TrimSpace(r.Header.Get("X-MediaBrowser-Token"))
-	}
+	info.fill(clientInfo{
+		Client:   identityHeader(r, "X-Emby-Client"),
+		Device:   identityHeader(r, "X-Emby-Device-Name"),
+		DeviceID: identityHeader(r, "X-Emby-Device-Id"),
+		Version:  identityHeader(r, "X-Emby-Client-Version"),
+		Token:    token,
+	})
 	if info.Token == "" {
 		q := r.URL.Query()
 		for _, key := range []string{"ApiKey", "api_key", "apiKey", "apikey", "token"} {

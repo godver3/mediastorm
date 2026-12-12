@@ -42,6 +42,7 @@ type Service struct {
 	path                        string
 	store                       *datastore.DataStore
 	sessionReader               sessionReader
+	sessionDeleter              sessionDeleter
 	sessions                    map[string]models.Session
 	sessionDuration             time.Duration
 	watchPartyPlaybackValidator WatchPartyPlaybackValidator
@@ -51,6 +52,10 @@ type Service struct {
 
 type sessionReader interface {
 	Get(context.Context, string) (*models.Session, error)
+}
+
+type sessionDeleter interface {
+	Delete(context.Context, string) error
 }
 
 // useDB returns true when the service is backed by PostgreSQL.
@@ -65,6 +70,7 @@ func NewServiceWithStore(store *datastore.DataStore, defaultDuration time.Durati
 	svc := &Service{
 		store:           store,
 		sessionReader:   store.Sessions(),
+		sessionDeleter:  store.Sessions(),
 		sessions:        make(map[string]models.Session),
 		sessionDuration: defaultDuration,
 
@@ -220,6 +226,53 @@ func (s *Service) RevokeAllForClient(clientID string) int {
 		_ = s.saveLocked()
 	}
 	return len(tokens)
+}
+
+// CreateScopedForClient generates a scoped session bound to a resource and to
+// the device that requested it.
+func (s *Service) CreateScopedForClient(accountID string, isMaster bool, userAgent, ipAddress string, duration time.Duration, scope, scopeResource, clientID string) (models.Session, error) {
+	if scope == models.SessionScopeStream && strings.HasPrefix(scopeResource, watchPartyPlaybackResourcePrefix) {
+		return models.Session{}, ErrInvalidToken
+	}
+	return s.createScopedWithResource(accountID, isMaster, userAgent, ipAddress, duration, scope, scopeResource, clientID)
+}
+
+// RevokeScopedForClient invalidates the sessions of one scope, resource and
+// device created before createdBefore: a device that signs in again replaces
+// its older tokens instead of collecting them. A concurrent sign-in from the
+// same device is newer and stays valid. A session whose deletion from the
+// database fails stays in place and is reported in the error.
+func (s *Service) RevokeScopedForClient(scope, scopeResource, clientID string, createdBefore time.Time) (int, error) {
+	clientID = strings.TrimSpace(clientID)
+	if scope == "" || clientID == "" {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var errs []error
+	revoked := 0
+	for token, session := range s.sessions {
+		if session.Scope != scope || session.ScopeResource != scopeResource || session.ClientID != clientID || !session.CreatedAt.Before(createdBefore) {
+			continue
+		}
+		if s.sessionDeleter != nil {
+			if err := s.sessionDeleter.Delete(context.Background(), token); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+		}
+		delete(s.sessions, token)
+		revoked++
+	}
+	if s.sessionDeleter == nil && revoked > 0 {
+		// The file is rewritten as a whole, so a failed save is caught up by
+		// the next one; the tokens are invalid in memory already.
+		if err := s.saveLocked(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return revoked, errors.Join(errs...)
 }
 
 // GetSessionsForClient returns all active sessions bound to an app device.

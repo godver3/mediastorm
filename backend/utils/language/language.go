@@ -134,6 +134,16 @@ var nameToCode = map[string]string{
 	"multi":      "mul", // Multi-language
 }
 
+// bibliographicCodes maps the ISO 639-2/B codes of further languages whose
+// B and T codes differ to their T codes. Jellyfin clients store the T code
+// (slk, isl, fas) while Matroska tracks are tagged with the B code (slo,
+// ice, per); both normalize to the T code.
+var bibliographicCodes = map[string]string{
+	"alb": "sqi", "arm": "hye", "baq": "eus", "bur": "mya", "geo": "kat",
+	"ice": "isl", "mac": "mkd", "may": "msa", "mao": "mri", "per": "fas",
+	"slo": "slk", "tib": "bod", "wel": "cym",
+}
+
 // NormalizeToCode converts any language format (emoji flag, name, or ISO code) to ISO code.
 // Returns empty string if the language cannot be identified.
 func NormalizeToCode(lang string) string {
@@ -157,10 +167,18 @@ func NormalizeToCode(lang string) string {
 	case "ger":
 		return "deu"
 	}
+	if code, ok := bibliographicCodes[lowerLang]; ok {
+		return code
+	}
 	if len(lowerLang) == 3 {
 		// Verify it's a known code by checking if it's in codeToEmojis
 		if _, ok := codeToEmojis[lowerLang]; ok {
 			return lowerLang
+		}
+		for _, code := range bibliographicCodes {
+			if code == lowerLang {
+				return code
+			}
 		}
 	}
 

@@ -2355,6 +2355,8 @@ func main() {
 				current, err := cfgManager.Load()
 				return err == nil && current.Security.EnforceProfilePins
 			},
+			PlaybackLanguages:    bridgePlaybackLanguages(cfgManager, userSettingsService),
+			SetPlaybackLanguages: bridgeSetPlaybackLanguages(userSettingsService),
 			Handlers: jellyfinbridge.Handlers{
 				Prequeue:          prequeueHandler.Prequeue,
 				PrequeueStatus:    prequeueHandler.GetStatus,

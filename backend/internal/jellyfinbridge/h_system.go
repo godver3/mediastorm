@@ -11,7 +11,7 @@ import (
 
 func (s *Server) publicSystemInfo(r *http.Request) dto.PublicSystemInfo {
 	return dto.PublicSystemInfo{
-		LocalAddress:           requestBaseURL(r),
+		LocalAddress:           s.requestBaseURL(r),
 		ServerName:             s.settings().ServerName,
 		Version:                ServerVersion,
 		ProductName:            productName,
@@ -80,18 +80,32 @@ func (s *Server) handleBitrateTest(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// requestBaseURL reconstructs the externally visible base URL of the bridge.
-func requestBaseURL(r *http.Request) string {
+// requestBaseURL reconstructs the externally visible base URL of the bridge,
+// with the configured base path. X-Forwarded-Proto and X-Forwarded-Host
+// count only from loopback or a trusted proxy (like X-Forwarded-For in
+// clientIP); otherwise any client could have its own address reported back.
+func (s *Server) requestBaseURL(r *http.Request) string {
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	if proto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); proto != "" {
-		scheme = proto
-	}
 	host := r.Host
-	if fwd := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); fwd != "" {
-		host = fwd
+	if s.fromTrustedProxy(r) {
+		switch proto := strings.ToLower(lastForwarded(r, "X-Forwarded-Proto")); proto {
+		case "http", "https":
+			scheme = proto
+		}
+		if fwd := lastForwarded(r, "X-Forwarded-Host"); fwd != "" && !strings.ContainsAny(fwd, "/\\@ ") {
+			host = fwd
+		}
 	}
-	return scheme + "://" + host
+	return scheme + "://" + host + s.basePath()
+}
+
+// lastForwarded is the rightmost value of a forwarding header: the one the
+// trusted proxy in front of the bridge added (as clientIP does with
+// X-Forwarded-For); values to its left came from further away.
+func lastForwarded(r *http.Request, name string) string {
+	values := strings.Split(strings.Join(r.Header.Values(name), ","), ",")
+	return strings.TrimSpace(values[len(values)-1])
 }
