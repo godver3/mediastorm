@@ -27,7 +27,7 @@ func TestEpisodeNumberingWithProviderKeysAndCachedMetadata(t *testing.T) {
 					return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 				})}
 				svc := &Service{client: newTVDBClient(tc.tvdbKey, "eng", httpc, 24), tmdb: newTMDBClient(tc.tmdbKey, "eng", httpc, cache), cache: cache, idCache: newFileCache(t.TempDir(), 168), inflightRequests: make(map[string]*inflightRequest)}
-				details := models.SeriesDetails{Title: models.Title{ID: "tvdb:series:423075", TVDBID: 423075, TMDBID: 207468, IMDBID: "tt21975436", Name: "Kaiju No 8", Backdrop: &models.Image{URL: "test"}, Logo: &models.Image{URL: "test", Width: 10, Height: 10}, Credits: &models.Credits{}, Genres: []string{"Anime"}, Certification: "TV-14"}, EpisodeTMDBEnriched: true, Seasons: []models.SeriesSeason{{Number: 2, EpisodeCount: 1, Episodes: []models.SeriesEpisode{{SeasonNumber: 2, EpisodeNumber: 1, Name: "Episode"}}}}}
+				details := models.SeriesDetails{Title: models.Title{ID: "tvdb:series:423075", TVDBID: 423075, TMDBID: 207468, IMDBID: "tt21975436", Name: "Kaiju No 8", Backdrop: &models.Image{URL: "test"}, Logo: &models.Image{URL: "test", Width: 10, Height: 10}, Credits: &models.Credits{Crew: []models.CrewMember{}}, Genres: []string{"Anime"}, Certification: "TV-14"}, EpisodeTMDBEnriched: true, Seasons: []models.SeriesSeason{{Number: 2, EpisodeCount: 1, Episodes: []models.SeriesEpisode{{SeasonNumber: 2, EpisodeNumber: 1, Name: "Episode"}}}}}
 				if tc.mismatch {
 					details.Title.TMDBID = 999
 				}

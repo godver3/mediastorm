@@ -3,6 +3,7 @@ package jellyfinbridge
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,12 +28,14 @@ type titleInfo struct {
 	ExternalIDs    map[string]string
 	Poster         string
 	Backdrop       string
+	Backdrops      []string // further backdrops (Backdrop is the first)
 	Logo           string
 	Genres         []string
 	RuntimeMinutes int
 	Certification  string
 	ReleaseDate    string
 	Rating         float64
+	CriticRating   float64 // Rotten Tomatoes, 0-100
 	Status         string
 	Network        string // series network, when the metadata knows it
 	AddedAt        time.Time
@@ -64,6 +67,7 @@ func titleFromMetadata(t models.Title) titleInfo {
 	if t.Backdrop != nil {
 		info.Backdrop = t.Backdrop.URL
 	}
+	info.Backdrops = extraBackdrops(info.Backdrop, t.Backdrops)
 	if t.Logo != nil {
 		info.Logo = t.Logo.URL
 	}
@@ -71,6 +75,11 @@ func titleFromMetadata(t models.Title) titleInfo {
 		if rating.Max > 0 && (rating.Source == "imdb" || rating.Source == "tmdb") {
 			info.Rating = rating.Value / rating.Max * 10
 			break
+		}
+	}
+	for _, rating := range t.Ratings {
+		if rating.Source == "tomatoes" && rating.Max > 0 && rating.Value > 0 {
+			info.CriticRating = rating.Value / rating.Max * 100
 		}
 	}
 	return info
@@ -153,6 +162,7 @@ func (t titleInfo) context() refContext {
 		ExternalIDs: t.ExternalIDs,
 		Poster:      t.Poster,
 		Backdrop:    t.Backdrop,
+		Backdrops:   t.Backdrops,
 		Logo:        t.Logo,
 	}
 }
@@ -174,6 +184,7 @@ func titleFromRef(ref itemRef) titleInfo {
 		ExternalIDs: titleLevelIDs(mediaidentity.MergeExternalIDs(externalIDsFromSource(mediaType, ref.Source), ref.Ctx.ExternalIDs)),
 		Poster:      ref.Ctx.Poster,
 		Backdrop:    ref.Ctx.Backdrop,
+		Backdrops:   ref.Ctx.Backdrops,
 		Logo:        ref.Ctx.Logo,
 	}
 }
@@ -187,6 +198,9 @@ type userState struct {
 	favorites map[string]bool
 	progress  map[string]models.PlaybackProgress
 	watched   map[string]bool
+	// watchedAt is when a watched row was marked (LastPlayedDate for
+	// titles watched elsewhere, e.g. synced from Trakt).
+	watchedAt map[string]time.Time
 
 	seriesOnce sync.Once
 	series     *seriesWatch
@@ -207,6 +221,7 @@ type userStateEntry struct {
 	favorites map[string]bool
 	progress  map[string]models.PlaybackProgress
 	watched   map[string]bool
+	watchedAt map[string]time.Time
 }
 
 type userStateCache struct {
@@ -247,6 +262,7 @@ func (u *userState) load() {
 		if e, ok := u.s.states.entries[u.profileID]; ok && time.Since(e.at) < userStateTTL {
 			u.s.states.mu.Unlock()
 			u.favorites, u.progress, u.watched, u.gen = e.favorites, e.progress, e.watched, e.gen
+			u.watchedAt = e.watchedAt
 			return
 		}
 		u.gen = u.s.states.gen[u.profileID]
@@ -259,13 +275,14 @@ func (u *userState) load() {
 			// Written meanwhile: what this load read may be stale, so it is
 			// used for this request only.
 			if u.s.states.gen[u.profileID] == u.gen {
-				u.s.states.entries[u.profileID] = userStateEntry{at: time.Now(), favorites: u.favorites, progress: u.progress, watched: u.watched, gen: u.gen}
+				u.s.states.entries[u.profileID] = userStateEntry{at: time.Now(), favorites: u.favorites, progress: u.progress, watched: u.watched, watchedAt: u.watchedAt, gen: u.gen}
 			}
 			u.s.states.mu.Unlock()
 		}()
 		u.favorites = map[string]bool{}
 		u.progress = map[string]models.PlaybackProgress{}
 		u.watched = map[string]bool{}
+		u.watchedAt = map[string]time.Time{}
 		if u.s.deps.Watchlist != nil {
 			if items, err := u.s.deps.Watchlist.List(u.profileID); err == nil {
 				for _, wi := range items {
@@ -288,6 +305,9 @@ func (u *userState) load() {
 				if h.Watched {
 					for _, key := range historyKeys(h.MediaType, h.ItemID, h.ExternalIDs, h.SeasonNumber, h.EpisodeNumber) {
 						u.watched[key] = true
+						if h.WatchedAt.After(u.watchedAt[key]) {
+							u.watchedAt[key] = h.WatchedAt
+						}
 					}
 				}
 			}
@@ -341,7 +361,7 @@ func progressKey(mediaType, itemID string, ext map[string]string) string {
 
 func (u *userState) userData(key, itemID string, runtimeTicks int64) *dto.UserItemData {
 	u.load()
-	data := &dto.UserItemData{Key: key, ItemID: itemID, IsFavorite: u.favorites[key]}
+	data := &dto.UserItemData{Key: key, ItemID: itemID, IsFavorite: u.favorites[key] || u.isFavoriteID(itemID)}
 	if u.watched[key] {
 		data.Played = true
 		data.PlayCount = 1
@@ -358,6 +378,13 @@ func (u *userState) userData(key, itemID string, runtimeTicks int64) *dto.UserIt
 		}
 		updated := p.UpdatedAt.UTC()
 		data.LastPlayedDate = &updated
+	}
+	// Titles watched without playback through mediastorm (marked, or synced
+	// from Trakt) have no progress row; their watch date is the last play.
+	// mediastorm keeps no play count, so a watched title counts once.
+	if at := u.watchedAt[key]; !at.IsZero() && (data.LastPlayedDate == nil || at.After(*data.LastPlayedDate)) {
+		at = at.UTC()
+		data.LastPlayedDate = &at
 	}
 	return data
 }
@@ -408,6 +435,7 @@ func (s *Server) titleItem(u *userState, t titleInfo) dto.BaseItemDto {
 	// tags must describe what the image endpoint actually serves from it.
 	if ref, ok := s.ids.get(id); ok {
 		t.Poster, t.Backdrop, t.Logo = ref.Ctx.Poster, ref.Ctx.Backdrop, ref.Ctx.Logo
+		t.Backdrops = ref.Ctx.Backdrops
 	}
 	item := dto.BaseItemDto{
 		Name:           t.Name,
@@ -442,7 +470,15 @@ func (s *Server) titleItem(u *userState, t titleInfo) dto.BaseItemDto {
 	if t.Rating > 0 {
 		item.CommunityRating = floatPtr(float64(int(t.Rating*10)) / 10)
 	}
+	if t.CriticRating > 0 {
+		item.CriticRating = floatPtr(math.Round(t.CriticRating))
+	}
 	s.imageFields(&item, t.Poster, t.Backdrop, t.Logo)
+	if t.Backdrop != "" {
+		for _, b := range t.Backdrops {
+			item.BackdropImageTags = append(item.BackdropImageTags, imageTag(b))
+		}
+	}
 	item.PrimaryImageAspectRatio = floatPtr(2.0 / 3.0)
 	var runtime int64
 	if t.RuntimeMinutes > 0 {
@@ -621,6 +657,7 @@ func (s *Server) seasonItem(u *userState, series seriesRef, season models.Series
 	if u != nil {
 		item.UserData = &dto.UserItemData{Key: seasonSource(series.Src, season.Number), ItemID: id}
 		s.seasonPlayState(u, series, season, item.UserData)
+		item.UserData.IsFavorite = u.isFavoriteID(id)
 	}
 	return item
 }
@@ -905,6 +942,27 @@ func titleLevelIDs(ext map[string]string) map[string]string {
 			continue
 		}
 		out[key] = value
+	}
+	return out
+}
+
+// maxExtraBackdrops bounds the further backdrops kept per title (each is a
+// URL in the shared ID index).
+const maxExtraBackdrops = 4
+
+// extraBackdrops lists a title's backdrops after the first, without
+// repeats.
+func extraBackdrops(first string, images []models.Image) []string {
+	var out []string
+	seen := map[string]bool{first: true}
+	for _, img := range images {
+		if img.URL == "" || seen[img.URL] {
+			continue
+		}
+		seen[img.URL] = true
+		if out = append(out, img.URL); len(out) >= maxExtraBackdrops {
+			break
+		}
 	}
 	return out
 }

@@ -135,7 +135,7 @@ func TestWarmReleasedEpisodeCountUsesTMDBWhenTVDBIsUnconfigured(t *testing.T) {
 			TMDBID:        10,
 			IMDBID:        "tt1234567",
 			Certification: "TV-PG",
-			Credits:       &models.Credits{},
+			Credits:       &models.Credits{Crew: []models.CrewMember{}},
 		},
 		Seasons: []models.SeriesSeason{
 			{Number: 1, Episodes: []models.SeriesEpisode{

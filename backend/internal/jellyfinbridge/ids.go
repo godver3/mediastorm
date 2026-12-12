@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -83,6 +84,7 @@ type refContext struct {
 	SeriesPoster   string            `json:"sp,omitempty"` // parent artwork, separate from a season poster or episode still
 	SeasonOrdering string            `json:"so,omitempty"`
 	Backdrop       string            `json:"b,omitempty"`
+	Backdrops      []string          `json:"bs,omitempty"` // further backdrops of a title
 	Logo           string            `json:"l,omitempty"`
 	Thumb          string            `json:"th,omitempty"`
 	ProfileID      string            `json:"pr,omitempty"`
@@ -223,6 +225,9 @@ func fillContext(base, in refContext) refContext {
 	fill(&out.SeriesPoster, in.SeriesPoster)
 	fill(&out.SeasonOrdering, in.SeasonOrdering)
 	fill(&out.Backdrop, in.Backdrop)
+	if len(out.Backdrops) == 0 {
+		out.Backdrops = in.Backdrops
+	}
 	fill(&out.Logo, in.Logo)
 	fill(&out.Thumb, in.Thumb)
 	fill(&out.ProfileID, in.ProfileID)
@@ -255,15 +260,44 @@ func fillContext(base, in refContext) refContext {
 	return out
 }
 
+// get looks a GUID up. A ref that is looked up stays in the index (flush
+// drops refs unseen for maxRefAge).
 func (s *idStore) get(id string) (itemRef, bool) {
 	id = normalizeID(id)
 	if id == "" {
 		return itemRef{}, false
 	}
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	ref, ok := s.refs[id]
+	s.mu.RUnlock()
+	if ok && ref.Seen > 0 && time.Now().Unix()-ref.Seen > 86400 {
+		s.touch(id)
+	}
 	return ref, ok
+}
+
+// touch marks a ref as seen now, at most once a day per ref.
+func (s *idStore) touch(id string) {
+	now := time.Now().Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ref, ok := s.refs[id]; ok && ref.Seen > 0 && now-ref.Seen > 86400 {
+		ref.Seen = now
+		s.refs[id] = ref
+		s.dirty = s.dirty || ref.Kind != refProgram
+	}
+}
+
+// each calls fn for every stored ref of a kind until fn returns false. fn
+// runs under the store's read lock and must not call back into the store.
+func (s *idStore) each(kind string, fn func(id string, ref itemRef) bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for id, ref := range s.refs {
+		if ref.Kind == kind && !fn(id, ref) {
+			return
+		}
+	}
 }
 
 func mergeContext(base, in refContext) refContext {
@@ -312,6 +346,9 @@ func mergeContext(base, in refContext) refContext {
 	if in.Backdrop != "" {
 		out.Backdrop = in.Backdrop
 	}
+	if len(in.Backdrops) > 0 {
+		out.Backdrops = in.Backdrops
+	}
 	if in.Logo != "" {
 		out.Logo = in.Logo
 	}
@@ -334,7 +371,7 @@ func contextEqual(a, b refContext) bool {
 	if a.Name != b.Name || a.Year != b.Year || a.TitleID != b.TitleID || a.SeriesName != b.SeriesName ||
 		a.Season != b.Season || a.Episode != b.Episode || a.Poster != b.Poster || a.SeriesPoster != b.SeriesPoster || a.SeasonOrdering != b.SeasonOrdering || a.Backdrop != b.Backdrop ||
 		a.Logo != b.Logo || a.Thumb != b.Thumb || a.ProfileID != b.ProfileID || a.ViewKey != b.ViewKey ||
-		a.Extra != b.Extra || len(a.ExternalIDs) != len(b.ExternalIDs) {
+		a.Extra != b.Extra || len(a.ExternalIDs) != len(b.ExternalIDs) || !slices.Equal(a.Backdrops, b.Backdrops) {
 		return false
 	}
 	for k, v := range a.ExternalIDs {

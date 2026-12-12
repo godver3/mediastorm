@@ -217,7 +217,7 @@ func TestBatchSeriesEndpointsAcceptTMDBOnlySeriesWithoutTVDBMapping(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := cache.set(cacheKey("tmdb", "credits", "v2", "eng", "series", "230"), models.Credits{}); err != nil {
+	if err := cache.set(cacheKey("tmdb", "credits", "v3", "eng", "series", "230"), models.Credits{Crew: []models.CrewMember{}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := cache.set(cacheKey("tmdb", "tv", "content_rating", "v1", "230"), ""); err != nil {
@@ -265,7 +265,7 @@ func TestSeriesDetailsLiteReverseResolvesLegacyTVDBIdentityThroughTMDB(t *testin
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := cache.set(cacheKey("tmdb", "credits", "v2", "eng", "series", "1396"), models.Credits{}); err != nil {
+	if err := cache.set(cacheKey("tmdb", "credits", "v3", "eng", "series", "1396"), models.Credits{Crew: []models.CrewMember{}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := cache.set(cacheKey("tmdb", "tv", "content_rating", "v1", "1396"), "TV-MA"); err != nil {
@@ -608,8 +608,8 @@ func TestGetMovieDetailsFromTMDBHydratesLogoOnFreshResponse(t *testing.T) {
 		t.Fatalf("seed releases cache: %v", err)
 	}
 	if err := cache.set(
-		cacheKey("tmdb", "credits", "v2", "en", "movie", strconv.FormatInt(tmdbID, 10)),
-		models.Credits{},
+		cacheKey("tmdb", "credits", "v3", "en", "movie", strconv.FormatInt(tmdbID, 10)),
+		models.Credits{Crew: []models.CrewMember{}},
 	); err != nil {
 		t.Fatalf("seed credits cache: %v", err)
 	}

@@ -85,6 +85,29 @@ func (p *prefsStore) set(key string, value json.RawMessage) bool {
 	return true
 }
 
+// remove deletes a document.
+func (p *prefsStore) remove(key string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.data[key]; ok {
+		delete(p.data, key)
+		p.dirty = true
+	}
+}
+
+// withPrefix returns the documents whose keys start with prefix.
+func (p *prefsStore) withPrefix(prefix string) map[string]json.RawMessage {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := map[string]json.RawMessage{}
+	for k, v := range p.data {
+		if strings.HasPrefix(k, prefix) {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 func (p *prefsStore) flush() {
 	if p.path == "" {
 		return

@@ -304,6 +304,13 @@ type tmdbCreditsResponse struct {
 		Order       int    `json:"order"`
 		ProfilePath string `json:"profile_path"`
 	} `json:"cast"`
+	Crew []struct {
+		ID          int64  `json:"id"`
+		Name        string `json:"name"`
+		Job         string `json:"job"`
+		Department  string `json:"department"`
+		ProfilePath string `json:"profile_path"`
+	} `json:"crew"`
 }
 
 // tmdbAggregateCreditsResponse is for TV shows using /aggregate_credits endpoint
@@ -318,6 +325,17 @@ type tmdbAggregateCreditsResponse struct {
 			EpisodeCount int    `json:"episode_count"`
 		} `json:"roles"`
 	} `json:"cast"`
+	Crew []struct {
+		ID                int64  `json:"id"`
+		Name              string `json:"name"`
+		Department        string `json:"department"`
+		ProfilePath       string `json:"profile_path"`
+		TotalEpisodeCount int    `json:"total_episode_count"`
+		Jobs              []struct {
+			Job          string `json:"job"`
+			EpisodeCount int    `json:"episode_count"`
+		} `json:"jobs"`
+	} `json:"crew"`
 }
 
 type tmdbReleaseCountry struct {
@@ -2528,6 +2546,47 @@ const tmdbCastLimit = 30
 // tmdbCastLimit was raised; entries holding exactly that many are refreshed.
 const legacyTMDBCastLimit = 8
 
+// Crew kept per title: the jobs clients show as directors, writers and
+// producers, at most tmdbCrewPerJob per job and tmdbCrewLimit in all.
+const (
+	tmdbCrewLimit  = 20
+	tmdbCrewPerJob = 5
+)
+
+// tmdbCrewJobs are the crew jobs kept (TMDB job titles).
+var tmdbCrewJobs = map[string]bool{
+	"Director": true, "Screenplay": true, "Writer": true, "Story": true,
+	"Teleplay": true, "Novel": true, "Producer": true, "Executive Producer": true,
+}
+
+// crewCollector keeps the wanted crew in TMDB's order, without repeats.
+type crewCollector struct {
+	members []models.CrewMember
+	seen    map[string]bool
+	perJob  map[string]int
+}
+
+func newCrewCollector() *crewCollector {
+	// Members is never nil: an empty list marks credits fetched with crew.
+	return &crewCollector{members: []models.CrewMember{}, seen: map[string]bool{}, perJob: map[string]int{}}
+}
+
+func (c *crewCollector) add(id int64, name, job, department, profilePath string) {
+	name, job = strings.TrimSpace(name), strings.TrimSpace(job)
+	key := fmt.Sprintf("%d|%s", id, job)
+	if id <= 0 || name == "" || !tmdbCrewJobs[job] || c.seen[key] || c.perJob[job] >= tmdbCrewPerJob || len(c.members) >= tmdbCrewLimit {
+		return
+	}
+	c.seen[key] = true
+	c.perJob[job]++
+	member := models.CrewMember{ID: id, Name: name, Job: job, Department: strings.TrimSpace(department)}
+	if profilePath != "" {
+		member.ProfilePath = profilePath
+		member.ProfileURL = fmt.Sprintf("%s/%s%s", tmdbImageBaseURL, tmdbProfileSize, profilePath)
+	}
+	c.members = append(c.members, member)
+}
+
 // fetchCredits retrieves cast information from TMDB for movies or TV shows,
 // returning the top tmdbCastLimit billed cast members with profile images.
 func (c *tmdbClient) fetchCredits(ctx context.Context, mediaType string, tmdbID int64) (*models.Credits, error) {
@@ -2585,7 +2644,11 @@ func (c *tmdbClient) fetchMovieCredits(ctx context.Context, tmdbID int64) (*mode
 		cast = append(cast, member)
 	}
 
-	return &models.Credits{Cast: cast}, nil
+	crew := newCrewCollector()
+	for _, cm := range payload.Crew {
+		crew.add(cm.ID, cm.Name, cm.Job, cm.Department, cm.ProfilePath)
+	}
+	return &models.Credits{Cast: cast, Crew: crew.members}, nil
 }
 
 func (c *tmdbClient) fetchTVCredits(ctx context.Context, tmdbID int64) (*models.Credits, error) {
@@ -2629,7 +2692,16 @@ func (c *tmdbClient) fetchTVCredits(ctx context.Context, tmdbID int64) (*models.
 		cast = append(cast, member)
 	}
 
-	return &models.Credits{Cast: cast}, nil
+	// A series credits a director or writer per episode; the most credited
+	// come first.
+	sort.SliceStable(payload.Crew, func(i, j int) bool { return payload.Crew[i].TotalEpisodeCount > payload.Crew[j].TotalEpisodeCount })
+	crew := newCrewCollector()
+	for _, cm := range payload.Crew {
+		for _, job := range cm.Jobs {
+			crew.add(cm.ID, cm.Name, job.Job, cm.Department, cm.ProfilePath)
+		}
+	}
+	return &models.Credits{Cast: cast, Crew: crew.members}, nil
 }
 
 // fetchTVShowTotalEpisodes fetches the total number of episodes for a TV show (cached)

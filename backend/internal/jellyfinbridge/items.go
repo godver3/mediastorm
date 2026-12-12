@@ -43,6 +43,7 @@ type itemQuery struct {
 	Studios      []string
 	SeriesStatus []string
 	Years        []string
+	itemFilters
 }
 
 func parseItemQuery(r *http.Request) itemQuery {
@@ -54,7 +55,7 @@ func parseItemQuery(r *http.Request) itemQuery {
 		IDs:          queryList(r, "Ids"),
 		Filters:      queryList(r, "Filters"),
 		SortBy:       queryList(r, "SortBy"),
-		SortOrder:    queryValue(r, "SortOrder"),
+		SortOrder:    strings.Join(queryList(r, "SortOrder"), ","),
 		StartIndex:   parseIntDefault(queryValue(r, "StartIndex"), 0),
 		Limit:        parseIntDefault(queryValue(r, "Limit"), 0),
 		NameStarts:   queryValue(r, "NameStartsWith"),
@@ -65,6 +66,8 @@ func parseItemQuery(r *http.Request) itemQuery {
 		StudioIDs:    queryList(r, "StudioIds"),
 		SeriesStatus: queryList(r, "SeriesStatus"),
 		Years:        queryList(r, "Years"),
+		Studios:      splitPipes(queryList(r, "Studios")),
+		itemFilters:  parseItemFilters(r),
 	}
 	q.Recursive, _ = queryBool(r, "Recursive")
 	if v, ok := queryBool(r, "IsFavorite"); ok {
@@ -105,10 +108,17 @@ func splitPipes(values []string) []string {
 }
 
 func (q itemQuery) wants(kind string) bool {
-	if len(q.ExcludeTypes) > 0 && containsFold(q.ExcludeTypes, kind) {
+	if len(q.ExcludeTypes) > 0 && typeListHas(q.ExcludeTypes, kind) {
 		return false
 	}
-	return len(q.IncludeTypes) == 0 || containsFold(q.IncludeTypes, kind)
+	return len(q.IncludeTypes) == 0 || typeListHas(q.IncludeTypes, kind)
+}
+
+// typeListHas reports whether an item type list names kind. Clients ask for
+// guide programmes as LiveTvProgram (BaseItemKind), which are items of type
+// Program.
+func typeListHas(list []string, kind string) bool {
+	return containsFold(list, kind) || (kind == dto.KindProgram && containsFold(list, "LiveTvProgram"))
 }
 
 // wantsTitles reports whether a query could return movies/series at all.
@@ -139,6 +149,9 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 // queryItems answers an /Items query (before sorting and paging).
 func (s *Server) queryItems(ctx context.Context, p *principal, q itemQuery) []dto.BaseItemDto {
 	u := s.newUserState(p.Profile.ID)
+	if q.Unsupported != "" {
+		return nil // a filter nothing can be shown to match
+	}
 	if len(q.GenreIDs) > 0 {
 		names := s.resolveGenreIDs(q.GenreIDs)
 		if len(names) == 0 {
@@ -185,6 +198,7 @@ func (s *Server) queryItems(ctx context.Context, p *principal, q itemQuery) []dt
 		if q.wants(dto.KindTvChannel) && len(q.IncludeTypes) > 0 {
 			out = append(out, s.searchChannels(ctx, p, q.SearchTerm)...)
 		}
+		out = append(out, s.searchOthers(ctx, p, u, q)...)
 		return s.filterItems(u, q, out)
 	}
 
@@ -211,6 +225,22 @@ func (s *Server) queryItems(ctx context.Context, p *principal, q itemQuery) []dt
 					out = append(out, s.titleItem(u, t))
 				}
 			}
+		}
+		// Favourites the bridge keeps (favorites.go): episodes and seasons
+		// like any item, people, studios and genres when asked for by type.
+		var kinds []string
+		for _, k := range [][2]string{{dto.KindEpisode, refEpisode}, {dto.KindSeason, refSeason}} {
+			if q.wants(k[0]) {
+				kinds = append(kinds, k[1])
+			}
+		}
+		for _, k := range [][2]string{{kindPerson, refPerson}, {"Studio", refStudio}, {"Genre", refGenre}} {
+			if typeListHas(q.IncludeTypes, k[0]) {
+				kinds = append(kinds, k[1])
+			}
+		}
+		if len(kinds) > 0 {
+			out = append(out, s.favoriteItems(ctx, p, u, kinds...)...)
 		}
 		return s.filterItems(u, q, out)
 	}
@@ -262,6 +292,10 @@ func (s *Server) childrenOf(ctx context.Context, p *principal, u *userState, q i
 			}
 			return s.listFolders(p.Profile)
 		case viewLiveTV:
+			// Searching within Live TV finds channels and programmes.
+			if q.SearchTerm != "" {
+				return append(s.searchChannels(ctx, p, q.SearchTerm), s.searchPrograms(ctx, p, q.SearchTerm)...)
+			}
 			return s.channelItems(ctx, p, true)
 		case viewRecordings:
 			term := strings.ToLower(strings.TrimSpace(q.SearchTerm))
@@ -309,6 +343,9 @@ func (s *Server) childrenOf(ctx context.Context, p *principal, u *userState, q i
 		out := make([]dto.BaseItemDto, 0, len(titles))
 		for _, t := range titles {
 			out = append(out, s.titleItem(u, t))
+		}
+		if q.expandsSeries() {
+			return s.withSeriesEpisodes(ctx, u, out)
 		}
 		return out
 	case refSeries:
@@ -484,6 +521,32 @@ func (s *Server) seriesEpisodes(ctx context.Context, u *userState, series series
 	return out
 }
 
+// seriesEpisodesWithSpecials lists every aired episode of a series, specials
+// included, as Jellyfin's /Shows/{id}/Episodes does without a season: a
+// special started with queueing (StartItemId) or asked for its neighbours
+// (AdjacentTo) must be in the list. Specials follow the regular seasons, so
+// playing the series from the top still starts with its first episode.
+func (s *Server) seriesEpisodesWithSpecials(ctx context.Context, u *userState, series seriesRef) []dto.BaseItemDto {
+	details, err := s.seriesDetails(ctx, series.Info, series.Ordering)
+	if err != nil || details == nil {
+		return nil
+	}
+	series = s.refreshSeries(series, details.Title)
+	var regular, specials []dto.BaseItemDto
+	for _, sn := range details.Seasons {
+		s.seasonItem(nil, series, sn)
+		for _, ep := range airedEpisodes(sn.Episodes) {
+			item := s.episodeItem(u, series, episodeFromMetadata(ep))
+			if sn.Number == 0 {
+				specials = append(specials, item)
+			} else {
+				regular = append(regular, item)
+			}
+		}
+	}
+	return append(regular, specials...)
+}
+
 // filterItems applies type, favorite, played, genre and name filters.
 func (s *Server) filterItems(u *userState, q itemQuery, items []dto.BaseItemDto) []dto.BaseItemDto {
 	out := items[:0:0]
@@ -516,6 +579,9 @@ func (s *Server) filterItems(u *userState, q itemQuery, items []dto.BaseItemDto)
 			continue
 		}
 		if len(q.SeriesStatus) > 0 && item.Type == dto.KindSeries && !containsFold(q.SeriesStatus, item.Status) {
+			continue
+		}
+		if !q.itemFilters.match(item) {
 			continue
 		}
 		out = append(out, item)
@@ -558,40 +624,177 @@ func (s *Server) page(items []dto.BaseItemDto, q itemQuery) dto.QueryResult[dto.
 	return dto.NewQueryResult(items[start:end], total, start)
 }
 
+// sortItems sorts by every SortBy key in turn, as Jellyfin does. order is a
+// comma-separated SortOrder list matched to the keys by position; keys past
+// its end take its first entry (Ascending when empty).
 func sortItems(items []dto.BaseItemDto, sortBy []string, order string) {
 	if len(sortBy) == 0 {
 		return
 	}
-	desc := strings.EqualFold(order, "Descending")
-	primary := strings.ToLower(sortBy[0])
-	if primary == "random" {
-		rand.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
-		return
-	}
-	less := func(a, b dto.BaseItemDto) bool {
-		switch primary {
-		case "datecreated", "datelastcontentadded":
-			return timeOf(a.DateCreated).Before(timeOf(b.DateCreated))
-		case "premieredate", "productionyear", "startdate":
-			return timeOf(a.PremiereDate).Before(timeOf(b.PremiereDate))
-		case "communityrating", "criticrating":
-			return floatOf(a.CommunityRating) < floatOf(b.CommunityRating)
-		case "dateplayed":
-			return timeOf(userDataPlayed(a)).Before(timeOf(userDataPlayed(b)))
-		case "runtime":
-			return int64Of(a.RunTimeTicks) < int64Of(b.RunTimeTicks)
-		case "indexnumber", "parentindexnumber":
-			return a.SortName < b.SortName
-		default: // SortName, Name, SeriesSortName
-			return a.SortName < b.SortName
+	var orders []string
+	for _, o := range strings.Split(order, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			orders = append(orders, o)
 		}
+	}
+	type sortKey struct {
+		by   string
+		desc bool
+	}
+	keys := make([]sortKey, 0, len(sortBy))
+	for i, by := range sortBy {
+		by = strings.ToLower(strings.TrimSpace(by))
+		// Random orders what the keys before it leave equal (jellyfin-web's
+		// backdrops: IsFavoriteOrLiked,Random); keys after it never matter.
+		if by == "random" {
+			rand.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
+			break
+		}
+		o := ""
+		if i < len(orders) {
+			o = orders[i]
+		} else if len(orders) > 0 {
+			o = orders[0]
+		}
+		keys = append(keys, sortKey{by: by, desc: strings.EqualFold(o, "Descending")})
 	}
 	sort.SliceStable(items, func(i, j int) bool {
-		if desc {
-			return less(items[j], items[i])
+		for _, k := range keys {
+			if c := compareItems(k.by, items[i], items[j]); c != 0 {
+				return (c < 0) != k.desc
+			}
 		}
-		return less(items[i], items[j])
+		return false
 	})
+}
+
+// compareItems orders two items by one Jellyfin sort key (ItemSortBy);
+// missing values sort first.
+func compareItems(by string, a, b dto.BaseItemDto) int {
+	switch by {
+	case "datecreated", "datelastcontentadded":
+		return timeOf(a.DateCreated).Compare(timeOf(b.DateCreated))
+	case "premieredate":
+		return timeOf(a.PremiereDate).Compare(timeOf(b.PremiereDate))
+	case "productionyear":
+		if c := cmpInt(a.ProductionYear, b.ProductionYear); c != 0 {
+			return c
+		}
+		return timeOf(a.PremiereDate).Compare(timeOf(b.PremiereDate))
+	case "startdate", "airtime":
+		return timeOf(firstTime(a.StartDate, a.PremiereDate)).Compare(timeOf(firstTime(b.StartDate, b.PremiereDate)))
+	case "communityrating":
+		return cmpFloat(floatOf(a.CommunityRating), floatOf(b.CommunityRating))
+	case "criticrating":
+		return cmpFloat(floatOf(a.CriticRating), floatOf(b.CriticRating))
+	case "dateplayed", "seriesdateplayed":
+		return timeOf(userDataPlayed(a)).Compare(timeOf(userDataPlayed(b)))
+	case "playcount":
+		return cmpInt(intPtr(userDataInt(a, func(d *dto.UserItemData) int { return d.PlayCount })), intPtr(userDataInt(b, func(d *dto.UserItemData) int { return d.PlayCount })))
+	case "isplayed", "isunplayed":
+		played := func(item dto.BaseItemDto) int {
+			return userDataInt(item, func(d *dto.UserItemData) int { return boolInt(d.Played) })
+		}
+		c := played(a) - played(b)
+		if by == "isunplayed" {
+			c = -c
+		}
+		return c
+	case "isfavoriteorliked":
+		return userDataInt(a, func(d *dto.UserItemData) int { return boolInt(d.IsFavorite) }) - userDataInt(b, func(d *dto.UserItemData) int { return boolInt(d.IsFavorite) })
+	case "isfolder":
+		return boolInt(a.IsFolder != nil && *a.IsFolder) - boolInt(b.IsFolder != nil && *b.IsFolder)
+	case "runtime":
+		return cmpInt64(int64Of(a.RunTimeTicks), int64Of(b.RunTimeTicks))
+	case "indexnumber":
+		return cmpInt(a.IndexNumber, b.IndexNumber)
+	case "parentindexnumber":
+		return cmpInt(a.ParentIndexNumber, b.ParentIndexNumber)
+	case "airedepisodeorder":
+		if c := cmpInt(a.ParentIndexNumber, b.ParentIndexNumber); c != 0 {
+			return c
+		}
+		return cmpInt(a.IndexNumber, b.IndexNumber)
+	case "officialrating":
+		return strings.Compare(a.OfficialRating, b.OfficialRating)
+	case "studio":
+		return strings.Compare(strings.ToLower(firstStudio(a)), strings.ToLower(firstStudio(b)))
+	case "name":
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	case "seriessortname":
+		return strings.Compare(seriesSortName(a), seriesSortName(b))
+	default: // SortName, Default and keys without data (SearchScore, ...)
+		return strings.Compare(a.SortName, b.SortName)
+	}
+}
+
+func seriesSortName(item dto.BaseItemDto) string {
+	if item.SeriesName != "" {
+		return sortName(item.SeriesName)
+	}
+	return item.SortName
+}
+
+func firstStudio(item dto.BaseItemDto) string {
+	if len(item.Studios) == 0 {
+		return ""
+	}
+	return item.Studios[0].Name
+}
+
+func firstTime(values ...*time.Time) *time.Time {
+	for _, v := range values {
+		if v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+func userDataInt(item dto.BaseItemDto, get func(*dto.UserItemData) int) int {
+	if item.UserData == nil {
+		return 0
+	}
+	return get(item.UserData)
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func cmpInt(a, b *int) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return -1
+	case b == nil:
+		return 1
+	}
+	return *a - *b
+}
+
+func cmpInt64(a, b int64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+func cmpFloat(a, b float64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }
 
 func timeOf(t *time.Time) time.Time {
@@ -748,11 +951,25 @@ func (s *Server) itemByID(ctx context.Context, p *principal, u *userState, id st
 	case refRecording:
 		return s.recordingByRef(ctx, p, ref)
 	case refPerson:
-		return s.personItem(ctx, id, ref, detailed), true
+		item := s.personItem(ctx, id, ref, detailed)
+		u.withFavoriteData(&item)
+		return item, true
 	case refGenre:
-		return s.genreItem(id, ref), true
+		item := s.genreItem(id, ref)
+		if detailed {
+			s.libraryCounts(ctx, p, func(t dto.BaseItemDto) bool { return containsFold(t.Genres, ref.Ctx.Name) }).apply(&item)
+		}
+		u.withFavoriteData(&item)
+		return item, true
 	case refStudio:
-		return s.studioItem(id, ref), true
+		item := s.studioItem(id, ref)
+		if detailed {
+			s.libraryCounts(ctx, p, func(t dto.BaseItemDto) bool { return containsFold(studioNames(t.Studios), ref.Ctx.Name) }).apply(&item)
+		}
+		u.withFavoriteData(&item)
+		return item, true
+	case refYear:
+		return s.yearItem(id, ref.Ctx.Year), true
 	}
 	return dto.BaseItemDto{}, false
 }
@@ -764,7 +981,8 @@ func imageTagsFor(poster string) map[string]string {
 	return map[string]string{dto.ImagePrimary: imageTag(poster)}
 }
 
-// people returns the top-billed cast as Jellyfin people.
+// people returns the top-billed cast, then the directors, writers and
+// producers, as Jellyfin people.
 func (s *Server) people(ctx context.Context, t titleInfo) []dto.Person {
 	if s.deps.Metadata == nil {
 		return nil
@@ -779,15 +997,47 @@ func (s *Server) people(ctx context.Context, t titleInfo) []dto.Person {
 		return nil
 	}
 	var out []dto.Person
-	for i, member := range full.Credits.Cast {
-		if i >= 20 {
+	add := func(tmdbID int64, name, profile, role, kind string) {
+		// Without a TMDB ID every such person would share one GUID.
+		if tmdbID <= 0 || strings.TrimSpace(name) == "" {
+			return
+		}
+		id := s.ids.putTrusted(refPerson, "tmdb:person:"+strconv.FormatInt(tmdbID, 10), refContext{Name: name, Poster: profile})
+		ref, _ := s.ids.get(id)
+		out = append(out, dto.Person{Name: name, ID: id, Role: role, Type: kind, PrimaryImageTag: imageTag(imageURLFor(ref, "primary"))})
+	}
+	for _, member := range full.Credits.Cast {
+		if len(out) >= 20 {
 			break
 		}
-		id := s.ids.putTrusted(refPerson, "tmdb:person:"+strconv.FormatInt(member.ID, 10), refContext{Name: member.Name, Poster: member.ProfileURL})
-		ref, _ := s.ids.get(id)
-		out = append(out, dto.Person{Name: member.Name, ID: id, Role: member.Character, Type: "Actor", PrimaryImageTag: imageTag(imageURLFor(ref, "primary"))})
+		add(member.ID, member.Name, member.ProfileURL, member.Character, "Actor")
+	}
+	for _, member := range full.Credits.Crew {
+		kind := crewPersonKind(member.Job)
+		if kind == "" {
+			continue
+		}
+		role := member.Job
+		if role == kind {
+			role = ""
+		}
+		add(member.ID, member.Name, member.ProfileURL, role, kind)
 	}
 	return out
+}
+
+// crewPersonKind maps a TMDB crew job to Jellyfin's person kind ("" for jobs
+// Jellyfin clients do not show).
+func crewPersonKind(job string) string {
+	switch job {
+	case "Director":
+		return "Director"
+	case "Screenplay", "Writer", "Story", "Teleplay", "Novel":
+		return "Writer"
+	case "Producer", "Executive Producer":
+		return "Producer"
+	}
+	return ""
 }
 
 // userRootFolder answers /Items/Root and lookups of the user's own GUID.
@@ -811,20 +1061,42 @@ func (s *Server) handleSeasons(w http.ResponseWriter, r *http.Request) {
 	if ok && !s.kidsAllowsRef(r.Context(), p.Profile, ref) {
 		ok = false
 	}
-	if ok && ref.Kind == refLocalSeries {
-		var items []dto.BaseItemDto
+	var items []dto.BaseItemDto
+	switch {
+	case ok && ref.Kind == refLocalSeries:
 		if g, found := s.findLocalGroup(r.Context(), p, ref.Ctx.Extra, ref.Ctx.ViewKey); found {
 			items = s.localSeasonItems(s.newUserState(p.Profile.ID), ref.Ctx.Extra, g)
 		}
-		writeJSON(w, http.StatusOK, dto.NewQueryResult(items, len(items), 0))
+	case ok && ref.Kind == refSeries:
+		items = s.seriesSeasons(r.Context(), s.newUserState(p.Profile.ID), s.seriesRefFrom(titleFromRef(ref)))
+	default:
+		writeError(w, http.StatusNotFound, "Series not found")
 		return
 	}
-	if !ok || ref.Kind != refSeries {
-		writeJSON(w, http.StatusOK, dto.NewQueryResult[dto.BaseItemDto](nil, 0, 0))
-		return
+	if special, ok := queryBool(r, "IsSpecialSeason"); ok {
+		kept := items[:0]
+		for _, item := range items {
+			if (item.IndexNumber != nil && *item.IndexNumber == 0) == special {
+				kept = append(kept, item)
+			}
+		}
+		items = kept
 	}
-	items := s.seriesSeasons(r.Context(), s.newUserState(p.Profile.ID), s.seriesRefFrom(titleFromRef(ref)))
+	if adjacent := normalizeID(queryValue(r, "AdjacentTo")); adjacent != "" {
+		items = adjacentItems(items, adjacent)
+	}
 	writeJSON(w, http.StatusOK, dto.NewQueryResult(items, len(items), 0))
+}
+
+// adjacentItems keeps the item with the given ID and its neighbours
+// (Jellyfin's AdjacentTo: previous, current, next); none when it is absent.
+func adjacentItems(items []dto.BaseItemDto, id string) []dto.BaseItemDto {
+	for i, item := range items {
+		if item.ID == id {
+			return items[max(0, i-1):min(len(items), i+2)]
+		}
+	}
+	return nil
 }
 
 func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
@@ -834,14 +1106,17 @@ func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
 		ok = false
 	}
 	if !ok || (ref.Kind != refSeries && ref.Kind != refLocalSeries) {
-		writeJSON(w, http.StatusOK, dto.NewQueryResult[dto.BaseItemDto](nil, 0, 0))
+		writeError(w, http.StatusNotFound, "Series not found")
 		return
 	}
 	season := -1
 	if seasonID := queryValue(r, "SeasonId"); seasonID != "" {
-		if sref, ok := s.ids.get(seasonID); ok && (sref.Kind == refSeason || sref.Kind == refLocalSeason) {
-			season = sref.Ctx.Season
+		sref, ok := s.ids.get(seasonID)
+		if !ok || (sref.Kind != refSeason && sref.Kind != refLocalSeason) {
+			writeError(w, http.StatusNotFound, "No season exists with Id "+seasonID)
+			return
 		}
+		season = sref.Ctx.Season
 	} else if n := queryValue(r, "Season"); n != "" {
 		season = parseIntDefault(n, -1)
 	}
@@ -852,7 +1127,12 @@ func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
 			items = s.localEpisodeItems(u, ref.Ctx.Extra, g, season)
 		}
 	} else {
-		items = s.seriesEpisodes(r.Context(), u, s.seriesRefFrom(titleFromRef(ref)), season)
+		series := s.seriesRefFrom(titleFromRef(ref))
+		if season < 0 {
+			items = s.seriesEpisodesWithSpecials(r.Context(), u, series)
+		} else {
+			items = s.seriesEpisodes(r.Context(), u, series, season)
+		}
 	}
 	// Android TV queues a picked version with its version item as StartItemId;
 	// the queue then starts with that version item.
@@ -871,7 +1151,15 @@ func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
 	if isMissing, ok := queryBool(r, "IsMissing"); ok && isMissing {
 		items = nil
 	}
+	// As in Jellyfin: AdjacentTo applies last, then Random is the only sort
+	// (episodes otherwise keep airing order).
+	if adjacent := normalizeID(queryValue(r, "AdjacentTo")); adjacent != "" {
+		items = adjacentItems(items, adjacent)
+	}
 	q := itemQuery{StartIndex: parseIntDefault(queryValue(r, "StartIndex"), 0), Limit: parseIntDefault(queryValue(r, "Limit"), 0)}
+	if containsFold(queryList(r, "SortBy"), "Random") {
+		q.SortBy = []string{"Random"}
+	}
 	result := s.page(items, q)
 	s.withStreamDetails(p, result.Items)
 	withPlayableSources(result.Items)
@@ -891,6 +1179,14 @@ func (s *Server) handleNextUp(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	u := s.newUserState(p.Profile.ID)
 	seriesFilter := normalizeID(queryValue(r, "SeriesId"))
+	// Home screens ask without resumable episodes (they are in Continue
+	// Watching) and only for series active since a cutoff ("max days in
+	// next up"). EnableRewatching (next episodes of finished series) has no
+	// source: mediastorm only tracks series in progress.
+	enableResumable, set := queryBool(r, "EnableResumable")
+	enableResumable = enableResumable || !set
+	disableFirst, _ := queryBool(r, "DisableFirstEpisode")
+	cutoff := parseDate(queryValue(r, "NextUpDateCutoff"))
 	var items []dto.BaseItemDto
 	if s.deps.History != nil {
 		rows, _ := s.deps.History.ListContinueWatching(p.Profile.ID)
@@ -898,11 +1194,21 @@ func (s *Server) handleNextUp(w http.ResponseWriter, r *http.Request) {
 			if cw.NextEpisode == nil || cw.NextEpisode.SeasonNumber <= 0 {
 				continue
 			}
+			if cutoff != nil && cw.UpdatedAt.Before(*cutoff) {
+				continue
+			}
+			if disableFirst && cw.NextEpisode.SeasonNumber == 1 && cw.NextEpisode.EpisodeNumber == 1 {
+				continue
+			}
 			series := s.seriesRefFrom(titleFromWatchState(cw))
 			if seriesFilter != "" && series.GUID != seriesFilter {
 				continue
 			}
-			items = append(items, s.episodeItem(u, series, episodeFromReference(*cw.NextEpisode)))
+			item := s.episodeItem(u, series, episodeFromReference(*cw.NextEpisode))
+			if !enableResumable && item.UserData != nil && item.UserData.PlaybackPositionTicks > 0 {
+				continue
+			}
+			items = append(items, item)
 		}
 	}
 	q := itemQuery{StartIndex: parseIntDefault(queryValue(r, "StartIndex"), 0), Limit: parseIntDefault(queryValue(r, "Limit"), 0)}
@@ -1066,26 +1372,18 @@ func (s *Server) handleFavorite(add bool) http.HandlerFunc {
 			writeError(w, http.StatusNotFound, "Item not found")
 			return
 		}
-		if !ok || (ref.Kind != refMovie && ref.Kind != refSeries) || s.deps.Watchlist == nil {
+		if !ok {
 			s.writeUserData(w, r, pathVar(r, "id"))
 			return
 		}
-		t := titleFromRef(ref)
-		var err error
-		if add {
-			// The profile's own watchlist gets metadata-derived identity, not
-			// values another account put into the shared index.
-			trusted := s.trustedTitle(r.Context(), t.MediaType, ref.Source, t)
-			_, err = s.deps.Watchlist.AddOrUpdate(p.Profile.ID, models.WatchlistUpsert{
-				ID: t.source(), MediaType: t.MediaType, Name: trusted.Name, Year: trusted.Year,
-				PosterURL: firstNonEmpty(trusted.Poster, t.Poster), BackdropURL: firstNonEmpty(trusted.Backdrop, t.Backdrop),
-				ExternalIDs: sourceExternalIDs(trusted),
-			})
-		} else {
-			_, err = s.deps.Watchlist.Remove(p.Profile.ID, t.MediaType, t.source())
-		}
+		// setFavorite picks the store by item kind (favorites.go).
+		kept, err := s.setFavorite(r.Context(), p, pathVar(r, "id"), ref, add)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !kept {
+			s.writeUserData(w, r, pathVar(r, "id"))
 			return
 		}
 		s.views.invalidate(p.Profile.ID)
@@ -1199,36 +1497,59 @@ func (s *Server) handleThemeMedia(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleItemFilters serves /Items/Filters (QueryFiltersLegacy: genre names,
+// official ratings, years) and /Items/Filters2 (QueryFilters: genres as
+// name/ID pairs that /Items?GenreIds= resolves) from the items of a library,
+// or of the profile's movies and shows without one.
 func (s *Server) handleItemFilters(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	q := parseItemQuery(r)
-	genres := map[string]bool{}
+	source := itemQuery{ParentID: q.ParentID, IncludeTypes: q.IncludeTypes, ExcludeTypes: q.ExcludeTypes, Recursive: true, itemFilters: itemFilters{MediaTypes: q.MediaTypes}}
+	if source.ParentID == "" && len(source.IncludeTypes) == 0 {
+		source.IncludeTypes = []string{dto.KindMovie, dto.KindSeries}
+	}
+	genres := map[string]string{} // lowercased -> as first seen
+	ratings := map[string]bool{}
 	years := map[int]bool{}
-	if q.ParentID != "" {
-		for _, item := range s.childrenOf(r.Context(), p, s.newUserState(p.Profile.ID), q) {
-			for _, g := range item.Genres {
-				genres[g] = true
-			}
-			if item.ProductionYear != nil {
-				years[*item.ProductionYear] = true
+	for _, item := range s.queryItems(r.Context(), p, source) {
+		for _, g := range item.Genres {
+			if key := strings.ToLower(strings.TrimSpace(g)); key != "" && genres[key] == "" {
+				genres[key] = strings.TrimSpace(g)
 			}
 		}
+		if item.OfficialRating != "" {
+			ratings[item.OfficialRating] = true
+		}
+		if item.ProductionYear != nil {
+			years[*item.ProductionYear] = true
+		}
 	}
-	var genreList []string
-	for g := range genres {
+	genreList := make([]string, 0, len(genres))
+	for _, g := range genres {
 		genreList = append(genreList, g)
 	}
-	sort.Strings(genreList)
-	var yearList []int
+	sort.Slice(genreList, func(i, j int) bool { return strings.ToLower(genreList[i]) < strings.ToLower(genreList[j]) })
+	if strings.HasSuffix(strings.ToLower(r.URL.Path), "/filters2") {
+		pairs := make([]dto.NameGuidPair, 0, len(genreList))
+		for _, g := range genreList {
+			pairs = append(pairs, dto.NameGuidPair{Name: g, ID: s.genreID(g)})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"Genres": pairs, "Tags": []string{}, "AudioLanguages": []any{}, "SubtitleLanguages": []any{},
+		})
+		return
+	}
+	ratingList := make([]string, 0, len(ratings))
+	for rating := range ratings {
+		ratingList = append(ratingList, rating)
+	}
+	sort.Strings(ratingList)
+	yearList := make([]int, 0, len(years))
 	for y := range years {
 		yearList = append(yearList, y)
 	}
 	sort.Ints(yearList)
-	genreItems := make([]dto.NameGuidPair, 0, len(genreList))
-	for _, g := range genreList {
-		genreItems = append(genreItems, dto.NameGuidPair{Name: g, ID: deriveID("genre", strings.ToLower(g))})
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"Genres": genreItems, "Tags": []string{}, "OfficialRatings": []string{}, "Years": yearList,
+		"Genres": genreList, "Tags": []string{}, "OfficialRatings": ratingList, "Years": yearList,
 	})
 }

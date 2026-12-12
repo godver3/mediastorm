@@ -38,12 +38,12 @@ func TestTMDBSeriesFallbackClassifiesDateBasedReleases(t *testing.T) {
 			}
 			id := fmt.Sprint(tc.id)
 			seed(cacheKey("tmdb", "images", "v10", "en", "series", id), tmdbImagesResult{})
-			seed(cacheKey("tmdb", "credits", "v2", "en", "series", id), models.Credits{})
+			seed(cacheKey("tmdb", "credits", "v3", "en", "series", id), models.Credits{Crew: []models.CrewMember{}})
 			seed(cacheKey("tmdb", "tv", "content_rating", "v1", id), "TV-14")
 			key := cacheKey("tmdb", "series", "details-fallback", "v4", "en", id)
 			if tc.cached {
 				seed(key, models.SeriesDetails{Title: models.Title{Name: "Example Show", TMDBID: tc.id,
-					IMDBID: "tt1234567", Genres: []string{tc.genre}, IsDaily: tc.old, Credits: &models.Credits{}, Certification: "TV-14"}})
+					IMDBID: "tt1234567", Genres: []string{tc.genre}, IsDaily: tc.old, Credits: &models.Credits{Crew: []models.CrewMember{}}, Certification: "TV-14"}})
 			}
 			got, err := svc.tmdbSeriesDetailsFallback(context.Background(), models.SeriesDetailsQuery{TMDBID: tc.id}, nil)
 			if err != nil || got == nil {

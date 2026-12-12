@@ -414,9 +414,23 @@ type CastMember struct {
 	ProfileURL  string `json:"profileUrl,omitempty"`
 }
 
-// Credits contains cast information for a title
+// CrewMember is a credited director, writer or producer of a movie or series.
+// Job is TMDB's job title ("Director", "Screenplay", "Producer", ...).
+type CrewMember struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Job         string `json:"job"`
+	Department  string `json:"department,omitempty"`
+	ProfilePath string `json:"profilePath,omitempty"`
+	ProfileURL  string `json:"profileUrl,omitempty"`
+}
+
+// Credits contains cast and key crew information for a title. Crew is nil for
+// credits cached before crew was kept (and empty, not nil, when a title has
+// none), so such entries can be told apart and refreshed.
 type Credits struct {
 	Cast []CastMember `json:"cast"`
+	Crew []CrewMember `json:"crew"`
 }
 
 // Collection represents a movie collection (e.g., "The Matrix Collection")
