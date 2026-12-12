@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -158,13 +159,25 @@ func (c *geminiClient) defaultModel() string {
 	case aiProviderOllama:
 		return ""
 	case aiProviderOpenAI:
-		return "gpt-5.5"
+		// OpenAI's small tier (replacement for gpt-4o-mini): short JSON needs no
+		// flagship, and gpt-5.5 costs about 50x as much.
+		return "gpt-6-luna"
 	case aiProviderAnthropic:
-		return "claude-sonnet-4-5"
+		// Anthropic's small, fast tier: recommendations need short JSON, not
+		// a flagship. claude-sonnet-4-5 was retired on 2026-11-30.
+		return "claude-haiku-5-5"
 	case aiProviderOpenRouter:
-		return "~openai/gpt-latest"
-	case aiProviderNanoGPT, aiProviderLinkAPI:
-		return "gpt-4o-mini"
+		// OpenRouter's moving alias for OpenAI's small tier.
+		// ~openai/gpt-latest became ~openai/gpt-sol-latest, a flagship at
+		// about 20x the price.
+		return "~openai/gpt-luna-latest"
+	case aiProviderNanoGPT:
+		// OpenAI's named replacement for gpt-4o-mini, which shuts down on
+		// 2027-01-14; NanoGPT lists OpenAI models with a vendor prefix.
+		return "openai/gpt-6-luna"
+	case aiProviderLinkAPI:
+		// Same replacement; LinkAPI takes OpenAI's own model IDs.
+		return "gpt-6-luna"
 	default:
 		return "gemma-4-26b-a4b-it"
 	}
@@ -314,11 +327,95 @@ func geminiResponseText(resp geminiResponse) (string, error) {
 }
 
 type openAIChatRequest struct {
-	Model       string              `json:"model"`
-	Messages    []openAIChatMessage `json:"messages"`
-	Temperature float64             `json:"temperature,omitempty"`
-	MaxTokens   int                 `json:"max_tokens,omitempty"`
-	Stream      bool                `json:"stream"`
+	Model               string              `json:"model"`
+	Messages            []openAIChatMessage `json:"messages"`
+	Temperature         float64             `json:"temperature,omitempty"`
+	MaxTokens           int                 `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int                 `json:"max_completion_tokens,omitempty"`
+	ReasoningEffort     string              `json:"reasoning_effort,omitempty"`
+	Stream              bool                `json:"stream"`
+}
+
+// outputTokenFloor is the smallest output budget sent to any model. Models
+// that think before answering (OpenAI reasoning models, Claude, Gemini 2.5+,
+// DeepSeek R1, Qwen 3, gpt-oss, also behind aggregators and Ollama) count
+// their reasoning against the limit, so the 256-token surprise budget could
+// be spent before any JSON is written. Only tokens actually generated are
+// billed, and models that don't think stop after the short answer anyway.
+const outputTokenFloor = 4096
+
+// isOpenAIReasoningModel reports whether model is an OpenAI reasoning model
+// (o-series, GPT-5 and later). They reject a non-default temperature, count
+// reasoning tokens against the output limit and accept reasoning_effort.
+// Vendor prefixes used by aggregators ("openai/gpt-6-luna") and OpenRouter's
+// moving GPT aliases ("~openai/gpt-luna-latest") are recognised too; the
+// "-chat" variants are not reasoning models.
+func isOpenAIReasoningModel(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if i := strings.LastIndex(m, "/"); i >= 0 {
+		m = m[i+1:]
+	}
+	if strings.Contains(m, "chat") {
+		return false
+	}
+	if strings.HasPrefix(m, "gpt-") && strings.HasSuffix(m, "-latest") {
+		return true
+	}
+	for _, prefix := range []string{"o1", "o3", "o4", "gpt-5", "gpt-6", "gpt-7"} {
+		if strings.HasPrefix(m, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// isOpenAIChatLatestModel reports whether model is one of OpenAI's chat
+// snapshots that accept neither a temperature nor a reasoning effort:
+// "chat-latest" and GPT-5.1 or later "-chat" variants (gpt-5-chat-latest,
+// which took a temperature, is shut down).
+func isOpenAIChatLatestModel(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if i := strings.LastIndex(m, "/"); i >= 0 {
+		m = m[i+1:]
+	}
+	if m == "chat-latest" || strings.HasSuffix(m, "-chat-latest") {
+		return true
+	}
+	if !strings.Contains(m, "-chat") {
+		return false
+	}
+	for _, prefix := range []string{"gpt-5.", "gpt-6", "gpt-7"} {
+		if strings.HasPrefix(m, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// isOfficialOpenAIHost reports whether requests go to OpenAI's own API.
+func (c *geminiClient) isOfficialOpenAIHost() bool {
+	u, err := url.Parse(c.resolvedBaseURL())
+	return err == nil && strings.EqualFold(u.Hostname(), "api.openai.com")
+}
+
+// anthropicThinkingControl returns the thinking and effort settings that keep
+// a Claude model's reasoning short for a small JSON answer, per Anthropic's
+// model table: Haiku 5.x accepts thinking "disabled" at its default effort;
+// Claude 5.x, Opus 4.5-4.8 and Sonnet 4.6 take effort "low" (Sonnet 5.5, Opus
+// 5.5, Fable and Mythos reject "disabled"); older models (Sonnet/Haiku 4.5
+// and earlier) don't think by default and reject effort, so they get neither.
+func anthropicThinkingControl(model string) (*anthropicThinking, *anthropicOutputConfig) {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if strings.HasPrefix(m, "claude-haiku-5") {
+		return &anthropicThinking{Type: "disabled"}, nil
+	}
+	for _, prefix := range []string{"claude-sonnet-5", "claude-opus-5", "claude-fable-", "claude-mythos-",
+		"claude-opus-4-5", "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-sonnet-4-6"} {
+		if strings.HasPrefix(m, prefix) {
+			return nil, &anthropicOutputConfig{Effort: "low"}
+		}
+	}
+	return nil, nil
 }
 
 type openAIChatMessage struct {
@@ -340,11 +437,20 @@ type openAIChatResponse struct {
 }
 
 type anthropicRequest struct {
-	Model       string             `json:"model"`
-	MaxTokens   int                `json:"max_tokens"`
-	Temperature float64            `json:"temperature,omitempty"`
-	System      string             `json:"system,omitempty"`
-	Messages    []anthropicMessage `json:"messages"`
+	Model        string                 `json:"model"`
+	MaxTokens    int                    `json:"max_tokens"`
+	Thinking     *anthropicThinking     `json:"thinking,omitempty"`
+	OutputConfig *anthropicOutputConfig `json:"output_config,omitempty"`
+	System       string                 `json:"system,omitempty"`
+	Messages     []anthropicMessage     `json:"messages"`
+}
+
+type anthropicThinking struct {
+	Type string `json:"type"`
+}
+
+type anthropicOutputConfig struct {
+	Effort string `json:"effort,omitempty"`
 }
 
 type anthropicMessage struct {
@@ -353,7 +459,8 @@ type anthropicMessage struct {
 }
 
 type anthropicResponse struct {
-	Content []struct {
+	StopReason string `json:"stop_reason"`
+	Content    []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	} `json:"content"`
@@ -423,7 +530,7 @@ func (c *geminiClient) completeGemini(ctx context.Context, prompt string, temper
 		},
 		GenerationConfig: &geminiGenerationConfig{
 			Temperature:     temperature,
-			MaxOutputTokens: maxTokens,
+			MaxOutputTokens: max(maxTokens, outputTokenFloor),
 		},
 	}
 
@@ -450,8 +557,29 @@ func (c *geminiClient) completeOpenAICompatible(ctx context.Context, prompt stri
 			{Role: "system", Content: "You are a movie and TV show recommendation engine. Respond only with the requested JSON array."},
 			{Role: "user", Content: prompt},
 		},
-		Temperature: temperature,
-		MaxTokens:   maxTokens,
+	}
+	maxTokens = max(maxTokens, outputTokenFloor)
+	reasoning := isOpenAIReasoningModel(reqBody.Model)
+	switch {
+	case isOpenAIChatLatestModel(reqBody.Model):
+		// GPT-5.1+ chat snapshots take neither a temperature nor a
+		// reasoning effort other than their fixed default.
+	case reasoning:
+		// Reasoning models accept only the default temperature; keep their
+		// thinking short so the answer fits the budget.
+		reqBody.ReasoningEffort = "low"
+	default:
+		reqBody.Temperature = temperature
+	}
+	// OpenAI deprecated max_tokens and its reasoning models reject it. Other
+	// OpenAI-compatible servers (a custom base URL, aggregators, Ollama)
+	// expect max_tokens and some reject unknown fields; relays of OpenAI's own
+	// models (LinkAPI, a custom URL in front of OpenAI) pass reasoning models
+	// through, so those get max_completion_tokens too.
+	if c.isOfficialOpenAIHost() || (reasoning && (c.provider == aiProviderOpenAI || c.provider == aiProviderLinkAPI)) {
+		reqBody.MaxCompletionTokens = maxTokens
+	} else {
+		reqBody.MaxTokens = maxTokens
 	}
 	bodyBytes, err := json.Marshal(reqBody)
 	if err != nil {
@@ -487,15 +615,21 @@ func (c *geminiClient) completeOpenAICompatible(ctx context.Context, prompt stri
 
 func (c *geminiClient) completeAnthropic(ctx context.Context, prompt string, temperature float64, maxTokens int, label string) (string, error) {
 	endpoint := c.resolvedBaseURL() + "/messages"
+	// temperature is not sent: current Claude models reject non-default
+	// sampling values (400) and older ones use their default; the surprise
+	// prompt's randomized elements keep its answers varied.
+	model := c.modelName()
 	reqBody := anthropicRequest{
-		Model:       c.modelName(),
-		MaxTokens:   maxTokens,
-		Temperature: temperature,
-		System:      "You are a movie and TV show recommendation engine. Respond only with the requested JSON array.",
+		Model: model,
+		// Thinking tokens count against max_tokens on models that think by
+		// default, so the small surprise budget is raised.
+		MaxTokens: max(maxTokens, outputTokenFloor),
+		System:    "You are a movie and TV show recommendation engine. Respond only with the requested JSON array.",
 		Messages: []anthropicMessage{
 			{Role: "user", Content: prompt},
 		},
 	}
+	reqBody.Thinking, reqBody.OutputConfig = anthropicThinkingControl(model)
 	bodyBytes, err := json.Marshal(reqBody)
 	if err != nil {
 		return "", fmt.Errorf("marshal Anthropic request: %w", err)
@@ -511,6 +645,12 @@ func (c *geminiClient) completeAnthropic(ctx context.Context, prompt string, tem
 	}
 	if msgResp.Error != nil {
 		return "", fmt.Errorf("Anthropic API error: %s", msgResp.Error.Message)
+	}
+	if msgResp.StopReason == "max_tokens" {
+		return "", errors.New("Anthropic response was truncated; try a smaller request or a different model")
+	}
+	if msgResp.StopReason == "refusal" {
+		return "", errors.New("Anthropic declined the request (stop_reason refusal)")
 	}
 	for _, part := range msgResp.Content {
 		if part.Text != "" {

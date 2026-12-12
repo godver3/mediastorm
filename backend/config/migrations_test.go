@@ -81,3 +81,26 @@ func TestMigrateGlobalLiveProxyToDefaultSourcePreservesExistingDefaultProxy(t *t
 		t.Fatalf("default source proxy = %q, want existing value preserved", settings.Live.Sources[0].ProxyURL)
 	}
 }
+
+func TestMigrateRetiredAIModelsClearsOnlyRetiredModels(t *testing.T) {
+	for _, tc := range []struct {
+		provider, model string
+		cleared         bool
+	}{
+		{"anthropic", "claude-sonnet-4-5", true},
+		{"Claude", " Claude-Sonnet-4-5 ", true},
+		{"nanogpt", "openai/gpt-4o-mini", true},
+		{"linkapi", "gpt-4o-mini", true},
+		{"openai", "gpt-4o-mini", true},
+		{"anthropic", "claude-sonnet-4-6", false},
+		{"openrouter", "gpt-4o-mini", false},
+		{"openai", "gpt-5.5", false},
+	} {
+		raw := map[string]interface{}{"metadata": map[string]interface{}{"aiProvider": tc.provider, "aiModel": tc.model}}
+		MigrateRawSettings(raw)
+		_, kept := raw["metadata"].(map[string]interface{})["aiModel"]
+		if kept == tc.cleared {
+			t.Errorf("%s/%q: aiModel kept=%v, want cleared=%v", tc.provider, tc.model, kept, tc.cleared)
+		}
+	}
+}
