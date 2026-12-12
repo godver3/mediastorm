@@ -171,6 +171,9 @@ type TrackedStream struct {
 	cancel          context.CancelFunc
 	bytesCounter    *int64
 	activityCounter *int64 // unix nanos of last byte transfer, updated atomically
+	// heartbeatNanos is the unix nanos of the last player heartbeat matched to
+	// this stream (atomic); it keeps a paused playback's slot (stream_slot_idle.go).
+	heartbeatNanos int64
 	// Rolling throughput sample state, updated atomically (independent of mu).
 	lastSampleBytes int64
 	lastSampleNanos int64
@@ -396,6 +399,7 @@ func (t *StreamTracker) ObservePlaybackActivity(userID string, update models.Pla
 	t.mu.RLock()
 	observer := t.playbackObserver
 	var best *TrackedStream
+	heartbeatAt := time.Now()
 	for _, stream := range t.streams {
 		matches := false
 		for _, key := range streamPlaybackControlKeys(stream) {
@@ -410,6 +414,7 @@ func (t *StreamTracker) ObservePlaybackActivity(userID string, update models.Pla
 		if update.SourcePath != "" && !stream.matchesSourcePath(update.SourcePath) {
 			continue
 		}
+		stream.markHeartbeat(heartbeatAt)
 		if best == nil || stream.LastActivity.After(best.LastActivity) {
 			best = stream
 		}
@@ -1574,8 +1579,9 @@ func profileSlotFilters(profileID string) slotFilter {
 // slot key space, so a playback is never counted twice.
 func (t *StreamTracker) countSlotsLocked(filter slotFilter, external []ExternalPlaybackSlot) int {
 	seen := make(map[string]struct{})
+	now := time.Now()
 	for _, s := range t.streams {
-		if !countsTowardVODSlots(s) || (filter.stream != nil && !filter.stream(s)) {
+		if !countsTowardVODSlots(s) || !s.holdsSlot(now) || (filter.stream != nil && !filter.stream(s)) {
 			continue
 		}
 		key := trackedStreamSlotKey(s)
@@ -1604,8 +1610,9 @@ func (t *StreamTracker) hasPlaybackSlotLocked(filter slotFilter, external []Exte
 	if slotKey == "" {
 		return false
 	}
+	now := time.Now()
 	for _, s := range t.streams {
-		if !countsTowardVODSlots(s) || (filter.stream != nil && !filter.stream(s)) {
+		if !countsTowardVODSlots(s) || !s.holdsSlot(now) || (filter.stream != nil && !filter.stream(s)) {
 			continue
 		}
 		if trackedStreamSlotKey(s) == slotKey {
@@ -1658,7 +1665,12 @@ func (t *StreamTracker) wouldExceed(r *http.Request, path string, maxStreams int
 	if current < maxStreams {
 		return usage, false
 	}
-	return usage, !t.hasPlaybackSlotLocked(filter, external, requestStreamSlotKey(r, path), path)
+	if t.hasPlaybackSlotLocked(filter, external, requestStreamSlotKey(r, path), path) {
+		return usage, false
+	}
+	log.Printf("[stream-limit] refused new playback: %d/%d slots in use path=%q client=%s",
+		current, maxStreams, path, getClientIP(r))
+	return usage, true
 }
 
 // WouldExceedGlobalLimit reports whether starting this request would create a

@@ -1067,6 +1067,8 @@ func main() {
 	videoHandler.SetCastCapabilities(castCapsHandler.Store())
 	videoHandler.GetHLSManager().AddPlaybackActivityObserver(notificationService)
 	handlers.GetStreamTracker().AddPlaybackActivityObserver(notificationService)
+	// Drop transports whose player went away, so they stop holding stream slots.
+	handlers.GetStreamTracker().StartIdleStreamReaper(context.Background())
 	historyHandler.SetActivePlaybackTrackers(handlers.GetStreamTracker())
 	cleanupDashboard := handlers.NewAdminHandler(videoHandler.GetHLSManager())
 	cleanupDashboard.SetProgressService(historyService)
