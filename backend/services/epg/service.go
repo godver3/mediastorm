@@ -1053,6 +1053,9 @@ func (s *Service) parseXMLTV(reader io.Reader, schedule *models.EPGSchedule) err
 
 				epgProgram.New = prog.New != nil || prog.Premiere != nil || prog.Live != nil
 				epgProgram.PreviouslyShown = prog.PreviouslyShown != nil
+				epgProgram.NewTag = prog.New != nil
+				epgProgram.Premiere = prog.Premiere != nil
+				epgProgram.Live = prog.Live != nil
 
 				schedule.Programs[normalizedChannelID] = append(schedule.Programs[normalizedChannelID], epgProgram)
 				programCount++

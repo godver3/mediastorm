@@ -131,7 +131,11 @@ func (s *Server) setFavorite(ctx context.Context, p *principal, id string, ref i
 			return false, errTooManyFavorites
 		}
 		return true, nil
-	// Channel favourites: case refChannel.
+	case refChannel:
+		if s.deps.SetChannelFavorite == nil {
+			return false, nil
+		}
+		return true, s.deps.SetChannelFavorite(p.Profile.ID, ref.Source, add)
 	default:
 		return false, nil
 	}

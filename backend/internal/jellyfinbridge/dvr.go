@@ -42,8 +42,15 @@ func (s *Server) dvrAvailable(profile models.User) bool {
 }
 
 func (s *Server) recordingsOf(ctx context.Context, p *principal) []models.Recording {
+	recs, _ := s.fetchRecordings(ctx, p)
+	return recs
+}
+
+// fetchRecordings is the profile's recordings; false when they could not be
+// read.
+func (s *Server) fetchRecordings(ctx context.Context, p *principal) ([]models.Recording, bool) {
 	if !s.dvrEnabled(p) {
-		return nil
+		return nil, false
 	}
 	// userId narrows an administrator's list to this profile, profileId is
 	// what a regular account's request is checked against.
@@ -52,7 +59,7 @@ func (s *Server) recordingsOf(ctx context.Context, p *principal) []models.Record
 		Recordings []models.Recording `json:"recordings"`
 	}
 	if _, err := callJSON(s.deps.Handlers.RecordingsList, internalRequest(ctx, p, http.MethodGet, "/api/live/recordings?"+q.Encode(), nil, nil), &resp); err != nil {
-		return nil
+		return nil, false
 	}
 	out := resp.Recordings[:0]
 	for _, rec := range resp.Recordings {
@@ -60,7 +67,7 @@ func (s *Server) recordingsOf(ctx context.Context, p *principal) []models.Record
 			out = append(out, rec)
 		}
 	}
-	return out
+	return out, true
 }
 
 // rulesOf is the profile's active recording rules, its series timers. Paused
@@ -80,15 +87,22 @@ func (s *Server) rulesOf(ctx context.Context, p *principal) []models.RecordingRu
 
 // allRulesOf is the profile's recording rules, paused ones included.
 func (s *Server) allRulesOf(ctx context.Context, p *principal) []models.RecordingRule {
+	rules, _ := s.fetchRules(ctx, p)
+	return rules
+}
+
+// fetchRules is the profile's recording rules, paused ones included; false
+// when they could not be read.
+func (s *Server) fetchRules(ctx context.Context, p *principal) ([]models.RecordingRule, bool) {
 	if !s.dvrEnabled(p) || s.deps.Handlers.RecordingRules == nil {
-		return nil
+		return nil, false
 	}
 	q := url.Values{"profileId": {p.Profile.ID}}
 	var resp struct {
 		Rules []models.RecordingRule `json:"rules"`
 	}
 	if _, err := callJSON(s.deps.Handlers.RecordingRules, internalRequest(ctx, p, http.MethodGet, "/api/live/recording-rules?"+q.Encode(), nil, nil), &resp); err != nil {
-		return nil
+		return nil, false
 	}
 	out := resp.Rules[:0]
 	for _, rule := range resp.Rules {
@@ -96,7 +110,7 @@ func (s *Server) allRulesOf(ctx context.Context, p *principal) []models.Recordin
 			out = append(out, rule)
 		}
 	}
-	return out
+	return out, true
 }
 
 // recordingByCompactID finds one of the profile's recordings by timer ID,
@@ -176,6 +190,9 @@ type timerInfo struct {
 	KeepUpTo              *int     `json:"KeepUpTo,omitempty"`
 	Days                  []string `json:"Days,omitempty"`
 	DayPattern            string   `json:"DayPattern,omitempty"`
+	// A series timer's picture: an upcoming airing's (dvr_series.go).
+	ParentPrimaryImageItemID string `json:"ParentPrimaryImageItemId,omitempty"`
+	ParentPrimaryImageTag    string `json:"ParentPrimaryImageTag,omitempty"`
 }
 
 var allDays = []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
@@ -390,6 +407,7 @@ func (s *Server) recordingItem(ctx context.Context, p *principal, rec models.Rec
 		item.TimerID = compactID(rec.ID)
 	}
 	applyRecordingGuide(&item, rec)
+	s.withRecordingResume(p, &item, rec)
 	if source, ok := recordingSource(id, rec, item.RunTimeTicks); ok {
 		item.MediaSources = []dto.MediaSourceInfo{source}
 	}
@@ -506,8 +524,9 @@ func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 		inProgress = &b
 	}
 	channel := normalizeID(queryValue(r, "ChannelId"))
+	filter := recordingFilter(r)
 	items := s.recordingItems(r.Context(), p, func(rec models.Recording, item dto.BaseItemDto) bool {
-		return (inProgress == nil || *inProgress == scheduled(rec)) && (channel == "" || item.ChannelID == channel)
+		return (inProgress == nil || *inProgress == scheduled(rec)) && (channel == "" || item.ChannelID == channel) && filter(rec, item)
 	})
 	q := parseItemQuery(r)
 	page := s.page(items, itemQuery{StartIndex: q.StartIndex, Limit: q.Limit})
@@ -551,6 +570,8 @@ func (s *Server) deleteRecording(w http.ResponseWriter, r *http.Request, p *prin
 		writeError(w, code, err.Error())
 		return
 	}
+	s.liveStateDelete(p.Profile.ID, liveStateRecording, rec.ID)
+	s.kickDVREvents()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -567,10 +588,16 @@ func (s *Server) handleTimers(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	channel := normalizeID(queryValue(r, "ChannelId"))
 	series := compactID(queryValue(r, "SeriesTimerId"))
+	// Jellyfin: active is recording now, scheduled is yet to start.
+	active, filterActive := queryBool(r, "IsActive")
+	upcoming, filterScheduled := queryBool(r, "IsScheduled")
 	timers := []timerInfo{}
 	rules := s.rulesOf(r.Context(), p)
 	for _, rec := range s.recordingsOf(r.Context(), p) {
 		if !scheduled(rec) {
+			continue
+		}
+		if (filterActive && active != (timerStatus(rec.Status) == "InProgress")) || (filterScheduled && upcoming != (timerStatus(rec.Status) == "New")) {
 			continue
 		}
 		t := s.timerFor(r.Context(), p, rec, rules)
@@ -700,6 +727,7 @@ func (s *Server) handleCreateTimer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, code, err.Error())
 		return
 	}
+	s.kickDVREvents()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -735,15 +763,18 @@ func (s *Server) handleCancelTimer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, code, err.Error())
 		return
 	}
+	s.kickDVREvents()
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleSeriesTimers(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	timers := []timerInfo{}
-	for _, rule := range s.rulesOf(r.Context(), p) {
+	rules := s.rulesOf(r.Context(), p)
+	for _, rule := range rules {
 		timers = append(timers, s.seriesTimerFor(r.Context(), p, rule))
 	}
+	s.withSeriesTimerImages(r.Context(), p, timers, rules)
 	writeJSON(w, http.StatusOK, dto.QueryResult[timerInfo]{Items: timers, TotalRecordCount: len(timers)})
 }
 
@@ -754,7 +785,9 @@ func (s *Server) handleSeriesTimer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Series timer not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, s.seriesTimerFor(r.Context(), p, rule))
+	timers := []timerInfo{s.seriesTimerFor(r.Context(), p, rule)}
+	s.withSeriesTimerImages(r.Context(), p, timers, []models.RecordingRule{rule})
+	writeJSON(w, http.StatusOK, timers[0])
 }
 
 // handleCreateSeriesTimer records every airing of the programme's title, on
@@ -801,6 +834,7 @@ func (s *Server) handleCreateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		writeError(w, code, err.Error())
 		return
 	}
+	s.kickDVREvents()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -837,6 +871,7 @@ func (s *Server) resumePausedSeriesTimer(w http.ResponseWriter, r *http.Request,
 			writeError(w, code, err.Error())
 			return true
 		}
+		s.kickDVREvents()
 		w.WriteHeader(http.StatusNoContent)
 		return true
 	}
@@ -856,6 +891,7 @@ func (s *Server) handleCancelSeriesTimer(w http.ResponseWriter, r *http.Request)
 		writeError(w, code, err.Error())
 		return
 	}
+	s.kickDVREvents()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -936,6 +972,7 @@ func (s *Server) handleUpdateTimer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, code, err.Error())
 		return
 	}
+	s.kickDVREvents()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -943,6 +980,9 @@ func (s *Server) handleUpdateTimer(w http.ResponseWriter, r *http.Request) {
 // padding and "new airings only".
 func (s *Server) handleUpdateSeriesTimer(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
+	if !s.seriesTimerEditSupported(w, r, p) {
+		return
+	}
 	in, ok := decodeTimerRequest(w, r)
 	if !ok {
 		return
@@ -958,6 +998,7 @@ func (s *Server) handleUpdateSeriesTimer(w http.ResponseWriter, r *http.Request)
 		writeError(w, code, err.Error())
 		return
 	}
+	s.kickDVREvents()
 	w.WriteHeader(http.StatusNoContent)
 }
 

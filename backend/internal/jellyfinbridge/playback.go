@@ -924,6 +924,7 @@ func (s *Server) handlePlaybackReport(kind string) http.HandlerFunc {
 		}
 		if rep.PositionTicks != nil {
 			s.recordProgress(r.Context(), p, normalizeID(rep.ItemID), sess, ticksToSeconds(*rep.PositionTicks), rep.IsPaused, kind == "stopped")
+			s.noteRecordingResume(r.Context(), p, normalizeID(rep.ItemID), sess, ticksToSeconds(*rep.PositionTicks), kind == "stopped")
 			if kind == "stopped" {
 				s.invalidateUserState(p.Profile.ID)
 				s.notifyUserData(r.Context(), p, normalizeID(rep.ItemID))

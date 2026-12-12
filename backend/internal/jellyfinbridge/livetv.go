@@ -3,6 +3,7 @@ package jellyfinbridge
 import (
 	"context"
 	"fmt"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"sort"
@@ -25,6 +26,13 @@ type liveChannel struct {
 	TvgID      string `json:"tvgId"`
 	SourceID   string `json:"sourceId"`
 	PlaybackID string `json:"playbackId"`
+	// Number is the source's channel number (tvg-chno), when it has one.
+	Number string `json:"number"`
+	// Catchup is set when the provider replays past programmes.
+	Catchup *liveCatchup `json:"catchup"`
+	// archive marks a copy of the channel whose URL replays a past
+	// programme (livetv_catchup.go).
+	archive bool
 }
 
 type liveChannelsResponse struct {
@@ -86,8 +94,8 @@ func (s *Server) channelItem(ch liveChannel, number int, current *dto.BaseItemDt
 		LocationType:   dto.LocationFileSystem,
 		PlayAccess:     "Full",
 		SortName:       strings.ToLower(ch.Name),
-		Number:         strconv.Itoa(number),
-		ChannelNumber:  strconv.Itoa(number),
+		Number:         channelNumber(ch, number),
+		ChannelNumber:  channelNumber(ch, number),
 		UserData:       &dto.UserItemData{Key: "channel:" + ch.ID, ItemID: id},
 		CurrentProgram: current,
 	}
@@ -98,23 +106,53 @@ func (s *Server) channelItem(ch liveChannel, number int, current *dto.BaseItemDt
 	return item
 }
 
+// channelNumber is a channel's number as clients show it: the source's own
+// (tvg-chno), else its position in the profile's lineup.
+func channelNumber(ch liveChannel, position int) string {
+	if n := strings.TrimSpace(ch.Number); n != "" {
+		return n
+	}
+	return strconv.Itoa(position)
+}
+
+// numberedChannels pairs the profile's channels with their lineup positions.
+func numberedChannels(channels []liveChannel) []numberedChannel {
+	out := make([]numberedChannel, len(channels))
+	for i, ch := range channels {
+		out[i] = numberedChannel{ch: ch, number: i + 1}
+	}
+	return out
+}
+
 // channelItems lists channels, optionally with their current programme.
 func (s *Server) channelItems(ctx context.Context, p *principal, withCurrent bool) []dto.BaseItemDto {
-	channels := s.liveChannels(ctx, p)
+	return s.renderChannels(p, numberedChannels(s.liveChannels(ctx, p)), withCurrent)
+}
+
+// renderChannels renders channels as items, optionally with their current
+// programme.
+func (s *Server) renderChannels(p *principal, list []numberedChannel, withCurrent bool) []dto.BaseItemDto {
 	var current map[string][]models.EPGProgram
 	offset := s.epgOffset(p)
 	if withCurrent {
+		channels := make([]liveChannel, len(list))
+		for i, nc := range list {
+			channels[i] = nc.ch
+		}
 		now := time.Now()
 		current = s.schedule(p, tvgIDs(channels), now.Add(-time.Minute), now.Add(time.Minute))
 	}
-	out := make([]dto.BaseItemDto, 0, len(channels))
-	for i, ch := range channels {
+	favorites := s.favoriteChannels(p)
+	out := make([]dto.BaseItemDto, 0, len(list))
+	for _, nc := range list {
 		var cur *dto.BaseItemDto
-		if progs := current[ch.TvgID]; len(progs) > 0 && ch.TvgID != "" {
-			prog := s.programItem(ch, i+1, progs[0], offset)
+		if progs := current[nc.ch.TvgID]; len(progs) > 0 && nc.ch.TvgID != "" {
+			prog := s.programItem(nc.ch, nc.number, progs[0], offset)
 			cur = &prog
 		}
-		out = append(out, s.channelItem(ch, i+1, cur))
+		item := s.channelItem(nc.ch, nc.number, cur)
+		s.withChannelUserData(p, &item, nc.ch, favorites)
+		out = append(out, item)
 	}
 	return out
 }
@@ -188,8 +226,11 @@ func dedupePrograms(progs []models.EPGProgram) []models.EPGProgram {
 	if len(progs) < 2 {
 		return progs
 	}
-	sorted := append([]models.EPGProgram(nil), progs...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Start.Before(sorted[j].Start) })
+	sorted := progs // guides list programmes in order: copied only to sort
+	if !sort.SliceIsSorted(progs, func(i, j int) bool { return progs[i].Start.Before(progs[j].Start) }) {
+		sorted = append([]models.EPGProgram(nil), progs...)
+		sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Start.Before(sorted[j].Start) })
+	}
 	out := make([]models.EPGProgram, 0, len(sorted))
 	for _, prog := range sorted {
 		if n := len(out); n > 0 {
@@ -255,7 +296,7 @@ func (s *Server) programItem(ch liveChannel, number int, prog models.EPGProgram,
 		Overview:       prog.Description,
 		ChannelID:      channelID,
 		ChannelName:    ch.Name,
-		ChannelNumber:  strconv.Itoa(number),
+		ChannelNumber:  channelNumber(ch, number),
 		ParentID:       channelID,
 		StartDate:      &start,
 		EndDate:        &end,
@@ -279,6 +320,11 @@ func (s *Server) programItem(ch liveChannel, number int, prog models.EPGProgram,
 	item.IsNews = boolPtr(kind.news)
 	item.IsKids = boolPtr(kind.kids)
 	item.IsSeries = boolPtr(kind.series)
+	// The guide's airing flags as Jellyfin's XMLTV import reads them:
+	// jellyfin-web marks a series airing "New" unless it is a repeat.
+	item.IsRepeat = boolPtr(prog.PreviouslyShown && !prog.NewTag)
+	item.IsPremiere = boolPtr(prog.Premiere)
+	item.IsLive = boolPtr(prog.Live)
 	if logo := firstNonEmpty(prog.Icon, ch.Logo); logo != "" {
 		item.ImageTags = map[string]string{dto.ImagePrimary: imageTag(logo)}
 	}
@@ -310,7 +356,9 @@ func (s *Server) channelByRef(ctx context.Context, p *principal, ref itemRef) (d
 			cur = &prog
 		}
 	}
-	return s.channelItem(ch, number, cur), true
+	item := s.channelItem(ch, number, cur)
+	s.withChannelUserData(p, &item, ch, s.favoriteChannels(p))
+	return item, true
 }
 
 func (s *Server) programByRef(ctx context.Context, p *principal, ref itemRef) (dto.BaseItemDto, bool) {
@@ -366,16 +414,78 @@ func (s *Server) handleGuideInfo(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
-	withCurrent, _ := queryBool(r, "AddCurrentProgram")
-	items := s.channelItems(r.Context(), p, withCurrent)
-	q := itemQuery{
-		StartIndex: parseIntDefault(queryValue(r, "StartIndex"), 0),
-		Limit:      parseIntDefault(queryValue(r, "Limit"), 0),
+	// Jellyfin adds the current programme unless asked not to (jellyfin-web's
+	// channel cards rely on it; its guide turns it off).
+	withCurrent, set := queryBool(r, "AddCurrentProgram")
+	if !set {
+		withCurrent = true
 	}
-	if fav, ok := queryBool(r, "IsFavorite"); ok && fav {
-		items = nil
+	list := numberedChannels(s.liveChannels(r.Context(), p))
+	list = s.channelsShowing(p, list, programParams(r))
+	list = s.channelOrder(r, p, list)
+	start := max(parseIntDefault(queryValue(r, "StartIndex"), 0), 0)
+	total := len(list)
+	list = list[min(start, total):]
+	if limit := parseIntDefault(queryValue(r, "Limit"), 0); limit > 0 && limit < len(list) {
+		list = list[:limit]
 	}
-	writeJSON(w, http.StatusOK, s.page(items, q))
+	// Only the page is rendered: a lineup can have thousands of channels.
+	writeJSON(w, http.StatusOK, dto.NewQueryResult(s.renderChannels(p, list, withCurrent), total, min(start, total)))
+}
+
+// channelKindWindow is how far ahead a channel's programmes count for the
+// guide's category filter.
+const channelKindWindow = 2 * time.Hour
+
+// channelsShowing applies the guide's category filter (IsMovie, IsSeries,
+// IsSports, IsNews, IsKids) to channels: it keeps the channels airing a
+// programme of any requested category now or in the next two hours. M3U
+// channels carry no categories of their own, so their programmes decide
+// (Jellyfin would match channel flags, which such sources leave empty).
+func (s *Server) channelsShowing(p *principal, list []numberedChannel, params programQueryParams) []numberedChannel {
+	var wanted []func(programKind) bool
+	for _, f := range []struct {
+		want *bool
+		is   func(programKind) bool
+	}{
+		{params.IsMovie, func(k programKind) bool { return k.movie }},
+		{params.IsSeries, func(k programKind) bool { return k.series }},
+		{params.IsSports, func(k programKind) bool { return k.sports }},
+		{params.IsNews, func(k programKind) bool { return k.news }},
+		{params.IsKids, func(k programKind) bool { return k.kids }},
+	} {
+		if f.want != nil && *f.want {
+			wanted = append(wanted, f.is)
+		}
+	}
+	if len(wanted) == 0 {
+		return list
+	}
+	channels := make([]liveChannel, len(list))
+	for i, nc := range list {
+		channels[i] = nc.ch
+	}
+	now := time.Now()
+	sched := s.schedule(p, tvgIDs(channels), now, now.Add(channelKindWindow))
+	out := make([]numberedChannel, 0, len(list))
+	for _, nc := range list {
+		if nc.ch.TvgID != "" && airsKind(sched[nc.ch.TvgID], wanted) {
+			out = append(out, nc)
+		}
+	}
+	return out
+}
+
+func airsKind(progs []models.EPGProgram, wanted []func(programKind) bool) bool {
+	for _, prog := range progs {
+		kind := classifyProgram(prog)
+		for _, is := range wanted {
+			if is(kind) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Server) handleChannel(w http.ResponseWriter, r *http.Request) {
@@ -416,62 +526,240 @@ func (s *Server) channelsByTvg(channels []liveChannel, wanted map[string]bool) m
 // fields as a JSON body).
 func (s *Server) handlePrograms(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
-	params := programParams(r)
+	page := s.queryPrograms(r.Context(), p, programParams(r))
+	s.withTimers(r.Context(), p, page.Items)
+	writeJSON(w, http.StatusOK, page)
+}
+
+// programQueryAhead is how far ahead a programme query without an end reads
+// (as /LiveTv/Programs always did); an explicit end reads further.
+const programQueryAhead = 24 * time.Hour
+
+// programGuideHistory is how far back the guide keeps programmes (mediastorm
+// keeps a week): a query for what has aired reads back that far.
+const programGuideHistory = 7 * 24 * time.Hour
+
+// programRow is a programme on one of the channels that air it. It points
+// into the schedule read: a large guide is filtered and sorted without
+// copying programmes.
+type programRow struct {
+	prog  *models.EPGProgram
+	nc    *numberedChannel
+	start time.Time // display time
+	name  string    // sort name, for name order
+}
+
+// queryPrograms answers a programme query like Jellyfin: its date bounds,
+// airing state, categories, genres and series timer filter the guide, the
+// page is sorted (start date unless SortBy says otherwise), and only the
+// page is rendered.
+func (s *Server) queryPrograms(ctx context.Context, p *principal, params programQueryParams) dto.QueryResult[dto.BaseItemDto] {
 	wanted := map[string]bool{}
 	for _, id := range params.ChannelIDs {
 		wanted[normalizeID(id)] = true
 	}
-	byTvg := s.channelsByTvg(s.liveChannels(r.Context(), p), wanted)
+	byTvg := s.channelsByTvg(s.liveChannels(ctx, p), wanted)
+	var rule *models.RecordingRule
+	if params.SeriesTimerID != "" {
+		found, ok := s.ruleByCompactID(ctx, p, params.SeriesTimerID)
+		if !ok {
+			// Like Jellyfin: nothing rather than every programme.
+			return dto.NewQueryResult[dto.BaseItemDto](nil, 0, 0)
+		}
+		rule = &found
+	}
+	genres := s.wantedGenres(params)
+	kinds := params.filtersKinds()
 	now := time.Now()
-	start := now.Add(-time.Hour)
-	end := now.Add(24 * time.Hour)
-	if params.MinEndDate != nil {
-		start = *params.MinEndDate
-	}
-	if params.MaxStartDate != nil {
-		end = *params.MaxStartDate
-	}
+	start, end := params.window(now)
 	offset := s.epgOffset(p)
-	var items []dto.BaseItemDto
-	if len(byTvg) > 0 {
+	var rows []programRow
+	if len(byTvg) > 0 && end.After(start) {
 		ids := make([]string, 0, len(byTvg))
 		for tvg := range byTvg {
 			ids = append(ids, tvg)
 		}
 		for tvg, progs := range s.schedule(p, ids, start, end) {
-			for _, prog := range progs {
-				shownStart, shownStop := prog.Start.Add(offset), prog.Stop.Add(offset)
-				if params.IsAiring != nil && *params.IsAiring != (shownStart.Before(now) && shownStop.After(now)) {
+			channels := byTvg[tvg]
+			for i := range progs {
+				prog := &progs[i]
+				shownStart := prog.Start.Add(offset)
+				if !params.matchesTimes(shownStart, prog.Stop.Add(offset), now) || !hasGenre(prog.Categories, genres) ||
+					(kinds && !classifyProgram(*prog).matches(params)) {
 					continue
 				}
-				if params.HasAired != nil && *params.HasAired != shownStop.Before(now) {
-					continue
-				}
-				if !classifyProgram(prog).matches(params) {
-					continue
-				}
-				for _, nc := range byTvg[tvg] {
-					items = append(items, s.programItem(nc.ch, nc.number, prog, offset))
+				for j := range channels {
+					if rule != nil && !ruleCovers(rule, prog.Title, channels[j].ch) {
+						continue
+					}
+					rows = append(rows, programRow{prog: prog, nc: &channels[j], start: shownStart})
 				}
 			}
 		}
 	}
-	sort.SliceStable(items, func(i, j int) bool { return timeOf(items[i].StartDate).Before(timeOf(items[j].StartDate)) })
-	page := s.page(items, itemQuery{StartIndex: params.StartIndex, Limit: params.Limit})
-	s.withTimers(r.Context(), p, page.Items)
-	writeJSON(w, http.StatusOK, page)
+	sortProgramRows(rows, params.SortBy, params.SortOrder)
+	total := len(rows)
+	first := min(max(params.StartIndex, 0), total)
+	rows = rows[first:]
+	if params.Limit > 0 && params.Limit < len(rows) {
+		rows = rows[:params.Limit]
+	}
+	items := make([]dto.BaseItemDto, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, s.programItem(row.nc.ch, row.nc.number, *row.prog, offset))
+	}
+	return dto.NewQueryResult(items, total, first)
 }
 
+// filtersKinds reports whether the query asks for programme kinds (only
+// then is every programme classified).
+func (q programQueryParams) filtersKinds() bool {
+	return q.IsMovie != nil || q.IsSeries != nil || q.IsSports != nil || q.IsNews != nil || q.IsKids != nil
+}
+
+// window is the span of the guide a query reads: from its earliest start or
+// end bound to its latest one. Without a lower bound it starts an hour ago,
+// or as far back as the guide keeps for a query about the past (what has
+// aired, or what started or ended before then); without an upper bound it
+// ends a day ahead, or now for what has aired.
+func (q programQueryParams) window(now time.Time) (time.Time, time.Time) {
+	start, end := now.Add(-time.Hour), now.Add(programQueryAhead)
+	aired := q.HasAired != nil && *q.HasAired
+	if aired || (q.MaxStartDate != nil && q.MaxStartDate.Before(start)) || (q.MaxEndDate != nil && q.MaxEndDate.Before(now)) {
+		start = now.Add(-programGuideHistory)
+	}
+	if q.MinStartDate != nil || q.MinEndDate != nil {
+		start = time.Time{}
+		for _, t := range []*time.Time{q.MinStartDate, q.MinEndDate} {
+			if t != nil && t.After(start) {
+				start = *t
+			}
+		}
+	}
+	if aired {
+		end = now
+	}
+	if q.MaxStartDate != nil || q.MaxEndDate != nil {
+		end = time.Time{}
+		if q.MaxStartDate != nil {
+			end = q.MaxStartDate.Add(time.Second) // a programme starting right then counts
+		}
+		if q.MaxEndDate != nil && (end.IsZero() || q.MaxEndDate.Before(end)) {
+			end = *q.MaxEndDate
+		}
+	}
+	return start, end
+}
+
+// matchesTimes applies the date bounds and the airing state to a programme
+// (display times).
+func (q programQueryParams) matchesTimes(start, stop, now time.Time) bool {
+	switch {
+	case q.MinStartDate != nil && start.Before(*q.MinStartDate),
+		q.MaxStartDate != nil && start.After(*q.MaxStartDate),
+		q.MinEndDate != nil && stop.Before(*q.MinEndDate),
+		q.MaxEndDate != nil && stop.After(*q.MaxEndDate),
+		q.IsAiring != nil && *q.IsAiring != (start.Before(now) && stop.After(now)),
+		q.HasAired != nil && *q.HasAired != stop.Before(now):
+		return false
+	}
+	return true
+}
+
+// wantedGenres is the lowercased genre names a query asks for: Genres by
+// name, GenreIds by the genre items the bridge handed out.
+func (s *Server) wantedGenres(q programQueryParams) map[string]bool {
+	out := map[string]bool{}
+	for _, name := range q.Genres {
+		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
+			out[name] = true
+		}
+	}
+	for _, id := range q.GenreIDs {
+		if ref, ok := s.ids.get(id); ok && ref.Kind == refGenre {
+			out[strings.TrimPrefix(ref.Source, "genre:")] = true
+		} else {
+			out["\x00"+id] = true // an unknown genre matches nothing
+		}
+	}
+	return out
+}
+
+func hasGenre(categories []string, genres map[string]bool) bool {
+	if len(genres) == 0 {
+		return true
+	}
+	for _, c := range categories {
+		if genres[strings.ToLower(strings.TrimSpace(c))] {
+			return true
+		}
+	}
+	return false
+}
+
+// ruleCovers reports whether a recording rule (series timer) covers an
+// airing of a title on a channel, whatever its "new airings only" setting.
+func ruleCovers(rule *models.RecordingRule, title string, ch liveChannel) bool {
+	covering := *rule
+	covering.Enabled, covering.NewOnly = true, false
+	return ruleMatches(covering, title, ch)
+}
+
+// sortProgramRows orders programmes by the first SortBy key (StartDate,
+// Name/SortName, Random; StartDate otherwise), then by start and channel.
+func sortProgramRows(rows []programRow, sortBy, sortOrder []string) {
+	key := "startdate"
+	if len(sortBy) > 0 {
+		key = strings.ToLower(sortBy[0])
+	}
+	if key == "random" {
+		rand.Shuffle(len(rows), func(i, j int) { rows[i], rows[j] = rows[j], rows[i] })
+		return
+	}
+	byName := key == "name" || key == "sortname"
+	if byName {
+		for i := range rows {
+			rows[i].name = sortName(rows[i].prog.Title)
+		}
+	}
+	desc := len(sortOrder) > 0 && strings.EqualFold(sortOrder[0], "Descending")
+	sort.Slice(rows, func(i, j int) bool {
+		a, b := &rows[i], &rows[j]
+		if desc {
+			a, b = b, a
+		}
+		if byName && a.name != b.name {
+			return a.name < b.name
+		}
+		if !a.start.Equal(b.start) {
+			return a.start.Before(b.start)
+		}
+		return a.nc.number < b.nc.number
+	})
+}
+
+// handleRecommendedPrograms serves /LiveTv/Programs/Recommended. As in
+// Jellyfin, only IsAiring=true asks for what is on now (Android TV's "On
+// now"); anything else is a programme query (its "Coming up" sends
+// IsAiring=false and HasAired=false).
 func (s *Server) handleRecommendedPrograms(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	params := programParams(r)
+	if params.IsAiring == nil || !*params.IsAiring {
+		page := s.queryPrograms(r.Context(), p, params)
+		s.withTimers(r.Context(), p, page.Items)
+		writeJSON(w, http.StatusOK, page)
+		return
+	}
 	byTvg := s.channelsByTvg(s.liveChannels(r.Context(), p), nil)
 	now := time.Now()
 	offset := s.epgOffset(p)
 	type numbered struct {
-		number int
-		item   dto.BaseItemDto
+		number   int
+		favorite bool
+		item     dto.BaseItemDto
 	}
+	favorites := s.favoriteChannels(p)
 	var rows []numbered
 	ids := make([]string, 0, len(byTvg))
 	for tvg := range byTvg {
@@ -482,54 +770,75 @@ func (s *Server) handleRecommendedPrograms(w http.ResponseWriter, r *http.Reques
 			continue
 		}
 		for _, nc := range byTvg[tvg] {
-			rows = append(rows, numbered{nc.number, s.programItem(nc.ch, nc.number, progs[0], offset)})
+			rows = append(rows, numbered{nc.number, favorites[nc.ch.ID], s.programItem(nc.ch, nc.number, progs[0], offset)})
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i].number < rows[j].number })
+	// Favourite channels first, as Jellyfin's recommendation score has them.
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].favorite != rows[j].favorite {
+			return rows[i].favorite
+		}
+		return rows[i].number < rows[j].number
+	})
 	items := make([]dto.BaseItemDto, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, row.item)
 	}
-	limit := parseIntDefault(queryValue(r, "Limit"), 0)
-	page := s.page(items, itemQuery{Limit: limit})
+	page := s.page(items, itemQuery{Limit: params.Limit})
 	s.withTimers(r.Context(), p, page.Items)
 	writeJSON(w, http.StatusOK, page)
 }
 
 type programQueryParams struct {
 	ChannelIDs   []string
-	MinEndDate   *time.Time
+	MinStartDate *time.Time
 	MaxStartDate *time.Time
+	MinEndDate   *time.Time
+	MaxEndDate   *time.Time
 	IsAiring     *bool
 	HasAired     *bool
 	// Programme kinds (the Live TV page's rows); nil = any.
 	IsMovie, IsSeries, IsSports, IsNews, IsKids *bool
-	StartIndex                                  int
-	Limit                                       int
+	// Genres are names, GenreIDs genre item IDs; SeriesTimerID keeps the
+	// airings a series timer covers.
+	Genres, GenreIDs  []string
+	SeriesTimerID     string
+	SortBy, SortOrder []string
+	StartIndex        int
+	Limit             int
 }
 
 func programParams(r *http.Request) programQueryParams {
 	var body struct {
-		ChannelIDs   []string   `json:"ChannelIds"`
-		MinEndDate   *time.Time `json:"MinEndDate"`
-		MaxStartDate *time.Time `json:"MaxStartDate"`
-		IsAiring     *bool      `json:"IsAiring"`
-		HasAired     *bool      `json:"HasAired"`
-		IsMovie      *bool      `json:"IsMovie"`
-		IsSeries     *bool      `json:"IsSeries"`
-		IsSports     *bool      `json:"IsSports"`
-		IsNews       *bool      `json:"IsNews"`
-		IsKids       *bool      `json:"IsKids"`
-		StartIndex   int        `json:"StartIndex"`
-		Limit        int        `json:"Limit"`
+		ChannelIDs    []string   `json:"ChannelIds"`
+		MinStartDate  *time.Time `json:"MinStartDate"`
+		MaxStartDate  *time.Time `json:"MaxStartDate"`
+		MinEndDate    *time.Time `json:"MinEndDate"`
+		MaxEndDate    *time.Time `json:"MaxEndDate"`
+		IsAiring      *bool      `json:"IsAiring"`
+		HasAired      *bool      `json:"HasAired"`
+		IsMovie       *bool      `json:"IsMovie"`
+		IsSeries      *bool      `json:"IsSeries"`
+		IsSports      *bool      `json:"IsSports"`
+		IsNews        *bool      `json:"IsNews"`
+		IsKids        *bool      `json:"IsKids"`
+		Genres        []string   `json:"Genres"`
+		GenreIDs      []string   `json:"GenreIds"`
+		SeriesTimerID string     `json:"SeriesTimerId"`
+		SortBy        []string   `json:"SortBy"`
+		SortOrder     []string   `json:"SortOrder"`
+		StartIndex    int        `json:"StartIndex"`
+		Limit         int        `json:"Limit"`
 	}
 	if r.Method == http.MethodPost {
 		_ = jsonDecode(r, &body)
 	}
 	out := programQueryParams{
-		ChannelIDs: body.ChannelIDs, MinEndDate: body.MinEndDate, MaxStartDate: body.MaxStartDate,
+		ChannelIDs: body.ChannelIDs, MinStartDate: body.MinStartDate, MaxStartDate: body.MaxStartDate,
+		MinEndDate: body.MinEndDate, MaxEndDate: body.MaxEndDate,
 		IsAiring: body.IsAiring, HasAired: body.HasAired, StartIndex: body.StartIndex, Limit: body.Limit,
 		IsMovie: body.IsMovie, IsSeries: body.IsSeries, IsSports: body.IsSports, IsNews: body.IsNews, IsKids: body.IsKids,
+		Genres: body.Genres, GenreIDs: body.GenreIDs, SeriesTimerID: body.SeriesTimerID, SortBy: body.SortBy, SortOrder: body.SortOrder,
 	}
 	for key, dst := range map[string]**bool{"IsMovie": &out.IsMovie, "IsSeries": &out.IsSeries, "IsSports": &out.IsSports, "IsNews": &out.IsNews, "IsKids": &out.IsKids} {
 		if v, ok := queryBool(r, key); ok {
@@ -539,17 +848,32 @@ func programParams(r *http.Request) programQueryParams {
 	if ids := queryList(r, "ChannelIds"); len(ids) > 0 {
 		out.ChannelIDs = ids
 	}
-	if t := parseDate(queryValue(r, "MinEndDate")); t != nil {
-		out.MinEndDate = t
-	}
-	if t := parseDate(queryValue(r, "MaxStartDate")); t != nil {
-		out.MaxStartDate = t
+	for key, dst := range map[string]**time.Time{"MinStartDate": &out.MinStartDate, "MaxStartDate": &out.MaxStartDate, "MinEndDate": &out.MinEndDate, "MaxEndDate": &out.MaxEndDate} {
+		if t := parseDate(queryValue(r, key)); t != nil {
+			*dst = t
+		}
 	}
 	if v, ok := queryBool(r, "IsAiring"); ok {
 		out.IsAiring = &v
 	}
 	if v, ok := queryBool(r, "HasAired"); ok {
 		out.HasAired = &v
+	}
+	// Genres are pipe-separated (names may contain commas), GenreIds commas.
+	if v := queryValue(r, "Genres"); v != "" {
+		out.Genres = strings.Split(v, "|")
+	}
+	if ids := queryList(r, "GenreIds"); len(ids) > 0 {
+		out.GenreIDs = ids
+	}
+	if v := queryValue(r, "SeriesTimerId"); v != "" {
+		out.SeriesTimerID = v
+	}
+	if v := queryList(r, "SortBy"); len(v) > 0 {
+		out.SortBy = v
+	}
+	if v := queryList(r, "SortOrder"); len(v) > 0 {
+		out.SortOrder = v
 	}
 	if v := queryValue(r, "StartIndex"); v != "" {
 		out.StartIndex = parseIntDefault(v, 0)
@@ -575,7 +899,14 @@ func (s *Server) livePlaybackInfo(w http.ResponseWriter, r *http.Request, p *pri
 		writeJSON(w, http.StatusOK, dto.PlaybackInfoResponse{MediaSources: []dto.MediaSourceInfo{}, ErrorCode: "NoCompatibleStream"})
 		return
 	}
+	s.noteChannelPlayed(p, ch.ID) // the guide's "recently played" order
 	channelRef, _ := s.ids.get(s.channelGUID(ch))
+	// A programme that has ended plays from the provider's archive, when it
+	// keeps one; anything else tunes the channel.
+	archive, archived := s.catchupChannel(r.Context(), p, ch, ref)
+	if archived {
+		ch = archive
+	}
 	sess := &playSession{
 		ID:            randomHex(16),
 		MediaSourceID: randomHex(16),
@@ -645,7 +976,7 @@ func (s *Server) ensureLiveHLS(ctx context.Context, p *principal, sess *playSess
 	if ch.PlaybackID != "" {
 		q.Set("channelId", ch.PlaybackID)
 	}
-	if s.liveTimeshift() {
+	if s.liveTimeshift() && !ch.archive { // an archive plays from the programme's start
 		q.Set("timeshift", "1")
 		// Without the backlog of the source's own DVR window: jellyfin-web places its live seek
 		// bar by wall-clock time, counting media time from the moment playback started, so a

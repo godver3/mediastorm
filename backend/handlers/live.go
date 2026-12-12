@@ -83,6 +83,9 @@ type LiveChannel struct {
 	SourceName     string `json:"sourceName,omitempty"`
 	StreamURL      string `json:"streamUrl,omitempty"`  // Backend-proxied stream URL
 	PlaybackID     string `json:"playbackId,omitempty"` // Provider-local ID used for tune-time resolution
+	// Number is the provider's channel number (M3U tvg-chno, Xtream num,
+	// Stalker number), empty when the source has none.
+	Number string `json:"number,omitempty"`
 	// Catchup is set when the provider can replay this channel's past programmes.
 	Catchup       *LiveCatchup       `json:"catchup,omitempty"`
 	catchupSource *liveCatchupSource // server-side only: how to build the archive URL
@@ -1262,6 +1265,19 @@ func (h *LiveHandler) ClearCache(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(fmt.Sprintf(`{"status":"ok","cleared":%d}`, cleared)))
 }
 
+// m3uChannelNumber is an #EXTINF line's channel number: tvg-chno, or
+// channel-number (HDHomeRun lineups), when it is a number such as "7" or
+// "2.1".
+func m3uChannelNumber(attributes map[string]string) string {
+	for _, key := range []string{"tvg-chno", "channel-number"} {
+		value := strings.TrimSpace(attributes[key])
+		if _, err := strconv.ParseFloat(value, 64); err == nil && value[0] >= '0' && value[0] <= '9' {
+			return value
+		}
+	}
+	return ""
+}
+
 // parseM3UPlaylist parses an M3U playlist and returns a list of channels.
 func parseM3UPlaylist(contents string) []LiveChannel {
 	if strings.TrimSpace(contents) == "" {
@@ -1351,6 +1367,7 @@ func parseM3UPlaylist(contents string) []LiveChannel {
 				TvgID:       strings.TrimSpace(attributes["tvg-id"]),
 				TvgName:     strings.TrimSpace(attributes["tvg-name"]),
 				TvgLanguage: strings.TrimSpace(attributes["tvg-language"]),
+				Number:      m3uChannelNumber(attributes),
 			}
 			pendingAttributes = attributes
 			continue
@@ -2452,6 +2469,9 @@ func (h *LiveHandler) fetchXtreamChannelsUncached(ctx context.Context, host, use
 			Group:   categoryMap[stream.CategoryID],
 			TvgID:   stream.EpgID,
 			TvgName: stream.Name,
+		}
+		if stream.Num > 0 {
+			channel.Number = strconv.Itoa(stream.Num)
 		}
 		channel.Catchup, channel.catchupSource = xtreamCatchup(stream, host, username, password, proxyURL)
 		channels = append(channels, channel)

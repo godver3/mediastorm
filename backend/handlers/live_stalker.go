@@ -546,6 +546,7 @@ func (s *stalkerPortalSession) convertPortalChannelsLocked(portalChannels []stal
 		channels = append(channels, LiveChannel{
 			ID: id, PlaybackID: id, Name: strings.TrimSpace(channel.Name), URL: s.config.PortalURL,
 			Logo: logo, Group: genreNames[string(channel.GenreID)], TvgID: tvgID, TvgName: strings.TrimSpace(channel.Name),
+			Number: strings.TrimSpace(string(channel.Number)),
 		})
 		s.channelCommands[id] = strings.TrimSpace(channel.Cmd)
 	}
@@ -596,6 +597,7 @@ func (s *stalkerPortalSession) channelsForPortal(ctx context.Context) ([]LiveCha
 		channels = append(channels, LiveChannel{
 			ID: id, PlaybackID: id, Name: strings.TrimSpace(channel.Name), URL: s.config.PortalURL,
 			Logo: logo, Group: genreNames[string(channel.GenreID)], TvgID: tvgID, TvgName: strings.TrimSpace(channel.Name),
+			Number: strings.TrimSpace(string(channel.Number)),
 		})
 		commands[id] = strings.TrimSpace(channel.Cmd)
 	}

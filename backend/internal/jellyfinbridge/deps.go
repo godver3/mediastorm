@@ -98,6 +98,7 @@ type Handlers struct {
 	SubtitleStart     http.HandlerFunc // GET /api/video/subtitles/start
 	SubtitleServe     http.HandlerFunc // {sessionID}
 	LiveChannels      http.HandlerFunc // GET /api/live/channels
+	LiveCatchup       http.HandlerFunc // GET /api/live/catchup
 	ImageProxy        http.HandlerFunc // GET /api/images/proxy?url=&w=
 	LocalItemPlayback http.HandlerFunc // GET /api/library/items/{itemID}/playback
 	LocalLibraries    http.HandlerFunc // GET /api/library/libraries
@@ -173,6 +174,11 @@ type Deps struct {
 	// RecordingCommercials returns the commercial breaks comskip found in a
 	// recording file (nil: none known, or comskip is off).
 	RecordingCommercials func(outputPath string) []models.CommercialBreak
+	// ChannelFavorites lists a profile's favourite Live TV channels (their
+	// mediastorm channel IDs, as in the profile's Live TV settings);
+	// SetChannelFavorite adds or removes one. Nil: no channel favourites.
+	ChannelFavorites   func(profileID string) []string
+	SetChannelFavorite func(profileID, channelID string, favorite bool) error
 
 	// PlaybackLanguages returns a profile's effective mediastorm playback
 	// languages (its own settings over the server's); SetPlaybackLanguages
