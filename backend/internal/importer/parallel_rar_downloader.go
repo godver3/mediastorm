@@ -11,20 +11,20 @@ import (
 	metapb "novastream/internal/nzb/metadata/proto"
 	"novastream/internal/usenet"
 
-	"github.com/javi11/nntppool/v2"
 	"github.com/sourcegraph/conc/pool"
+	"novastream/internal/usenetpool"
 )
 
 // ParallelRarDownloader handles parallel downloading of RAR parts to memory
 type ParallelRarDownloader struct {
 	log            *slog.Logger
-	poolManager    nntppool.UsenetConnectionPool
+	poolManager    usenetpool.Pool
 	maxWorkers     int
 	maxCacheSizeMB int
 }
 
 // NewParallelRarDownloader creates a new parallel RAR downloader
-func NewParallelRarDownloader(poolManager nntppool.UsenetConnectionPool, maxWorkers int, maxCacheSizeMB int) *ParallelRarDownloader {
+func NewParallelRarDownloader(poolManager usenetpool.Pool, maxWorkers int, maxCacheSizeMB int) *ParallelRarDownloader {
 	return &ParallelRarDownloader{
 		log:            slog.Default().With("component", "parallel-rar-downloader"),
 		poolManager:    poolManager,

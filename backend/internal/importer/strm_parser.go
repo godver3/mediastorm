@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/javi11/nxg"
 	"novastream/internal/encryption"
 	"novastream/internal/encryption/rclone"
 	metapb "novastream/internal/nzb/metadata/proto"
-	"github.com/javi11/nxg"
 )
 
 // StrmParser handles STRM file parsing containing NXG links

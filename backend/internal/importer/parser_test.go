@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/javi11/nntppool/v2/pkg/nntpcli"
 	"github.com/javi11/nzbparser"
+	"novastream/internal/usenetpool"
 )
 
 type panicYencReader struct {
 	called atomic.Bool
 }
 
-func (r *panicYencReader) GetYencHeaders() (nntpcli.YencHeaders, error) {
+func (r *panicYencReader) GetYencHeaders() (usenetpool.YencHeaders, error) {
 	r.called.Store(true)
 	panic("nil internal reader")
 }

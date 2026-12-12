@@ -16,13 +16,13 @@ import (
 	"time"
 
 	"github.com/avast/retry-go/v4"
-	"github.com/javi11/nntppool/v2/pkg/nntpcli"
 	"github.com/javi11/nzbparser"
 	"golang.org/x/sync/errgroup"
 	"novastream/internal/encryption"
 	"novastream/internal/encryption/rclone"
 	metapb "novastream/internal/nzb/metadata/proto"
 	"novastream/internal/pool"
+	"novastream/internal/usenetpool"
 )
 
 // minConcurrentNZBFileParsers is the floor for yEnc header-fetch concurrency in
@@ -461,7 +461,7 @@ func (p *Parser) parseFileWithContext(ctx context.Context, file nzbparser.NzbFil
 		}
 
 		var (
-			firstPartHeaders nntpcli.YencHeaders
+			firstPartHeaders usenetpool.YencHeaders
 			firstErr         error
 			wg               sync.WaitGroup
 		)
@@ -715,17 +715,17 @@ func (p *Parser) fetchActualFileSizeFromYencHeader(file nzbparser.NzbFile) (int6
 }
 
 // fetchYencPartSize fetches the yenc header to get the actual part size for a specific segment
-func (p *Parser) fetchYencHeaders(ctx context.Context, segment nzbparser.NzbSegment, groups []string) (nntpcli.YencHeaders, error) {
+func (p *Parser) fetchYencHeaders(ctx context.Context, segment nzbparser.NzbSegment, groups []string) (usenetpool.YencHeaders, error) {
 	if p.poolManager == nil {
-		return nntpcli.YencHeaders{}, NewNonRetryableError("no pool manager available", nil)
+		return usenetpool.YencHeaders{}, NewNonRetryableError("no pool manager available", nil)
 	}
 
 	cp, err := p.poolManager.GetPool()
 	if err != nil {
-		return nntpcli.YencHeaders{}, NewNonRetryableError("no connection pool available", err)
+		return usenetpool.YencHeaders{}, NewNonRetryableError("no connection pool available", err)
 	}
 
-	var result nntpcli.YencHeaders
+	var result usenetpool.YencHeaders
 	err = retry.Do(
 		func() error {
 			// Create context with timeout for each retry attempt
@@ -755,6 +755,10 @@ func (p *Parser) fetchYencHeaders(ctx context.Context, segment nzbparser.NzbSegm
 			// below checks cancellation before calling into it.
 			h, err := getYencHeadersWithContext(ctx, r)
 			if err != nil {
+				if errors.Is(err, usenetpool.ErrNoYencHeaders) {
+					// Not yEnc encoded: fetching it again will not change that.
+					return NewNonRetryableError("article is not yEnc encoded", err)
+				}
 				return fmt.Errorf("failed to get yenc headers: %w", err)
 			}
 
@@ -778,11 +782,11 @@ func (p *Parser) fetchYencHeaders(ctx context.Context, segment nzbparser.NzbSegm
 		}),
 	)
 	if err != nil {
-		return nntpcli.YencHeaders{}, err
+		return usenetpool.YencHeaders{}, err
 	}
 
 	if result.PartSize <= 0 {
-		return nntpcli.YencHeaders{}, fmt.Errorf("invalid part size from yenc header: %d", result.PartSize)
+		return usenetpool.YencHeaders{}, fmt.Errorf("invalid part size from yenc header: %d", result.PartSize)
 	}
 
 	return result, nil
@@ -792,19 +796,19 @@ func (p *Parser) fetchYencHeaders(ctx context.Context, segment nzbparser.NzbSegm
 // the importer boundary. In particular, nntppool may return a typed wrapper
 // around a nil reader when BodyReader races with context cancellation. Calling
 // GetYencHeaders on that wrapper panics instead of returning an error.
-func getYencHeadersWithContext(ctx context.Context, reader nntpcli.ArticleBodyReader) (headers nntpcli.YencHeaders, err error) {
+func getYencHeadersWithContext(ctx context.Context, reader usenetpool.ArticleBodyReader) (headers usenetpool.YencHeaders, err error) {
 	if ctx != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nntpcli.YencHeaders{}, ctxErr
+			return usenetpool.YencHeaders{}, ctxErr
 		}
 	}
 	if reader == nil {
-		return nntpcli.YencHeaders{}, errors.New("NNTP body reader is nil")
+		return usenetpool.YencHeaders{}, errors.New("NNTP body reader is nil")
 	}
 
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			headers = nntpcli.YencHeaders{}
+			headers = usenetpool.YencHeaders{}
 			err = fmt.Errorf("NNTP body reader panicked while reading yEnc headers: %v", recovered)
 		}
 	}()

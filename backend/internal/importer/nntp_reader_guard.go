@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/javi11/nntppool/v2/pkg/nntpcli"
+	"novastream/internal/usenetpool"
 )
 
 // guardedNNTPBodyReader contains panics from the external NNTP pool at the
@@ -14,10 +14,10 @@ import (
 // error. Import probing is best-effort, so turn those panics into normal errors
 // and let the caller retry or fall back without taking down active playback.
 type guardedNNTPBodyReader struct {
-	reader nntpcli.ArticleBodyReader
+	reader usenetpool.ArticleBodyReader
 }
 
-func guardNNTPBodyReader(reader nntpcli.ArticleBodyReader) nntpcli.ArticleBodyReader {
+func guardNNTPBodyReader(reader usenetpool.ArticleBodyReader) usenetpool.ArticleBodyReader {
 	return &guardedNNTPBodyReader{reader: reader}
 }
 
@@ -34,13 +34,13 @@ func (r *guardedNNTPBodyReader) Read(p []byte) (n int, err error) {
 	return r.reader.Read(p)
 }
 
-func (r *guardedNNTPBodyReader) GetYencHeaders() (headers nntpcli.YencHeaders, err error) {
+func (r *guardedNNTPBodyReader) GetYencHeaders() (headers usenetpool.YencHeaders, err error) {
 	if r == nil || r.reader == nil {
-		return nntpcli.YencHeaders{}, errors.New("NNTP body reader is nil")
+		return usenetpool.YencHeaders{}, errors.New("NNTP body reader is nil")
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			headers = nntpcli.YencHeaders{}
+			headers = usenetpool.YencHeaders{}
 			err = fmt.Errorf("NNTP body reader panicked while reading yEnc headers: %v", recovered)
 		}
 	}()

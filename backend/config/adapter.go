@@ -2,9 +2,10 @@ package config
 
 import (
 	"sync"
+	"time"
 
-	"github.com/javi11/nntppool/v2"
 	"novastream/internal/usenet"
+	"novastream/internal/usenetpool"
 )
 
 // AltMountConfig represents the subset of configuration needed by altmount packages
@@ -160,17 +161,14 @@ func (ca *ConfigAdapter) GetConfigGetter() ConfigGetter {
 	return ca.GetConfig
 }
 
-// ToNNTPProviders converts NovaStream usenet settings to NNTP provider configs
-const (
-	// Close idle sockets quickly so connections are freed promptly after playback stops,
-	// leaving headroom for new streams without hitting provider connection limits.
-	defaultMaxConnectionIdleTimeSeconds = 10
-	// Give each connection a reasonable upper bound before we recycle it even if it stays active.
-	defaultMaxConnectionTTLSeconds = 900
-)
+// idleConnectionTimeout closes sockets unused this long, so connections are
+// freed promptly after playback stops, leaving headroom for new streams
+// without hitting provider connection limits.
+const idleConnectionTimeout = 10 * time.Second
 
-func ToNNTPProviders(settings []UsenetSettings) []nntppool.UsenetProviderConfig {
-	providers := make([]nntppool.UsenetProviderConfig, 0, len(settings))
+// ToNNTPProviders converts NovaStream usenet settings to NNTP provider configs
+func ToNNTPProviders(settings []UsenetSettings) []usenetpool.ProviderConfig {
+	providers := make([]usenetpool.ProviderConfig, 0, len(settings))
 
 	for _, s := range settings {
 		// Skip disabled providers or those without a host
@@ -178,16 +176,15 @@ func ToNNTPProviders(settings []UsenetSettings) []nntppool.UsenetProviderConfig 
 			continue
 		}
 
-		providers = append(providers, nntppool.UsenetProviderConfig{
-			Host:                           s.Host,
-			Port:                           s.Port,
-			Username:                       s.Username,
-			Password:                       s.Password,
-			MaxConnections:                 s.Connections,
-			TLS:                            s.SSL,
-			MaxConnectionIdleTimeInSeconds: defaultMaxConnectionIdleTimeSeconds,
-			MaxConnectionTTLInSeconds:      defaultMaxConnectionTTLSeconds,
-			IsBackupProvider:               s.Backup,
+		providers = append(providers, usenetpool.ProviderConfig{
+			Host:             s.Host,
+			Port:             s.Port,
+			Username:         s.Username,
+			Password:         s.Password,
+			MaxConnections:   s.Connections,
+			TLS:              s.SSL,
+			IdleTimeout:      idleConnectionTimeout,
+			IsBackupProvider: s.Backup,
 		})
 	}
 

@@ -10,7 +10,7 @@ import (
 
 	"novastream/internal/usenet"
 
-	"github.com/javi11/nntppool/v2"
+	"novastream/internal/usenetpool"
 )
 
 const (
@@ -30,7 +30,7 @@ type sevenZipRangePage struct {
 // LRU, so memory use is independent of the archive's payload size.
 type multiPart7zReader struct {
 	ctx         context.Context
-	cp          nntppool.UsenetConnectionPool
+	cp          usenetpool.Pool
 	sortFiles   []ParsedFile
 	partOffsets []int64
 	totalSize   int64
@@ -49,7 +49,7 @@ type multiPart7zReader struct {
 
 func newMultiPart7zReader(
 	ctx context.Context,
-	cp nntppool.UsenetConnectionPool,
+	cp usenetpool.Pool,
 	files []ParsedFile,
 	maxWorkers int,
 	maxCacheSizeMB int,

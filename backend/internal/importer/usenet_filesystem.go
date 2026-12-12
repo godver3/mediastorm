@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/javi11/nntppool/v2"
 	metapb "novastream/internal/nzb/metadata/proto"
 	"novastream/internal/usenet"
+	"novastream/internal/usenetpool"
 )
 
 // Compile-time interface checks
@@ -27,7 +27,7 @@ var (
 // This allows rardecode.OpenReader to access multi-part RAR files without downloading them entirely
 type UsenetFileSystem struct {
 	ctx            context.Context
-	cp             nntppool.UsenetConnectionPool
+	cp             usenetpool.Pool
 	files          []ParsedFile
 	maxWorkers     int
 	maxCacheSizeMB int
@@ -39,7 +39,7 @@ type UsenetFileSystem struct {
 type UsenetFile struct {
 	name           string
 	file           *ParsedFile
-	cp             nntppool.UsenetConnectionPool
+	cp             usenetpool.Pool
 	ctx            context.Context
 	maxWorkers     int
 	maxCacheSizeMB int
@@ -65,7 +65,7 @@ type UsenetFileInfo struct {
 }
 
 // NewUsenetFileSystem creates a new filesystem for accessing RAR parts from Usenet
-func NewUsenetFileSystem(ctx context.Context, cp nntppool.UsenetConnectionPool, files []ParsedFile, maxWorkers int, maxCacheSizeMB int) *UsenetFileSystem {
+func NewUsenetFileSystem(ctx context.Context, cp usenetpool.Pool, files []ParsedFile, maxWorkers int, maxCacheSizeMB int) *UsenetFileSystem {
 	copiedFiles := make([]ParsedFile, len(files))
 	copy(copiedFiles, files)
 

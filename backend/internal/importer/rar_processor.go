@@ -14,9 +14,9 @@ import (
 	metapb "novastream/internal/nzb/metadata/proto"
 	"novastream/internal/pool"
 
-	"github.com/javi11/nntppool/v2"
 	"github.com/javi11/rardecode/v2"
 	"github.com/javi11/rarlist"
+	"novastream/internal/usenetpool"
 )
 
 // FileDiscoveryCallback is called when a file is discovered during progressive RAR analysis.
@@ -185,7 +185,7 @@ func (rh *rarProcessor) AnalyzeRarContentFromNzbProgressive(ctx context.Context,
 }
 
 // analyzeRarWithStreamingProgressive analyzes RAR with progressive file discovery callbacks
-func (rh *rarProcessor) analyzeRarWithStreamingProgressive(ctx context.Context, cp nntppool.UsenetConnectionPool, sortFiles []ParsedFile, mainRarFile string, callback FileDiscoveryCallback) ([]rarContent, error) {
+func (rh *rarProcessor) analyzeRarWithStreamingProgressive(ctx context.Context, cp usenetpool.Pool, sortFiles []ParsedFile, mainRarFile string, callback FileDiscoveryCallback) ([]rarContent, error) {
 	rh.log.Info("Using streaming approach for progressive RAR analysis")
 
 	// Check for context cancellation before starting
@@ -470,7 +470,7 @@ func (rh *rarProcessor) shouldUseMemoryPreload(rarFiles []ParsedFile) bool {
 }
 
 // analyzeRarWithMemoryPreload analyzes RAR archive using memory preloading approach
-func (rh *rarProcessor) analyzeRarWithMemoryPreload(ctx context.Context, cp nntppool.UsenetConnectionPool, sortFiles []ParsedFile, mainRarFile string) ([]rarContent, error) {
+func (rh *rarProcessor) analyzeRarWithMemoryPreload(ctx context.Context, cp usenetpool.Pool, sortFiles []ParsedFile, mainRarFile string) ([]rarContent, error) {
 	rh.log.Info("Using memory preloading approach for RAR analysis")
 
 	// Phase 1: Parallel download all RAR parts to memory
@@ -517,7 +517,7 @@ func (rh *rarProcessor) analyzeRarWithMemoryPreload(ctx context.Context, cp nntp
 }
 
 // analyzeRarWithStreaming analyzes RAR archive using the original streaming approach
-func (rh *rarProcessor) analyzeRarWithStreaming(ctx context.Context, cp nntppool.UsenetConnectionPool, sortFiles []ParsedFile, mainRarFile string) ([]rarContent, error) {
+func (rh *rarProcessor) analyzeRarWithStreaming(ctx context.Context, cp usenetpool.Pool, sortFiles []ParsedFile, mainRarFile string) ([]rarContent, error) {
 	rh.log.Info("Using streaming approach for RAR analysis")
 
 	// Create Usenet filesystem for RAR access - this enables rarlist to access

@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/acomagu/bufpipe"
-	"github.com/javi11/nntppool/v2"
 	"go.uber.org/mock/gomock"
+	"novastream/internal/usenetpool"
+	"novastream/internal/usenetpool/usenetpoolmock"
 )
 
 func TestReadPreservesCancellationWithoutWalkingLookahead(t *testing.T) {
@@ -50,8 +51,8 @@ func TestReadPreservesCancellationWithoutWalkingLookahead(t *testing.T) {
 
 func TestRequiredSegmentNoProgressRetriesBeforePlaybackBlocksIndefinitely(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	cp := nntppool.NewMockUsenetConnectionPool(ctrl)
-	cp.EXPECT().GetMetricsSnapshot().Return(nntppool.PoolMetricsSnapshot{}).AnyTimes()
+	cp := usenetpoolmock.NewMockPool(ctrl)
+	cp.EXPECT().GetMetricsSnapshot().Return(usenetpool.PoolMetricsSnapshot{}).AnyTimes()
 
 	pipeReader, pipeWriter := bufpipe.New(nil)
 	defer pipeReader.Close()
@@ -89,8 +90,8 @@ func TestRequiredSegmentNoProgressRetriesBeforePlaybackBlocksIndefinitely(t *tes
 
 func TestRequiredSegmentPartialStallDoesNotDuplicateBytes(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	cp := nntppool.NewMockUsenetConnectionPool(ctrl)
-	cp.EXPECT().GetMetricsSnapshot().Return(nntppool.PoolMetricsSnapshot{}).AnyTimes()
+	cp := usenetpoolmock.NewMockPool(ctrl)
+	cp.EXPECT().GetMetricsSnapshot().Return(usenetpool.PoolMetricsSnapshot{}).AnyTimes()
 
 	pipeReader, pipeWriter := bufpipe.New(nil)
 	defer pipeReader.Close()
@@ -122,8 +123,8 @@ func TestRequiredSegmentPartialStallDoesNotDuplicateBytes(t *testing.T) {
 
 func TestFetchSegmentBodyKeepsWriterSnapshotAcrossRetry(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	cp := nntppool.NewMockUsenetConnectionPool(ctrl)
-	cp.EXPECT().GetMetricsSnapshot().Return(nntppool.PoolMetricsSnapshot{}).AnyTimes()
+	cp := usenetpoolmock.NewMockPool(ctrl)
+	cp.EXPECT().GetMetricsSnapshot().Return(usenetpool.PoolMetricsSnapshot{}).AnyTimes()
 
 	pipeReader, pipeWriter := bufpipe.New(nil)
 	seg := &segment{

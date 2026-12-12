@@ -7,9 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/javi11/nntppool/v2"
-	"github.com/javi11/nntppool/v2/pkg/nntpcli"
 	"github.com/javi11/nzbparser"
+	"novastream/internal/usenetpool"
 )
 
 // fakePoolReader wraps an ArticleBodyReader so we can inject the pathological
@@ -32,7 +31,7 @@ func (f *fakePoolReader) Close() error {
 	}
 	return nil
 }
-func (f *fakePoolReader) GetYencHeaders() (nntpcli.YencHeaders, error) {
+func (f *fakePoolReader) GetYencHeaders() (usenetpool.YencHeaders, error) {
 	if f.panicOnHeaders {
 		// Mimic nntppool v1.5.5 returning a wrapper whose inner reader is a
 		// typed nil: calling a method on it dereferences a nil pointer (addr
@@ -40,16 +39,16 @@ func (f *fakePoolReader) GetYencHeaders() (nntpcli.YencHeaders, error) {
 		var r *fakePoolReader
 		return r.GetYencHeaders()
 	}
-	return nntpcli.YencHeaders{}, errors.New("unexpected headers")
+	return usenetpool.YencHeaders{}, errors.New("unexpected headers")
 }
 
 type fakeUsenetPool struct {
-	reader      nntpcli.ArticleBodyReader
+	reader      usenetpool.ArticleBodyReader
 	returnNilOk bool
 	bodyCalls   atomic.Int32
 }
 
-func (f *fakeUsenetPool) BodyReader(_ context.Context, _ string, _ []string) (nntpcli.ArticleBodyReader, error) {
+func (f *fakeUsenetPool) BodyReader(_ context.Context, _ string, _ []string) (usenetpool.ArticleBodyReader, error) {
 	f.bodyCalls.Add(1)
 	if f.returnNilOk {
 		return nil, nil // mimic the upstream race returning a nil reader with no error
@@ -57,36 +56,18 @@ func (f *fakeUsenetPool) BodyReader(_ context.Context, _ string, _ []string) (nn
 	return f.reader, nil
 }
 
-func (f *fakeUsenetPool) GetConnection(context.Context, []string, bool) (nntppool.PooledConnection, error) {
-	return nil, errors.New("not implemented")
-}
 func (f *fakeUsenetPool) Body(context.Context, string, io.Writer, []string) (int64, error) {
 	return 0, errors.New("not implemented")
 }
-func (f *fakeUsenetPool) Post(context.Context, io.Reader) error { return errors.New("not implemented") }
-func (f *fakeUsenetPool) Stat(context.Context, string, []string) (int, error) {
-	return 0, errors.New("not implemented")
-}
-func (f *fakeUsenetPool) GetProvidersInfo() []nntppool.ProviderInfo { return nil }
-func (f *fakeUsenetPool) GetProviderStatus(string) (*nntppool.ProviderInfo, bool) {
-	return nil, false
-}
-func (p *fakeUsenetPool) BodyBatch(context.Context, string, []nntppool.BodyBatchRequest) []nntppool.BodyBatchResult {
-	return nil
-}
-func (p *fakeUsenetPool) TestProviderPipelineSupport(context.Context, string, string) (bool, int, error) {
-	return false, 0, nil
-}
-func (f *fakeUsenetPool) GetMetrics() *nntppool.PoolMetrics { return nil }
-func (f *fakeUsenetPool) GetMetricsSnapshot() nntppool.PoolMetricsSnapshot {
-	return nntppool.PoolMetricsSnapshot{}
+func (f *fakeUsenetPool) GetMetricsSnapshot() usenetpool.PoolMetricsSnapshot {
+	return usenetpool.PoolMetricsSnapshot{}
 }
 func (f *fakeUsenetPool) Quit() {}
 
 type fakePoolManager struct{ pool *fakeUsenetPool }
 
-func (m *fakePoolManager) GetPool() (nntppool.UsenetConnectionPool, error) { return m.pool, nil }
-func (m *fakePoolManager) SetProviders([]nntppool.UsenetProviderConfig) error {
+func (m *fakePoolManager) GetPool() (usenetpool.Pool, error) { return m.pool, nil }
+func (m *fakePoolManager) SetProviders([]usenetpool.ProviderConfig) error {
 	return nil
 }
 func (m *fakePoolManager) ClearPool() error          { return nil }
