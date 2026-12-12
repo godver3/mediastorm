@@ -15,7 +15,7 @@ func TestStealthAllowedHosts(t *testing.T) {
 		{Name: "d", URL: "https://api.geek.example/x", StealthProxy: true},
 	}}
 	got := s.StealthAllowedHosts()
-	want := []string{"api.geek.example", "ninja.example"}
+	want := []string{"geek.example", "ninja.example"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
@@ -52,5 +52,22 @@ func TestStealthDefaultsOff(t *testing.T) {
 	s := DefaultSettings()
 	if s.StealthProxyEnabled() || s.ManageBuiltInStealthProxy() {
 		t.Fatal("stealth proxy must be off by default")
+	}
+}
+
+// NZB links often come from another host of the indexer's domain than its
+// API, so the registrable domain is allowed; IP addresses and single labels
+// stay as they are.
+func TestStealthAllowedHostsUseRegistrableDomain(t *testing.T) {
+	s := Settings{Indexers: []IndexerConfig{
+		{Name: "a", URL: "https://treasure-maps.com", StealthProxy: true},
+		{Name: "b", URL: "https://api.indexer.co.uk/api", StealthProxy: true},
+		{Name: "c", URL: "http://192.168.1.20:9117", StealthProxy: true},
+		{Name: "d", URL: "http://prowlarr:9696", StealthProxy: true},
+	}}
+	got := s.StealthAllowedHosts()
+	want := []string{"treasure-maps.com", "indexer.co.uk", "192.168.1.20", "prowlarr"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
 	}
 }
