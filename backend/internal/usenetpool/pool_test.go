@@ -634,3 +634,22 @@ func TestDeadConnectionIsRetriedOnceOnTheSameProvider(t *testing.T) {
 		t.Fatalf("asked %d times, want 2 (one retry)", n)
 	}
 }
+
+// A reader closed while v5's first write is still blocked has delivered no
+// bytes, yet v5 goes on draining the body on that connection: the slot must
+// stay held instead of being handed out at once.
+func TestSlotHeldWhenFirstWriteFails(t *testing.T) {
+	a := &fakeClient{fetch: func(ctx context.Context, r nntp.Req) (*nntp.ArticleBody, error) {
+		_, _ = r.Writer.Write([]byte("0123456789"))
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	p := newTestPool(t, []ProviderConfig{prov("a", 1)}, []*fakeClient{a})
+
+	if _, err := p.Body(context.Background(), "id", &failAfterWriter{limit: 0}, nil); !errors.Is(err, errReaderGone) {
+		t.Fatalf("Body error = %v; want the writer's error", err)
+	}
+	if got := p.GetMetricsSnapshot().ProviderMetrics["a"].ActiveConnections; got != 1 {
+		t.Fatalf("active connections = %d right after the cancel; want the slot held while v5 drains", got)
+	}
+}

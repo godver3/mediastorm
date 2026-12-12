@@ -507,7 +507,9 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 		// connection in step and closes the connection beyond that; until
 		// the drain is done the connection is not free, so the slot stays
 		// held for about as long.
-		if n > 0 {
+		// started, not n: a reader closed while v5's first write was
+		// blocked in the pipe has n == 0, yet v5 still drains the body.
+		if n > 0 || started.Load() || partSize.Load() > 0 {
 			res.hold = pr.drainTime(n, partSize.Load())
 		} else if !started.Load() && time.Since(start) >= firstByteTimeout {
 			// The caller gave up on a provider that sent nothing: count it,
