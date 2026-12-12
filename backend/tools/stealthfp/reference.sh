@@ -10,7 +10,8 @@
 #     indexer and extracting the response from the debug log
 #     (stealthfp from-arr-log), written to <out>/real-N.json for update-golden.
 # An indexer test is a caps request triggered through the API, i.e. the
-# search-leg shape (with traceparent). Grabs are not covered: see README.md.
+# search-leg shape (with traceparent). Grabs are not covered: see README.md and
+# the chore-stealth-proxy-refresh skill.
 # The indexer requests carry only a dummy API key. Like any fresh install, the
 # container also contacts Servarr's own services (update and health checks).
 # Containers and network are removed afterwards.

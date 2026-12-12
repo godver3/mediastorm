@@ -20,7 +20,39 @@ func MigrateRawSettings(raw map[string]interface{}) {
 	migratePrewarmFrequencyClear(raw)
 	migratePrewarmContinueWatchingOnly(raw)
 	migrateGeminiAISettings(raw)
+	migrateRetiredAIModels(raw)
 	migrateQualityPresetDefaults(raw)
+}
+
+// retiredAIModels are former default models that their provider retired or
+// is shutting down: claude-sonnet-4-5 answers 404 since 2026-11-30 and
+// gpt-4o-mini shuts down on 2027-01-14.
+var retiredAIModels = map[string][]string{
+	"anthropic": {"claude-sonnet-4-5"},
+	"openai":    {"gpt-4o-mini"},
+	"nanogpt":   {"gpt-4o-mini", "openai/gpt-4o-mini"},
+	"linkapi":   {"gpt-4o-mini"},
+}
+
+// migrateRetiredAIModels clears metadata.aiModel when it names a retired
+// model of the configured provider, so the provider's current default applies
+// instead of a model that fails every request.
+func migrateRetiredAIModels(raw map[string]interface{}) {
+	metadata, ok := raw["metadata"].(map[string]interface{})
+	if !ok {
+		return
+	}
+	model, _ := metadata["aiModel"].(string)
+	provider, _ := metadata["aiProvider"].(string)
+	model = strings.ToLower(strings.TrimSpace(model))
+	provider = normalizeAIProvider(provider)
+	for _, retired := range retiredAIModels[provider] {
+		if model == retired {
+			delete(metadata, "aiModel")
+			log.Printf("[config] metadata.aiModel %q is retired by %s; using the provider's default model", retired, provider)
+			return
+		}
+	}
 }
 
 // migrateQualityPresetDefaults adds the qualityPresets section to settings
