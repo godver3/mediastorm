@@ -1540,6 +1540,10 @@ func formulaOneEventTermsMatch(title string, expectedTerms []string) bool {
 
 // normalizeForContainment normalizes a title for containment comparison.
 // Converts to lowercase, replaces separators with spaces, and collapses whitespace.
+func normalizeApostropheAsSpace(s string) string {
+	return normalizeForContainment(strings.NewReplacer("'", " ", "’", " ", "‘", " ", "ʼ", " ", "`", " ").Replace(html.UnescapeString(s)))
+}
+
 func normalizeForContainment(s string) string {
 	s = html.UnescapeString(s)
 	s = strings.ToLower(s)
@@ -1754,6 +1758,14 @@ func isStrongTitleIdentity(parsedTitle, matchedTitle string, titleSimilarity flo
 		return true
 	}
 	if stripLeadingTitleArticle(parsed) == stripLeadingTitleArticle(expected) {
+		return true
+	}
+	// Release names turn an elided apostrophe into a separator
+	// ("Harry.Potter.a.l.ecole.des.sorciers" for "à l'école"), while
+	// normalizeForContainment deletes it ("lecole"). Compare with the
+	// apostrophe read as a space too.
+	if p, e := normalizeApostropheAsSpace(parsedTitle), normalizeApostropheAsSpace(matchedTitle); p != "" &&
+		stripLeadingTitleArticle(p) == stripLeadingTitleArticle(e) {
 		return true
 	}
 	// Catalog names such as "Treasure Island (2026)" carry a disambiguating

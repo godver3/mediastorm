@@ -2235,3 +2235,12 @@ func TestResults_LanguageWordInTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestStrongTitleIdentityElidedApostrophe(t *testing.T) {
+	if !isStrongTitleIdentity("Harry Potter à l école des sorciers", "Harry Potter à l'école des sorciers", 0.9) {
+		t.Fatal("elided apostrophe written as a separator should keep a strong title identity")
+	}
+	if isStrongTitleIdentity("Harry Potter et la chambre des secrets", "Harry Potter à l'école des sorciers", 0.5) {
+		t.Fatal("different title must stay loose")
+	}
+}
