@@ -47,6 +47,9 @@ type article struct {
 	hang bool
 	// chunkDelay sends the article in 64 KiB pieces with this pause between.
 	chunkDelay time.Duration
+	// purged answers STAT with 223 and BODY with 430, as providers do for
+	// articles taken down but still in their overview.
+	purged bool
 }
 
 type nntpServer struct {
@@ -161,6 +164,15 @@ func (s *nntpServer) serve(c net.Conn) {
 					_, _ = c.Write([]byte("481 rejected\r\n"))
 				}
 			}
+		case "STAT":
+			s.mu.Lock()
+			_, ok := s.arts[strings.Trim(arg, "<>")]
+			s.mu.Unlock()
+			if ok {
+				_, _ = c.Write([]byte("223 0 " + arg + "\r\n"))
+			} else {
+				_, _ = c.Write([]byte("430 no such article\r\n"))
+			}
 		case "QUIT":
 			_, _ = c.Write([]byte("205 bye\r\n"))
 			return
@@ -198,7 +210,7 @@ func (s *nntpServer) body(c net.Conn, id string) bool {
 	if hold != nil {
 		<-hold
 	}
-	if !ok {
+	if !ok || a.purged {
 		_, _ = c.Write([]byte("430 no such article\r\n"))
 		return true
 	}
@@ -796,6 +808,36 @@ func TestV5SlowDialFailsOverWithoutTakingProviderDown(t *testing.T) {
 	}
 }
 
+// A caller that gives up while v5 is still dialling (a health probe cancels
+// its siblings once one sample decides) does not count against a provider
+// that has no failover partner, so a burst of cancelled probes cannot take it
+// down.
+func TestV5CancelledDuringSlowDialIsNotAFailure(t *testing.T) {
+	s := startServer(t, "127.0.0.1")
+	s.add("x", article{data: []byte("hello"), name: "x"})
+	orig := newClient
+	newClient = func(ctx context.Context, pv nntp.Provider) (fetcher, error) {
+		f := pv.Factory
+		pv.Factory = func(ctx context.Context) (net.Conn, error) {
+			time.Sleep(firstByteTimeout + time.Second)
+			return f(ctx)
+		}
+		return orig(ctx, pv)
+	}
+	t.Cleanup(func() { newClient = orig })
+	p := quietPool(t, s.cfg(4))
+
+	ctx, cancel := context.WithTimeout(context.Background(), firstByteTimeout+200*time.Millisecond)
+	defer cancel()
+	if _, err := p.Body(ctx, "x", io.Discard, nil); err == nil {
+		t.Fatal("Body succeeded although the caller gave up before the dial finished")
+	}
+	m := p.GetMetricsSnapshot().ProviderMetrics[p.providers[0].id]
+	if m.TotalErrors != 0 {
+		t.Fatalf("provider still dialling when the caller gave up: %d errors, want 0", m.TotalErrors)
+	}
+}
+
 // Two connections per provider stay open without traffic, as with the v2
 // pool, so a request after a pause does not wait for a dial and login.
 func TestV5KeepsWarmConnections(t *testing.T) {
@@ -853,5 +895,33 @@ func TestLoginGuardBackoff(t *testing.T) {
 	g.succeeded()
 	if d := g.backoff(); d != 0 {
 		t.Fatalf("after a login: backoff %s, want 0", d)
+	}
+}
+
+func TestV5ProbeReadsTheBody(t *testing.T) {
+	s1 := startServer(t, "127.0.0.1")
+	s2 := startServer(t, "127.0.0.2")
+	data := randomBytes(t, 40_000)
+	// Provider 1 still lists the article (STAT 223) but its body is gone;
+	// provider 2 has it, with a bad CRC.
+	s1.add("seg", article{data: data, name: "movie.mkv", purged: true})
+	s2.add("seg", article{data: data, name: "movie.mkv", part: 3, total: 9, offset: 80_000, fileSize: 360_000, corruptCRC: true})
+	s1.add("gone", article{data: data, name: "movie.mkv", purged: true})
+	p := newRealPool(t, s1.cfg(1), s2.cfg(1))
+
+	res, err := p.Probe(context.Background(), "seg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := YencHeaders{FileName: "movie.mkv", FileSize: 360_000, PartNumber: 3, TotalParts: 9, Offset: 80_000, PartSize: int64(len(data))}
+	if !res.HasHeaders || res.Headers != want || res.Decoded != int64(len(data)) || !res.CRCMismatch || res.Provider != p.providers[1].id {
+		t.Fatalf("Probe = %+v, want headers %+v, %d bytes, CRC mismatch, from the second provider", res, want, len(data))
+	}
+	if s1.servedCount("seg") != 1 {
+		t.Fatalf("first provider asked %d times, want once (BODY, not STAT)", s1.servedCount("seg"))
+	}
+
+	if _, err := p.Probe(context.Background(), "gone"); !errors.Is(err, ErrArticleNotFoundInProviders) {
+		t.Fatalf("Probe of a purged article = %v, want not found", err)
 	}
 }

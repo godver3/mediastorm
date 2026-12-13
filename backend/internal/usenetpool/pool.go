@@ -433,6 +433,7 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 	retried := make([]bool, len(p.providers))
 	var failErr error // the last failure other than a miss
 	var downErr error // the last failure that took a provider down
+	down := 0         // attempts on providers that could not serve
 	missed, asked := 0, 0
 	for _, backups := range []bool{false, true} {
 		for {
@@ -473,6 +474,7 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 			case res.down:
 				// The provider cannot serve anything right now.
 				downErr = err
+				down++
 			default:
 				asked++
 				failErr = err
@@ -485,11 +487,30 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 	case asked == 0:
 		return 0, fmt.Errorf("usenetpool: no provider available for %s", id)
 	case missed == asked:
-		return 0, fmt.Errorf("%w: %s", ErrArticleNotFoundInProviders, id)
+		for _, t := range tried {
+			if !t {
+				down++
+			}
+		}
+		return 0, &notFoundError{id: id, unavailable: down}
 	default:
 		return 0, fmt.Errorf("usenetpool: article %s: %w", id, failErr)
 	}
 }
+
+// notFoundError is ErrArticleNotFoundInProviders, with the number of
+// providers that could not be asked (down, or failing before they could
+// answer). Playback treats it as not found; a health probe must not.
+type notFoundError struct {
+	id          string
+	unavailable int
+}
+
+func (e *notFoundError) Error() string {
+	return ErrArticleNotFoundInProviders.Error() + ": " + e.id
+}
+
+func (e *notFoundError) Unwrap() error { return ErrArticleNotFoundInProviders }
 
 func (p *pool) index(pr *provider) int {
 	for i, other := range p.providers {
@@ -514,9 +535,12 @@ func sameServer(a, b ProviderConfig) bool {
 }
 
 // fetchHooks lets a caller watch a fetch: onMeta gets the yEnc headers of
-// each attempt.
+// each attempt, onDone the provider that delivered the article and whether
+// it failed its CRC check.
 type fetchHooks struct {
-	onMeta func(nntp.YEncMeta)
+	onStart func() // an attempt on another provider begins
+	onMeta  func(nntp.YEncMeta)
+	onDone  func(provider string, crcMismatch bool)
 }
 
 const (
@@ -566,6 +590,9 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 		timedOut atomic.Bool
 		partSize atomic.Int64
 	)
+	if hooks != nil && hooks.onStart != nil {
+		hooks.onStart()
+	}
 	sw := &safeWriter{w: w, cancel: cancel, started: &started}
 	onMeta := func(m nntp.YEncMeta) {
 		started.Store(true)
@@ -576,7 +603,10 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 	}
 	// Whether this attempt has to wait for v5 to dial a connection: a slow
 	// connect is not a silent provider (see the first-byte timeout below).
-	cold := canFailOver && p.mustDial(pr)
+	// Checked for every attempt, not only failover ones: a caller that gives
+	// up (a health probe cancels its siblings once one sample decides) must
+	// not count a dial in progress against the provider either.
+	cold := p.mustDial(pr)
 	if canFailOver {
 		t := time.AfterFunc(firstByteTimeout, func() {
 			if !started.Load() {
@@ -603,9 +633,10 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 		// blocked in the pipe has n == 0, yet v5 still drains the body.
 		if n > 0 || started.Load() || partSize.Load() > 0 {
 			res.hold = pr.drainTime(n, partSize.Load())
-		} else if !started.Load() && time.Since(start) >= firstByteTimeout {
-			// The caller gave up on a provider that sent nothing: count it,
-			// so a silent provider is not picked again and again.
+		} else if !started.Load() && !cold && time.Since(start) >= firstByteTimeout {
+			// The caller gave up on a provider that sent nothing on a
+			// connection it already had: count it, so a silent provider is
+			// not picked again and again.
 			p.markFailure(pr, errFirstByteTimeout)
 		}
 		if werr != nil {
@@ -615,12 +646,13 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 		res.err = err
 		return res
 	}
+	crcMismatch := false
 	if errors.Is(err, nntp.ErrCRCMismatch) {
 		// The bytes were already streamed; a bad CRC is a damaged article,
 		// which the player gets to see as is (the v2 pool did not even
 		// check). Logged so it is noticed.
 		p.log.Warn("Usenet article failed its yEnc CRC check", "provider", pr.id, "message_id", id)
-		err = nil
+		err, crcMismatch = nil, true
 	}
 	if err != nil {
 		if errors.Is(err, nntp.ErrArticleNotFound) {
@@ -643,6 +675,9 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 	pr.bytes.Add(n)
 	pr.lastOK.Store(time.Now().UnixNano())
 	p.markOK(pr)
+	if hooks != nil && hooks.onDone != nil {
+		hooks.onDone(pr.id, crcMismatch)
+	}
 	if body != nil && body.BytesDecoded > 0 {
 		pr.speed.recordSpeed(int64(body.BytesDecoded), time.Since(start))
 	} else {

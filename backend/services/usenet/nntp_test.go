@@ -13,7 +13,7 @@ import (
 	"novastream/config"
 )
 
-func TestNNTPClientCheckArticle(t *testing.T) {
+func TestNNTPClientProbeArticle(t *testing.T) {
 	serverConn, clientConn := net.Pipe()
 	t.Cleanup(func() {
 		serverConn.Close()
@@ -72,25 +72,25 @@ func TestNNTPClientCheckArticle(t *testing.T) {
 		t.Fatalf("initialize: %v", err)
 	}
 
-	ok, err := client.CheckArticle(ctx, "<item1@test>")
+	_, ok, err := client.ProbeArticle(ctx, "<item1@test>")
 	if err != nil {
-		t.Fatalf("CheckArticle returned error: %v", err)
+		t.Fatalf("ProbeArticle returned error: %v", err)
 	}
 	if !ok {
 		t.Fatalf("expected article to be present")
 	}
 
-	missing, err := client.CheckArticle(ctx, "<missing@test>")
+	_, missing, err := client.ProbeArticle(ctx, "<missing@test>")
 	if err != nil {
-		t.Fatalf("CheckArticle missing returned error: %v", err)
+		t.Fatalf("ProbeArticle missing returned error: %v", err)
 	}
 	if missing {
 		t.Fatalf("expected missing article to return false")
 	}
 
-	okBare, err := client.CheckArticle(ctx, "bare@test")
+	_, okBare, err := client.ProbeArticle(ctx, "bare@test")
 	if err != nil {
-		t.Fatalf("CheckArticle bare id error: %v", err)
+		t.Fatalf("ProbeArticle bare id error: %v", err)
 	}
 	if !okBare {
 		t.Fatalf("expected bare id lookup to succeed")

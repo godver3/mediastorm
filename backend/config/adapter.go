@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -172,7 +173,7 @@ func ToNNTPProviders(settings []UsenetSettings) []usenetpool.ProviderConfig {
 
 	for _, s := range settings {
 		// Skip disabled providers or those without a host
-		if !s.Enabled || s.Host == "" {
+		if !s.Enabled || strings.TrimSpace(s.Host) == "" {
 			continue
 		}
 

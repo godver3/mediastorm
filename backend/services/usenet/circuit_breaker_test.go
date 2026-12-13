@@ -25,9 +25,9 @@ import (
 // timeout or an outer deadline) fires.
 type blockingClient struct{}
 
-func (blockingClient) CheckArticle(ctx context.Context, messageID string) (bool, error) {
+func (blockingClient) ProbeArticle(ctx context.Context, messageID string) (articleProbe, bool, error) {
 	<-ctx.Done()
-	return false, ctx.Err()
+	return articleProbe{}, false, ctx.Err()
 }
 
 func (blockingClient) Close() error { return nil }
@@ -93,7 +93,7 @@ func TestProviderCircuitFailsFastFallsOverAndShortCircuits(t *testing.T) {
 	// fail fast (bounded by the ~300ms timeout, not the hang) and complete
 	// healthy via the fast provider.
 	start := time.Now()
-	missing, err := svc.checkSegmentsConcurrently(context.Background(), segments, providers)
+	missing, _, err := svc.checkSegmentsWithDialer(context.Background(), segments, providers)
 	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("call 1 returned error: %v", err)
@@ -110,7 +110,7 @@ func TestProviderCircuitFailsFastFallsOverAndShortCircuits(t *testing.T) {
 
 	// Immediately following call: the slow provider must be short-circuited
 	// (cooldown in effect) — no dial at all — and the check still succeeds.
-	missing, err = svc.checkSegmentsConcurrently(context.Background(), segments, providers)
+	missing, _, err = svc.checkSegmentsWithDialer(context.Background(), segments, providers)
 	if err != nil {
 		t.Fatalf("call 2 returned error: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestProviderCircuitFailsFastFallsOverAndShortCircuits(t *testing.T) {
 	// recovery probe against the slow provider. It is still hung, so the probe
 	// fails and the circuit re-opens with a longer backoff.
 	svc.breaker.now = func() time.Time { return time.Now().Add(time.Hour) }
-	missing, err = svc.checkSegmentsConcurrently(context.Background(), segments, providers)
+	missing, _, err = svc.checkSegmentsWithDialer(context.Background(), segments, providers)
 	if err != nil {
 		t.Fatalf("call 3 (recovery probe) returned error: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestProviderCircuitFailsFastFallsOverAndShortCircuits(t *testing.T) {
 	dialer.dial = func(ctx context.Context, settings config.UsenetSettings) (statClient, error) {
 		return &stubClient{results: healthyStubClients()}, nil
 	}
-	missing, err = svc.checkSegmentsConcurrently(context.Background(), segments, providers)
+	missing, _, err = svc.checkSegmentsWithDialer(context.Background(), segments, providers)
 	if err != nil {
 		t.Fatalf("call 4 (closing probe) returned error: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestProviderCircuitFailsFastFallsOverAndShortCircuits(t *testing.T) {
 
 	// Circuit closed: the next call dials the recovered provider without a
 	// probe flag — the breaker is fully transparent again.
-	missing, err = svc.checkSegmentsConcurrently(context.Background(), segments, providers)
+	missing, _, err = svc.checkSegmentsWithDialer(context.Background(), segments, providers)
 	if err != nil {
 		t.Fatalf("call 5 returned error: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestAllProvidersInCooldownIsNotAMissingVerdict(t *testing.T) {
 
 	// Both providers fail (pass timeout) → both circuits open. The check must
 	// surface the outage as an error, not a verdict.
-	if _, err := svc.checkSegmentsConcurrently(context.Background(), segments, providers); err == nil {
+	if _, _, err := svc.checkSegmentsWithDialer(context.Background(), segments, providers); err == nil {
 		t.Fatal("call 1: expected an error when every provider fails")
 	}
 
@@ -198,7 +198,7 @@ func TestAllProvidersInCooldownIsNotAMissingVerdict(t *testing.T) {
 	// explicit error and NEVER return "missing from all providers" — that
 	// verdict would reject a release whose segments live on a provider that is
 	// merely in a cooldown after an outage.
-	missing, err := svc.checkSegmentsConcurrently(context.Background(), segments, providers)
+	missing, _, err := svc.checkSegmentsWithDialer(context.Background(), segments, providers)
 	if err == nil || !strings.Contains(err.Error(), "cooldown") {
 		t.Fatalf("call 2: err = %v, want an all-providers-in-cooldown error", err)
 	}
@@ -228,7 +228,7 @@ func TestParentCancellationDoesNotOpenCircuit(t *testing.T) {
 	run := func(timeout time.Duration) error {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
-		_, err := svc.checkSegmentsConcurrently(ctx, segments, providers)
+		_, _, err := svc.checkSegmentsWithDialer(ctx, segments, providers)
 		return err
 	}
 
@@ -272,7 +272,7 @@ func TestMissingWithUnavailableProviderIsFailOpen(t *testing.T) {
 	}
 	segments := []string{"<a@example>"}
 
-	missing, err := svc.checkSegmentsConcurrently(context.Background(), segments, providers)
+	missing, _, err := svc.checkSegmentsWithDialer(context.Background(), segments, providers)
 	if err == nil {
 		t.Fatal("expected an error, not a missing-segments verdict, when an unavailable provider was not consulted")
 	}
@@ -418,9 +418,9 @@ func TestDeadlineWithoutWorkerErrorSurfacesAsFailure(t *testing.T) {
 
 	shortCtx, cancel := context.WithCancel(context.Background())
 	cancel() // deadline style: the pass aborts before any segment is served
-	_, err := svc.checkSegmentsOnProvider(shortCtx, []string{"<a@example>"}, config.UsenetSettings{
+	_, _, err := svc.checkSegmentsOnProvider(shortCtx, []string{"<a@example>"}, config.UsenetSettings{
 		Name: "Slow", Host: "slow.example", Enabled: true, Connections: 1,
-	})
+	}, 0)
 	if err == nil {
 		t.Fatal("expected an error, not a partial-coverage missing verdict, when the pass dies without a worker error")
 	}
