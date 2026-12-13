@@ -276,8 +276,13 @@ func (s *Server) mayTakeOver(rec *migration, sess *playSession) bool {
 	if rec.next != nil {
 		return false
 	}
+	// Each session's created time is read under its own lock: add rewrites
+	// it when PlaybackInfo hands a session out again.
+	old.mu.Lock()
+	oldCreated := old.created
+	old.mu.Unlock()
 	sess.mu.Lock()
-	newer := sess.created.After(old.created)
+	newer := sess.created.After(oldCreated)
 	sess.mu.Unlock()
 	return newer && sess.playing()
 }
@@ -726,6 +731,14 @@ func (s *Server) migrateOnPlaybackInfo(ctx context.Context, p *principal, itemID
 		return nil, waited
 	}
 	old := rec.sess
+	if old != nil && !rec.terminal && !rec.injected && s.plays.contains(old.ID) && old.playing() {
+		// A stall the bridge has not acted on, and the old session still
+		// plays: this PlaybackInfo is not a retry after a failure but an
+		// audio/subtitle switch, a seek or another tab on the same device.
+		// Switching release here would stop the old stream (even when
+		// paused) without the client asking for it.
+		return nil, waited
+	}
 	var oldState *playState
 	var oldProbe *mediaProbe
 	prequeueID := ""

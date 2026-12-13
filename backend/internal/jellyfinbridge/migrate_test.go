@@ -680,6 +680,33 @@ func TestPassedStallDoesNotCutOver(t *testing.T) {
 	}
 }
 
+// A ready replacement for a stall the bridge has not acted on is not handed
+// to a PlaybackInfo the playing client sends for another reason (an audio or
+// subtitle switch, a seek, another tab on the same device): that would stop
+// the old stream, even while paused. Once the bridge failed the stream, the
+// client's retry gets it.
+func TestReplacementNotHandedToAnUnrelatedPlaybackInfo(t *testing.T) {
+	f := newMigrationFixture(t, "Jellyfin Web")
+	h := f.h
+	pl := f.play(t, "Jellyfin Web", 600)
+	pl.settle()
+	f.setHealth(SourceHealth{SourceBlockedFor: 25 * time.Second})
+	pl.segment(401) // the source stalls; a replacement is prepared
+	waitMigration(t, h, pl.sess, ready)
+
+	pl.progress(610, true) // the viewer pauses and switches the audio track
+	if again := pl.playbackInfo(t, map[string]any{}); again.PlaySessionID != pl.info.PlaySessionID {
+		t.Fatal("a track switch while playing took the replacement")
+	}
+	pl.progress(610, false)
+	if code := pl.segment(402); code != http.StatusServiceUnavailable {
+		t.Fatalf("segment while the source is still stalled = %d, want 503", code)
+	}
+	if again := pl.playbackInfo(t, map[string]any{}); again.PlaySessionID == pl.info.PlaySessionID || streamPathOf(h, again.PlaySessionID) != "/webdav/good.mkv" {
+		t.Fatal("the retry after the failed stream did not get the replacement")
+	}
+}
+
 // What mediastorm's HLS session reports about its source: a source that is
 // gone or unplayable is terminal, a stall is not, segments past the end of
 // a finished output and a single timeout are nothing.
