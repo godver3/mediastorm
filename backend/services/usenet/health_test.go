@@ -141,7 +141,6 @@ func TestPlanHealthSamples(t *testing.T) {
 			t.Fatalf("%d articles: %d samples, want %d", total, len(plan), want)
 		}
 		seen := map[string]bool{}
-		thirds := [3]bool{}
 		for _, s := range plan {
 			if seen[s.ID] {
 				t.Fatalf("%d articles: %s sampled twice", total, s.ID)
@@ -150,13 +149,19 @@ func TestPlanHealthSamples(t *testing.T) {
 			if s.number != s.seg+1 || !s.numberingTrusted || s.fileSegments != total {
 				t.Fatalf("%d articles: sample %+v", total, s)
 			}
-			thirds[min(2, s.seg*3/total)] = true
 		}
 		if plan[0].seg != 0 || plan[len(plan)-1].seg != total-1 {
 			t.Fatalf("%d articles: first/last not sampled: %+v", total, plan)
 		}
-		if total >= 20 && thirds != [3]bool{true, true, true} {
-			t.Fatalf("%d articles: not every third sampled: %+v", total, plan)
+		if total > mid+2 {
+			// One mid-file sample in each of mid equal bands of the interior.
+			interior := total - 2
+			for k := 0; k < mid; k++ {
+				lo, hi := 1+k*interior/mid, 1+(k+1)*interior/mid
+				if s := plan[k+1].seg; s < lo || s >= hi {
+					t.Fatalf("%d articles: band %d [%d,%d) has sample %d: %+v", total, k, lo, hi, s, plan)
+				}
+			}
 		}
 		again := planHealthSamples(meta, nzb)
 		for i := range plan {
@@ -688,5 +693,33 @@ func TestReadYencBodyEdgeCases(t *testing.T) {
 	p = read(fmt.Sprintf("=ybegin line=128 size=%d name=f\r\n%s\r\n=yend size=%d\r\n.\r\n", len(long), line(long), len(long)))
 	if p.decoded != int64(len(long)) {
 		t.Fatalf("over-long line decoded to %d bytes, want %d", p.decoded, len(long))
+	}
+}
+
+// Indexers such as NZBGeek randomize the <head> metadata on every download:
+// the same release must keep its sampling plan and cache key.
+func TestHealthPlanIgnoresNZBHeadMetadata(t *testing.T) {
+	nzb, _ := testRelease(60000)
+	withHead := func(title string) []byte {
+		return []byte(strings.Replace(string(nzb), "<nzb>", `<nzb><head><meta type="title">`+title+`.mkv</meta></head>`, 1))
+	}
+	a, b := withHead("79604U33g9U4c79g20c63i1A6J075806"), withHead("66278o24I1o03c1I6c97L3K62z239082")
+	ma, mb := mustMeta(t, a), mustMeta(t, b)
+	pa, pb := planHealthSamples(ma, a), planHealthSamples(mb, b)
+	if len(pa) != len(pb) {
+		t.Fatalf("plans differ in size: %d vs %d", len(pa), len(pb))
+	}
+	for i := range pa {
+		if pa[i].ID != pb[i].ID {
+			t.Fatalf("sample %d differs: %s vs %s", i, pa[i].ID, pb[i].ID)
+		}
+	}
+	providers := []config.UsenetSettings{{Host: "news.example", Port: 563, Username: "u", Enabled: true}}
+	if healthCacheKey(ma, providers, true) != healthCacheKey(mb, providers, true) {
+		t.Fatal("cache keys differ for the same articles")
+	}
+	other, _ := testRelease(59999)
+	if healthCacheKey(mustMeta(t, other), providers, true) == healthCacheKey(ma, providers, true) {
+		t.Fatal("cache keys equal for different articles")
 	}
 }

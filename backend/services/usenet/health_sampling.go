@@ -9,7 +9,7 @@ import (
 
 // healthSampleVersion changes whenever the sampling plan or the verdict
 // rules change, so cached verdicts from an older plan are not reused.
-const healthSampleVersion = "2"
+const healthSampleVersion = "3"
 
 const (
 	minMidFileProbes = 3
@@ -65,7 +65,7 @@ func planHealthSamples(meta nzbMetadata, nzb []byte) []healthSample {
 			picks = append(picks, i)
 		}
 	} else {
-		seed := planSeed(nzb)
+		seed := planSeed(meta)
 		picks = append(picks, 0)
 		interior := total - 2 // positions 1 .. total-2
 		isEdge := func(i int) bool {
@@ -151,9 +151,27 @@ func isSampleSubject(subject string) bool {
 	return sampleNameRE.MatchString(name)
 }
 
-func planSeed(nzb []byte) uint64 {
-	sum := sha256.Sum256(nzb)
+func planSeed(meta nzbMetadata) uint64 {
+	sum := nzbContentHash(meta)
 	return binary.LittleEndian.Uint64(sum[:8])
+}
+
+// nzbContentHash identifies an NZB by its articles: the message IDs of each
+// file, in order. Indexers such as NZBGeek rewrite the <head> metadata (title,
+// name) with random values on every download, so hashing the raw bytes would
+// give the same release a new cache key and a new sampling plan each time.
+func nzbContentHash(meta nzbMetadata) [sha256.Size]byte {
+	h := sha256.New()
+	for _, f := range meta.Files {
+		for _, id := range f.Segments {
+			h.Write([]byte(id))
+			h.Write([]byte{0})
+		}
+		h.Write([]byte{1})
+	}
+	var sum [sha256.Size]byte
+	copy(sum[:], h.Sum(nil))
+	return sum
 }
 
 // splitmix is a small, well-mixing hash for spreading picks within a band.

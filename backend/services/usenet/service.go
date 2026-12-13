@@ -148,7 +148,7 @@ func (s *Service) evaluateNZBHealth(ctx context.Context, settings config.Setting
 	}
 	viaPool := s.poolProber(poolMatches) != nil
 
-	key := healthCacheKey(nzbBytes, enabledProviders, viaPool)
+	key := healthCacheKey(nzbMeta, enabledProviders, viaPool)
 	if cached, ok := s.cache.get(key); ok {
 		result := cloneHealth(cached)
 		result.Cached = true

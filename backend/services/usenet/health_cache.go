@@ -2,7 +2,6 @@ package usenet
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
 	"sort"
 	"strconv"
@@ -50,10 +49,10 @@ func newHealthCache() *healthCache {
 	return &healthCache{entries: map[string]cachedVerdict{}, flights: map[string]*healthFlight{}, now: time.Now}
 }
 
-// healthCacheKey identifies a check: the NZB's content, the providers it
+// healthCacheKey identifies a check: the NZB's articles, the providers it
 // ran against and the sampling plan version.
-func healthCacheKey(nzb []byte, providers []config.UsenetSettings, viaPool bool) string {
-	sum := sha256.Sum256(nzb)
+func healthCacheKey(meta nzbMetadata, providers []config.UsenetSettings, viaPool bool) string {
+	sum := nzbContentHash(meta)
 	parts := make([]string, 0, len(providers))
 	for _, p := range providers {
 		parts = append(parts, strings.ToLower(p.Host)+":"+strconv.Itoa(p.Port)+"+"+p.Username)
