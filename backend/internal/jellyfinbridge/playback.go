@@ -58,10 +58,27 @@ type playSession struct {
 	segmentsDone      bool
 	state             *playState // last playback report; nil until playback starts
 	reissued          time.Time  // last time PlaybackInfo handed this session out again
+	// reissueStop is the first stop of the encodings since the last
+	// reissue; reissueSpared: a second stop spared the HLS sessions started
+	// after it (once: a later stop is a stop).
+	reissueStop   time.Time
+	reissueSpared bool
 	// audioPick and subtitlePick tell the viewer's picks from the defaults
 	// PlaybackInfo handed out; only picks are remembered per series.
 	audioPick    pickState
 	subtitlePick pickState
+
+	// Release switching (migrate.go): when each HLS session was created, the
+	// running direct streams (cut when switching), and the segment stalls
+	// seen.
+	hlsCreated  map[string]time.Time
+	direct      map[int]context.CancelFunc
+	directSeq   int
+	directAt    time.Time // a direct stream started or ended
+	stalls      []time.Time
+	lastSegment int // last segment number requested + 1 (0: none yet)
+	seekAt      time.Time
+	healthyAt   time.Time // a segment served in time, or a report of a direct stream that moved on
 }
 
 // playState is the client's last playback report, for GET /Sessions.
@@ -98,8 +115,19 @@ func (ps *playSessions) add(sess *playSession) {
 			delete(ps.byID, id)
 		}
 	}
+	sess.mu.Lock() // a session handed out again may be in use already
 	sess.created, sess.lastSeen = now, now
+	sess.mu.Unlock()
 	ps.byID[sess.ID] = sess
+}
+
+// contains reports whether the session is still known, without counting
+// as a use of it.
+func (ps *playSessions) contains(id string) bool {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	_, ok := ps.byID[strings.ToLower(strings.TrimSpace(id))]
+	return ok
 }
 
 func (ps *playSessions) get(id string) (*playSession, bool) {
@@ -304,10 +332,17 @@ func (s *Server) vodPlaybackInfo(w http.ResponseWriter, r *http.Request, p *prin
 		// requests. A preset version does not search Auto's list.
 		s.releasesFor(p, itemID, ref)
 	}
+	// The release playing broke and a replacement is ready: the client asks
+	// again after the failure and gets the replacement (migrate.go). A
+	// release picked as version stays that release.
+	var sess *playSession
+	var handoverWait time.Duration
+	if !isRelease {
+		sess, handoverWait = s.migrateOnPlaybackInfo(r.Context(), p, itemID, ref, autoSourceID, preset.ID, &req)
+	}
 	// Reuse a resolved stream for the same item (clients call PlaybackInfo
 	// again when switching audio/subtitle tracks or after a seek).
-	var sess *playSession
-	if prev, ok := s.plays.latestForItem(p.Profile.ID, itemID, p.Client.DeviceID, ""); ok && time.Since(prev.created) < 2*time.Hour && prev.ReleaseKey == rel.Key && prev.PresetID == preset.ID &&
+	if prev, ok := s.plays.latestForItem(p.Profile.ID, itemID, p.Client.DeviceID, ""); sess == nil && ok && time.Since(prev.created) < 2*time.Hour && prev.ReleaseKey == rel.Key && prev.PresetID == preset.ID &&
 		(prev.ReleaseKey != "" || prev.rankGen == s.rankingGeneration() || prev.playing()) {
 		prev.mu.Lock()
 		failed := prev.status != nil && prev.status.Status == playback.PrequeueStatusFailed
@@ -318,7 +353,7 @@ func (s *Server) vodPlaybackInfo(w http.ResponseWriter, r *http.Request, p *prin
 			// without a token authenticate as the current owner.
 			sess.mu.Lock()
 			sess.owner = p
-			sess.reissued = time.Now()
+			sess.reissued, sess.reissueStop, sess.reissueSpared = time.Now(), time.Time{}, false
 			sess.mu.Unlock()
 		}
 	}
@@ -393,7 +428,12 @@ func (s *Server) vodPlaybackInfo(w http.ResponseWriter, r *http.Request, p *prin
 		s.plays.add(sess)
 	}
 
-	wait := resolveWaitFor(p, time.Duration(s.settings().PlaybackInfoWaitSeconds)*time.Second)
+	budget := time.Duration(s.settings().PlaybackInfoWaitSeconds) * time.Second
+	wait := resolveWaitFor(p, budget)
+	if wait < budget {
+		// A client with a short timeout: waiting for a replacement counts too.
+		wait = max(wait-handoverWait, 0)
+	}
 	status := s.awaitPrequeue(r.Context(), p, sess, wait)
 	s.startThumbnails(p, sess, status)
 	if status != nil && status.Status == playback.PrequeueStatusFailed {
@@ -916,7 +956,9 @@ func (s *Server) handlePlaybackReport(kind string) http.HandlerFunc {
 			if reissued {
 				s.plays.add(sess)
 			} else {
-				if rep.Failed {
+				// A failure of a release being replaced is the source's (or
+				// the bridge's own doing), not the copy's.
+				if rep.Failed && !s.switchingFrom(sess) {
 					s.noteCopyFailure(p, sess)
 				}
 				s.stopHLS(r.Context(), p, sess)
@@ -935,7 +977,11 @@ func (s *Server) handlePlaybackReport(kind string) http.HandlerFunc {
 		}
 		if sess != nil && kind != "stopped" {
 			changed := trackLogs && sess.tracksChanged(rep)
+			sess.mu.Lock()
+			prev := sess.state
+			sess.mu.Unlock()
 			sess.recordState(rep)
+			s.noteReportedTrouble(p, sess, rep, prev)
 			audioOutcome, subtitleOutcome := "-", "-"
 			if rep.AudioIndex != nil {
 				audioOutcome = s.rememberAudio(p, sess, *rep.AudioIndex)
@@ -1076,10 +1122,37 @@ func (s *Server) recordProgress(ctx context.Context, p *principal, itemID string
 	s.invalidateUserState(p.Profile.ID)
 }
 
+// reissueStopWindow is how long after PlaybackInfo handed a play session out
+// again a second stop of its encodings spares the HLS sessions started since
+// the first.
+const reissueStopWindow = 2 * time.Minute
+
 func (s *Server) handleStopEncodings(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	if sess, ok := s.plays.get(queryValue(r, "PlaySessionId")); ok && sess.ProfileID == p.Profile.ID {
-		s.stopHLS(r.Context(), p, sess)
+		sess.mu.Lock()
+		reissued, spared, firstStop := sess.reissued, sess.reissueSpared, sess.reissueStop
+		recent := !reissued.IsZero() && !spared && time.Since(reissued) < reissueStopWindow
+		if recent && firstStop.IsZero() {
+			sess.reissueStop = time.Now()
+		}
+		sess.mu.Unlock()
+		if recent && !firstStop.IsZero() {
+			// jellyfin-web changes streams (a track switch, a retry after an
+			// error) with a new PlaybackInfo, then stops the encodings of the
+			// play session it had both before and after starting the new
+			// URL. When PlaybackInfo handed out the same session, the second
+			// stop would end the stream just started. That stop spares, once,
+			// what started after the first one. (Android TV stops before
+			// PlaybackInfo: that stop is a first one and ends everything.)
+			if s.stopHLSCreatedBefore(r.Context(), p, sess, firstStop) > 0 {
+				sess.mu.Lock()
+				sess.reissueSpared = true
+				sess.mu.Unlock()
+			}
+		} else {
+			s.stopHLS(r.Context(), p, sess)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

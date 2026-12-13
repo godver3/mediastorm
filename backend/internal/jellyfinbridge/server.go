@@ -77,6 +77,10 @@ type Server struct {
 	// because video transcoding is disabled and they cannot be copied
 	// (uncopyableReleases).
 	uncopyable sync.Map
+	// migrations are the release switches during playback, per profile,
+	// device and item (migrate.go).
+	migrationMu sync.Mutex
+	migrations  map[string]*migration
 
 	// presetChoices caches the presets offered in version pickers.
 	presetChoices presetChoiceCache

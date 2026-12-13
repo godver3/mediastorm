@@ -140,17 +140,21 @@ type throttlingProxy struct {
 	applyAuth      func(*http.Request)
 	server         *http.Server
 	port           int
+	// monitor records source failures and blocked reads (nil: not watched).
+	monitor *hlsSourceMonitor
 }
 
 // newThrottlingProxy creates a new throttling proxy for the given URL.
-// Returns the proxy and the local URL that FFmpeg should use.
-func newThrottlingProxy(targetURL string, session *HLSSession, applyAuth func(*http.Request)) (*throttlingProxy, string, error) {
+// Returns the proxy and the local URL that FFmpeg should use. monitor (nil:
+// none) watches the source reads.
+func newThrottlingProxy(targetURL string, session *HLSSession, applyAuth func(*http.Request), monitor *hlsSourceMonitor) (*throttlingProxy, string, error) {
 	targetURL, requestHeaders := streamheaders.Extract(targetURL)
 	proxy := &throttlingProxy{
 		targetURL:      targetURL,
 		requestHeaders: requestHeaders,
 		session:        session,
 		applyAuth:      applyAuth,
+		monitor:        monitor,
 	}
 
 	// Find a free port
@@ -237,6 +241,9 @@ func (p *throttlingProxy) handleStream(w http.ResponseWriter, r *http.Request) {
 	// Log upstream response status for debugging
 	if resp.StatusCode >= 400 {
 		log.Printf("[hls] session %s: proxy upstream returned %d %s for target: %s (requestPath=%q fromClient=%q)", p.session.ID, resp.StatusCode, resp.Status, requestsecurity.URLForLog(encodedURL), req.URL.Path, r.URL.Path)
+		p.monitor.upstreamStatus(resp.StatusCode)
+	} else if resp.StatusCode < 300 {
+		p.monitor.upstreamStatus(resp.StatusCode) // the source answers again
 	}
 
 	// Copy response headers
@@ -247,8 +254,15 @@ func (p *throttlingProxy) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(resp.StatusCode)
 
-	// Wrap with throttled reader and copy to response
-	throttled := newThrottledReader(resp.Body, p.session)
+	// Wrap with throttled reader and copy to response. The monitor sits
+	// below the throttle: only time spent waiting on the upstream counts as
+	// a blocked source read.
+	var body io.Reader = resp.Body
+	if resp.StatusCode < 300 {
+		offset, _ := parseRangeStart(r.Header.Get("Range"))
+		body = p.monitor.wrap(resp.Body, req.URL, offset)
+	}
+	throttled := newThrottledReader(body, p.session)
 	_, err = io.Copy(w, throttled)
 	if err != nil && err != context.Canceled {
 		log.Printf("[hls] session %s: proxy copy error: %v", p.session.ID, err)
@@ -493,6 +507,11 @@ type HLSSession struct {
 
 	// Fatal error tracking (unplayable streams)
 	FatalError string // Set when stream is determined to be unplayable (persistent bitstream errors)
+
+	// Source health (hls_source_health.go): failures found reading the
+	// source, and how long the current source read has been waiting.
+	sourceHealth hlsSourceHealth
+	sourceRead   sourceReadWatch
 
 	// Cached probe data from unified probe (avoids multiple ffprobe calls)
 	ProbeData *UnifiedProbeResult
@@ -1563,6 +1582,10 @@ type HLSManager struct {
 
 	castCapsMu sync.RWMutex
 	castCaps   *castcaps.Store
+
+	// onFailedPath drops ready prequeues pointing at a source found broken
+	// (set by the video handler; nil in reduced setups).
+	onFailedPath func(path string)
 }
 
 // AddPlaybackActivityObserver registers one more consumer of this manager's
@@ -4010,7 +4033,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 			videoTracef("[hls] session %s: setting up throttling proxy for direct URL", session.ID)
 
 			var err error
-			proxy, proxyURL, err = newThrottlingProxy(directURL, session, m.applyExternalUsenetWebDAVAuth)
+			proxy, proxyURL, err = newThrottlingProxy(directURL, session, m.applyExternalUsenetWebDAVAuth, m.sourceMonitor(session))
 			if err != nil {
 				log.Printf("[hls] session %s: failed to create throttling proxy: %v, falling back to pipe", session.ID, err)
 				hasDirectURL = false // Fall through to pipe handling
@@ -4052,6 +4075,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 		}
 	}
 
+	var pipeOffset int64 // where the pipe input starts in the file
 	if !hasDirectURL {
 		// Fall back to pipe streaming only if direct URL not available
 		providerStartTime := time.Now()
@@ -4117,6 +4141,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 
 						if byteOffset > 0 {
 							rangeHeader = fmt.Sprintf("bytes=%d-", byteOffset)
+							pipeOffset = byteOffset
 							log.Printf("[hls] session %s: seeking pipe input from byte %d (time %.3fs, fileSize %d, duration %.3fs)",
 								session.ID, byteOffset, session.TranscodingOffset, fileSize, session.Duration)
 						}
@@ -4135,6 +4160,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 		if err != nil {
 			log.Printf("[hls] session %s: provider stream failed after %v: %v",
 				session.ID, time.Since(providerStartTime), err)
+			m.sourceMonitor(session).readFailed(err)
 			return fmt.Errorf("provider stream: %w", err)
 		}
 		resp = streamResp
@@ -4954,7 +4980,9 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 
 	cmd := exec.CommandContext(ctx, m.ffmpegPath, args...)
 	if usingPipe {
-		pipeReader := io.Reader(resp.Body)
+		// Read errors of the pipe (missing articles) are recorded as for a
+		// direct stream; FFmpeg itself only sees its input end.
+		pipeReader := m.sourceMonitor(session).wrap(resp.Body, nil, pipeOffset)
 
 		if requireMatroskaAlign {
 			alignedReader, dropped, err := alignMatroskaCluster(pipeReader, matroskaMaxClusterScan)
@@ -5783,6 +5811,7 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 		}
 		log.Printf("[hls] session %s: premature completion recovery exhausted (%d/%d attempts)",
 			session.ID, recoveryAttempts, hlsMaxRecoveryAttempts)
+		session.noteRecoveryExhausted()
 	} else if completionPercent < 95 && expectedSegments > 0 {
 		// Segment count mismatch but FFmpeg exited cleanly - likely incorrect metadata duration
 		log.Printf("[hls] session %s: transcoding completed in %v with segment mismatch (%.1f%% - expected %d segments, got %d) - FFmpeg exited cleanly so metadata duration was likely incorrect",
@@ -6146,7 +6175,8 @@ func (m *HLSManager) Seek(w http.ResponseWriter, r *http.Request, sessionID stri
 	session.EarliestBufferedSegment = 0
 	session.PlaybackTarget = playbackTarget
 	session.SubtitleTrackIndex = subtitleTrackIndex
-	session.RecoveryAttempts = 0   // Reset recovery attempts for new seek position
+	session.RecoveryAttempts = 0 // Reset recovery attempts for new seek position
+	session.sourceHealth.restarted()
 	session.SeekInProgress = false // Clear seek flag now that we're starting fresh
 	cachedForceAAC := session.forceAAC
 	session.mu.Unlock()
@@ -6911,6 +6941,7 @@ func (m *HLSManager) restartCastTranscodingAt(session *HLSSession, plan castSegm
 	session.CreatedAt = time.Now()
 	session.LastSegmentRequest = time.Now()
 	session.RecoveryAttempts = 0
+	session.sourceHealth.restarted()
 	cachedForceAAC := session.forceAAC
 	youtubeVideoURL := session.YouTubeVideoURL
 	youtubeAudioURL := session.YouTubeAudioURL
@@ -7152,6 +7183,9 @@ func (m *HLSManager) ServeSegment(w http.ResponseWriter, r *http.Request, sessio
 					sessionID, segmentName)
 				break
 			}
+			if r.Context().Err() != nil {
+				break // the player dropped the request (a seek): nobody waits for the answer
+			}
 		}
 
 		time.Sleep(25 * time.Millisecond) // Reduced from 100ms for faster segment delivery
@@ -7159,6 +7193,14 @@ func (m *HLSManager) ServeSegment(w http.ResponseWriter, r *http.Request, sessio
 
 	waitDuration := time.Since(waitStart)
 	if !segmentReady {
+		// Source health counts segments FFmpeg failed to make in time, not
+		// ones past the end of the output or a request the player dropped.
+		session.mu.RLock()
+		completed := session.Completed
+		session.mu.RUnlock()
+		if !session.IsLive && !completed && r.Context().Err() == nil {
+			session.noteSegmentTimeout()
+		}
 		log.Printf("[hls] SEGMENT_TIMEOUT: session=%s segment=%s waited=%v isLive=%v target=%q %s | %s",
 			sessionID, segmentName, waitDuration, session.IsLive, session.PlaybackTarget,
 			summarizeLiveSegmentDir(session.OutputDir),

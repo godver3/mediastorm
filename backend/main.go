@@ -1057,6 +1057,9 @@ func main() {
 	videoHandler.SetThumbnailCacheDir(settings.Cache.Directory)
 	playbackHandler.SetThumbnailPrewarmer(videoHandler)
 	videoHandler.SetPrequeueStore(prequeueHandler.GetStore())
+	// FFmpeg reads Usenet files through the WebDAV server, where missing
+	// articles otherwise only show up as a cut-off response.
+	webdav.SetContentFailureHook(videoHandler.ReportContentFailure)
 	localBaseURL := fmt.Sprintf("http://127.0.0.1:%d", settings.Server.Port)
 	videoHandler.SetLocalBaseURL(localBaseURL)
 	debridHealthService.SetFullProber(videoHandler)
@@ -2341,6 +2344,22 @@ func main() {
 					VideoRange:           plan.VideoRange,
 				}, ok
 			},
+			SourceFailure: handlers.ConfirmedStreamFailure,
+			HLSSourceHealth: func(hlsSessionID string) (jellyfinbridge.SourceHealth, bool) {
+				health, ok := videoHandler.HLSSourceHealth(hlsSessionID)
+				return jellyfinbridge.SourceHealth{
+					Completed:              health.Completed,
+					FatalError:             health.FatalError,
+					ContentFailure:         health.ContentFailure,
+					UpstreamStatus:         health.UpstreamStatus,
+					RecoveryExhausted:      health.RecoveryExhausted,
+					SourceBlockedFor:       health.SourceBlockedFor,
+					SegmentTimeouts:        health.SegmentTimeouts,
+					LastSegmentTimeout:     health.LastSegmentTimeout,
+					PreviousSegmentTimeout: health.PreviousSegmentTimeout,
+				}, ok
+			},
+			MigrationRequested: handlers.GetStreamTracker().ShouldMigratePlayback,
 			EPGTimeOffset: func(profileID string) time.Duration {
 				offset := 0
 				if current, err := cfgManager.Load(); err == nil {
@@ -2390,6 +2409,7 @@ func main() {
 				IndexerSearch:     indexerHandler.Search,
 				PlaybackResolve:   playbackHandler.Resolve,
 				PlaybackQueue:     playbackHandler.QueueStatus,
+				AdoptMigration:    prequeueHandler.AdoptMigration,
 				// Without a recordings service the bridge offers no DVR.
 				RecordingsList:      bridgeRecordings(recordingsService, recordingsHandler.List),
 				RecordingCreateEPG:  bridgeRecordings(recordingsService, recordingsHandler.CreateEPG),

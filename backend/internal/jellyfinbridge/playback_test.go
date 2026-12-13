@@ -235,6 +235,83 @@ func TestDirectPlayForNativeClients(t *testing.T) {
 	}
 }
 
+// jellyfin-web changes streams (an audio switch, a retry after an error)
+// with a new PlaybackInfo, then stops the encodings of its play session both
+// before and after it starts the new URL. When the bridge handed out the
+// same play session again, the stream started for the new URL survives.
+func TestStopEncodingsSparesTheStreamOfAReissuedSession(t *testing.T) {
+	h := newHarness(t, config.JellyfinBridgeSettings{})
+	fp := installFakePlayback(t, h)
+	tok := h.login("Living Room", "alice-pass")
+	item := movieID(t, h, tok)
+	stops := func() []string {
+		fp.mu.Lock()
+		defer fp.mu.Unlock()
+		return append([]string(nil), fp.hlsStops...)
+	}
+
+	info := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{}))
+	if rec := h.do(http.MethodGet, info.MediaSources[0].TranscodingURL, "", nil); rec.Code != http.StatusFound {
+		t.Fatalf("master = %d", rec.Code)
+	}
+	stopEncodings := func() {
+		if rec := h.do(http.MethodDelete, "/Videos/ActiveEncodings?deviceId=dev1&PlaySessionId="+info.PlaySessionID, tok, nil); rec.Code != http.StatusNoContent {
+			t.Fatalf("stop encodings = %d", rec.Code)
+		}
+	}
+
+	// changeStream: PlaybackInfo (same session), stop, new URL, stop.
+	again := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{"AudioStreamIndex": 2}))
+	if again.PlaySessionID != info.PlaySessionID {
+		t.Fatalf("session %q, want the same %q", again.PlaySessionID, info.PlaySessionID)
+	}
+	time.Sleep(5 * time.Millisecond)
+	stopEncodings()
+	if got := stops(); len(got) != 1 || !strings.Contains(got[0], "/abc1/") {
+		t.Fatalf("stops after the first call = %v, want the old stream", got)
+	}
+	if rec := h.do(http.MethodGet, again.MediaSources[0].TranscodingURL, "", nil); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/abc2/") {
+		t.Fatalf("new master = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	stopEncodings()
+	if got := stops(); len(got) != 1 {
+		t.Fatalf("stops after the second call = %v, want the new stream kept", got)
+	}
+
+	// The stream was spared once: the viewer stopping right after is a stop.
+	stopEncodings()
+	if got := stops(); len(got) != 2 || !strings.Contains(got[1], "/abc2/") {
+		t.Fatalf("stops = %v, want the new stream stopped by a later stop", got)
+	}
+
+	// Long after a PlaybackInfo, a stop is a stop.
+	again = decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{"AudioStreamIndex": 1}))
+	if rec := h.do(http.MethodGet, again.MediaSources[0].TranscodingURL, "", nil); rec.Code != http.StatusFound {
+		t.Fatalf("third master = %d", rec.Code)
+	}
+	sess, _ := h.srv.plays.get(info.PlaySessionID)
+	sess.mu.Lock()
+	sess.reissued = time.Now().Add(-3 * time.Minute)
+	sess.mu.Unlock()
+	stopEncodings()
+	if got := stops(); len(got) != 3 || !strings.Contains(got[2], "/abc3/") {
+		t.Fatalf("stops = %v, want the stream stopped", got)
+	}
+
+	// Android TV stops before it asks PlaybackInfo: the first stop after a
+	// reissue ends the stream started since, which would otherwise be kept
+	// alive until the play session ends.
+	again = decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+item+"/PlaybackInfo", tok, map[string]any{"AudioStreamIndex": 2}))
+	if rec := h.do(http.MethodGet, again.MediaSources[0].TranscodingURL, "", nil); rec.Code != http.StatusFound {
+		t.Fatalf("fourth master = %d", rec.Code)
+	}
+	time.Sleep(5 * time.Millisecond)
+	stopEncodings()
+	if got := stops(); len(got) != 4 || !strings.Contains(got[3], "/abc4/") {
+		t.Fatalf("stops = %v, want the stream started after the reissue stopped by the first stop", got)
+	}
+}
+
 func TestIDStoreTrust(t *testing.T) {
 	s := newIDStore("")
 	defer s.close()

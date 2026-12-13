@@ -110,6 +110,7 @@ type Handlers struct {
 	IndexerSearch     http.HandlerFunc // GET /api/indexers/search (ranked releases)
 	PlaybackResolve   http.HandlerFunc // POST /api/playback/resolve
 	PlaybackQueue     http.HandlerFunc // GET /api/playback/queue/{queueID}
+	AdoptMigration    http.HandlerFunc // POST /api/playback/prequeue/{prequeueID}/adopt-migration
 	// Recordings (Live TV DVR, see dvr.go).
 	RecordingsList      http.HandlerFunc // GET    /api/live/recordings?profileId=
 	RecordingCreateEPG  http.HandlerFunc // POST   /api/live/recordings/epg
@@ -188,6 +189,18 @@ type Deps struct {
 	PlaybackLanguages    func(profileID string) (PlaybackLanguages, error)
 	SetPlaybackLanguages func(profileID string, audio, subtitle, subtitleMode *string) error
 
+	// SourceFailure reports the content failure (missing articles, zero
+	// fill, a corrupted file) mediastorm confirmed for a stream path within
+	// the last minutes; switching releases during playback starts on it.
+	SourceFailure func(streamPath string) (reason string, ok bool)
+	// HLSSourceHealth reports what an HLS session found out about its
+	// source (fatal errors, failed reads, a stalled upstream).
+	HLSSourceHealth func(hlsSessionID string) (SourceHealth, bool)
+	// MigrationRequested asks mediastorm's stream tracker whether a direct
+	// stream of this playback should move to another release (starvation,
+	// low throughput, a failed source); it consumes the recommendation.
+	MigrationRequested func(profileID string, update models.PlaybackProgressUpdate) (reason string, ok bool)
+
 	// ManagedWebClient lists the folders of the automatically updated
 	// jellyfin-web copy, none before its first download: the version served,
 	// then the previous one, whose files pages loaded before an update still
@@ -200,6 +213,21 @@ type PlaybackLanguages struct {
 	Audio        string // preferred audio language (ISO 639-2, may carry a region: "fr-CA")
 	Subtitle     string // preferred subtitle language
 	SubtitleMode string // off, forced-only, foreign-audio or on
+}
+
+// SourceHealth is what a mediastorm HLS session knows about its source.
+type SourceHealth struct {
+	Completed         bool          // FFmpeg finished: later segments never come
+	FatalError        string        // FFmpeg found the stream unplayable
+	ContentFailure    string        // a recognized content failure of the source
+	UpstreamStatus    int           // 404 or 410 from the source's upstream, until it answers again
+	RecoveryExhausted bool          // same-source recovery attempts used up
+	SourceBlockedFor  time.Duration // how long the longest waiting source read has been waiting
+	// Segments FFmpeg did not make in time: how many, and when the last two
+	// were.
+	SegmentTimeouts        int
+	LastSegmentTimeout     time.Time
+	PreviousSegmentTimeout time.Time
 }
 
 // StreamPlan is the output plan of a mediastorm HLS session, as shown in the

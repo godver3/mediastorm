@@ -71,26 +71,37 @@ func (h *VideoHandler) newExternalUsenetZeroRunDetector(streamURL *url.URL) *zer
 // stop picking it, and drops ready prequeues that point at the damaged file.
 // Playback of the current response continues; some players skip the damage.
 func (h *VideoHandler) reportZeroFilledExternalStream(streamPath string, offset int64) {
-	if record, recent := h.failures.confirmedRecent(streamPath, streamFailureConfirmationTTL); recent && record.Reason == zeroFilledFailureReason {
-		return
+	if reportZeroFilledStream(h.failures, h.configManager, streamPath, offset) {
+		h.invalidatePrequeuesForFailedPath(streamPath)
+	}
+}
+
+// reportZeroFilledStream records zero fill found in streamPath (once per
+// confirmation window), signals migration and marks the release bad. It
+// reports whether it recorded it; the caller then drops ready prequeues for
+// the path. HLS sessions reading an engine's URL share it with the direct
+// stream handler.
+func reportZeroFilledStream(failures *streamFailureRegistry, cfg ConfigProvider, streamPath string, offset int64) bool {
+	if record, recent := failures.confirmedRecent(streamPath, streamFailureConfirmationTTL); recent && record.Reason == zeroFilledFailureReason {
+		return false
 	}
 	log.Printf("[stream-migration] external Usenet engine served zero-filled data for missing articles: path=%q offset=%d",
 		requestsecurity.URLForLog(streamPath), offset)
-	record, confirmed := h.failures.recordRecognizedFailure(streamPath, errExternalUsenetZeroFilled)
+	record, confirmed := failures.recordRecognizedFailure(streamPath, errExternalUsenetZeroFilled)
 	if !confirmed {
-		return
+		return false
 	}
 	GetStreamTracker().MarkPlaybackMigrationForPath(streamPath, streamFailureMigrationReason(record))
 	if !defaultStreamReleaseRegistry.markBad(streamPath, record) {
 		category := ""
 		if parsed, err := url.Parse(streamPath); err == nil {
-			if engine, ok := externalUsenetEngineFor(h.configManager, parsed); ok {
+			if engine, ok := externalUsenetEngineFor(cfg, parsed); ok {
 				category = engine.Category
 			}
 		}
 		markZeroFilledReleaseFromURL(streamPath, category, record)
 	}
-	h.invalidatePrequeuesForFailedPath(streamPath)
+	return true
 }
 
 // markZeroFilledReleaseFromURL marks the release named by the engine's WebDAV
