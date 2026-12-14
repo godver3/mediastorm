@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"os"
 
-	"novastream/internal/nzb/utils"
 	"github.com/spf13/afero"
 	"golang.org/x/net/webdav"
+	"novastream/internal/nzb/utils"
 )
 
 type fileSystem struct {

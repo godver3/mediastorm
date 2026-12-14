@@ -25,11 +25,6 @@ import (
 //go:embed openapi.yaml
 var specYAML []byte
 
-// SpecYAML returns the raw embedded spec.
-func SpecYAML() []byte {
-	return bytes.Clone(specYAML)
-}
-
 // Load parses and validates the embedded spec.
 func Load(ctx context.Context) (*openapi3.T, error) {
 	loader := openapi3.NewLoader()

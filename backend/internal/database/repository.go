@@ -3,7 +3,6 @@ package database
 import (
 	"database/sql"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -16,17 +15,7 @@ type Repository struct {
 	}
 }
 
-// NewRepository creates a new repository instance
-func NewRepository(db *sql.DB) *Repository {
-	return &Repository{db: db}
-}
-
 // Transaction support
-
-// WithTransaction executes a function within a database transaction
-func (r *Repository) WithTransaction(fn func(*Repository) error) error {
-	return r.withTransactionMode("", fn)
-}
 
 // WithImmediateTransaction executes a function within an immediate database transaction
 // This reduces lock contention for queue operations by acquiring locks immediately
@@ -68,36 +57,6 @@ func (r *Repository) WithImmediateTransaction(fn func(*Repository) error) error 
 	return nil
 }
 
-// withTransactionMode executes a function within a database transaction with specified mode
-func (r *Repository) withTransactionMode(mode string, fn func(*Repository) error) error {
-	// Cast to *sql.DB to access Begin method
-	sqlDB, ok := r.db.(*sql.DB)
-	if !ok {
-		return fmt.Errorf("repository not connected to sql.DB")
-	}
-
-	tx, err := sqlDB.Begin()
-	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
-	}
-
-	txRepo := &Repository{db: tx}
-
-	err = fn(txRepo)
-	if err != nil {
-		if rollbackErr := tx.Rollback(); rollbackErr != nil {
-			return fmt.Errorf("failed to rollback transaction (original error: %w): %w", err, rollbackErr)
-		}
-		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
-	}
-
-	return nil
-}
-
 // Queue operations
 
 // AddToQueue adds an NZB file to the import queue with optimized concurrency
@@ -132,47 +91,6 @@ func (r *Repository) AddToQueue(item *ImportQueueItem) error {
 	item.CreatedAt = time.Now()
 	item.UpdatedAt = time.Now()
 	return nil
-}
-
-// GetNextQueueItems retrieves the next batch of items to process from the queue
-// Uses optimized query with row-level locking for better concurrency
-func (r *Repository) GetNextQueueItems(limit int) ([]*ImportQueueItem, error) {
-	// Use a CTE to select items and immediately mark them as claimed to avoid race conditions
-	query := `
-		WITH selected_items AS (
-			SELECT id, nzb_path, relative_path, category, priority, status, created_at, updated_at, 
-			       started_at, completed_at, retry_count, max_retries, error_message, batch_id, metadata, file_size
-			FROM import_queue 
-			WHERE status IN ('pending', 'retrying') 
-			  AND retry_count < max_retries
-			  AND (started_at IS NULL OR datetime(started_at, '+10 minutes') < datetime('now'))
-			ORDER BY priority ASC, created_at ASC
-			LIMIT ?
-		)
-		SELECT * FROM selected_items
-	`
-
-	rows, err := r.db.Query(query, limit)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get next queue items: %w", err)
-	}
-	defer rows.Close()
-
-	var items []*ImportQueueItem
-	for rows.Next() {
-		var item ImportQueueItem
-		err := rows.Scan(
-			&item.ID, &item.NzbPath, &item.RelativePath, &item.Category, &item.Priority, &item.Status,
-			&item.CreatedAt, &item.UpdatedAt, &item.StartedAt, &item.CompletedAt,
-			&item.RetryCount, &item.MaxRetries, &item.ErrorMessage, &item.BatchID, &item.Metadata, &item.FileSize,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan queue item: %w", err)
-		}
-		items = append(items, &item)
-	}
-
-	return items, rows.Err()
 }
 
 // ClaimNextQueueItem atomically claims and returns the next available queue item
@@ -348,21 +266,6 @@ func (r *Repository) UpdateQueueItemStatus(id int64, status QueueStatus, errorMe
 	return nil
 }
 
-// UpdateQueueMetadata sets metadata JSON for a queue item.
-func (r *Repository) UpdateQueueMetadata(id int64, metadata *string) error {
-	query := `
-		UPDATE import_queue
-		SET metadata = ?, updated_at = datetime('now')
-		WHERE id = ?
-	`
-
-	if _, err := r.db.Exec(query, metadata, id); err != nil {
-		return fmt.Errorf("failed to update queue metadata: %w", err)
-	}
-
-	return nil
-}
-
 // GetQueueItem retrieves a specific queue item by ID
 func (r *Repository) GetQueueItem(id int64) (*ImportQueueItem, error) {
 	query := `
@@ -386,156 +289,6 @@ func (r *Repository) GetQueueItem(id int64) (*ImportQueueItem, error) {
 	}
 
 	return &item, nil
-}
-
-// GetQueueItemByPath retrieves a queue item by NZB path
-func (r *Repository) GetQueueItemByPath(nzbPath string) (*ImportQueueItem, error) {
-	query := `
-		SELECT id, nzb_path, relative_path, category, priority, status, created_at, updated_at,
-		       started_at, completed_at, retry_count, max_retries, error_message, batch_id, metadata, file_size, storage_path
-		FROM import_queue WHERE nzb_path = ?
-	`
-
-	var item ImportQueueItem
-	err := r.db.QueryRow(query, nzbPath).Scan(
-		&item.ID, &item.NzbPath, &item.RelativePath, &item.Category, &item.Priority, &item.Status,
-		&item.CreatedAt, &item.UpdatedAt, &item.StartedAt, &item.CompletedAt,
-		&item.RetryCount, &item.MaxRetries, &item.ErrorMessage, &item.BatchID, &item.Metadata, &item.FileSize, &item.StoragePath,
-	)
-
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("failed to get queue item by path: %w", err)
-	}
-
-	return &item, nil
-}
-
-// RemoveFromQueue removes an item from the queue
-func (r *Repository) RemoveFromQueue(id int64) error {
-	query := `DELETE FROM import_queue WHERE id = ?`
-
-	result, err := r.db.Exec(query, id)
-	if err != nil {
-		return fmt.Errorf("failed to remove from queue: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("queue item not found")
-	}
-
-	return nil
-}
-
-// BulkDeleteResult contains the result of a bulk delete operation
-type BulkDeleteResult struct {
-	DeletedCount    int64
-	ProcessingCount int64
-	RequestedCount  int64
-}
-
-// RemoveFromQueueBulk removes multiple items from the queue, excluding those currently being processed
-func (r *Repository) RemoveFromQueueBulk(ids []int64) (*BulkDeleteResult, error) {
-	if len(ids) == 0 {
-		return &BulkDeleteResult{RequestedCount: 0}, nil
-	}
-
-	// Build placeholders for the IN clause
-	placeholders := make([]string, len(ids))
-	args := make([]interface{}, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-
-	// First, count how many items are currently processing
-	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM import_queue WHERE id IN (%s) AND status = ?`, strings.Join(placeholders, ","))
-	countArgs := append(args, QueueStatusProcessing)
-
-	var processingCount int64
-	err := r.db.QueryRow(countQuery, countArgs...).Scan(&processingCount)
-	if err != nil {
-		return nil, fmt.Errorf("failed to count processing items: %w", err)
-	}
-
-	// If there are processing items, return error
-	if processingCount > 0 {
-		return &BulkDeleteResult{
-			DeletedCount:    0,
-			ProcessingCount: processingCount,
-			RequestedCount:  int64(len(ids)),
-		}, fmt.Errorf("cannot delete %d items that are currently being processed", processingCount)
-	}
-
-	// Delete items that are not processing
-	deleteQuery := fmt.Sprintf(`DELETE FROM import_queue WHERE id IN (%s) AND status != ?`, strings.Join(placeholders, ","))
-	deleteArgs := append(args, QueueStatusProcessing)
-
-	result, err := r.db.Exec(deleteQuery, deleteArgs...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to remove items from queue: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	return &BulkDeleteResult{
-		DeletedCount:    rowsAffected,
-		ProcessingCount: processingCount,
-		RequestedCount:  int64(len(ids)),
-	}, nil
-}
-
-// RestartQueueItemsBulk resets multiple queue items to pending status for reprocessing
-func (r *Repository) RestartQueueItemsBulk(ids []int64) error {
-	if len(ids) == 0 {
-		return nil
-	}
-
-	// Build placeholders for the IN clause
-	placeholders := make([]string, len(ids))
-	args := make([]interface{}, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-
-	// Reset items to pending status with cleared retry count and timestamps
-	query := fmt.Sprintf(`
-		UPDATE import_queue 
-		SET status = 'pending',
-		    retry_count = 0,
-		    error_message = NULL,
-		    started_at = NULL,
-		    completed_at = NULL,
-		    updated_at = datetime('now')
-		WHERE id IN (%s)
-	`, strings.Join(placeholders, ","))
-
-	result, err := r.db.Exec(query, args...)
-	if err != nil {
-		return fmt.Errorf("failed to restart queue items: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("no queue items found to restart")
-	}
-
-	return nil
 }
 
 // GetQueueStats retrieves current queue statistics
@@ -636,149 +389,6 @@ func (r *Repository) UpdateQueueStats() error {
 	}
 
 	return nil
-}
-
-// ListQueueItems retrieves queue items with optional filtering
-func (r *Repository) ListQueueItems(status *QueueStatus, search string, category string, limit, offset int) ([]*ImportQueueItem, error) {
-	var query string
-	var args []interface{}
-
-	baseSelect := `SELECT id, nzb_path, relative_path, category, priority, status, created_at, updated_at,
-	               started_at, completed_at, retry_count, max_retries, error_message, batch_id, metadata, file_size, storage_path
-	               FROM import_queue`
-
-	var conditions []string
-	var conditionArgs []interface{}
-
-	if status != nil {
-		conditions = append(conditions, "status = ?")
-		conditionArgs = append(conditionArgs, *status)
-	}
-
-	if search != "" {
-		conditions = append(conditions, "(nzb_path LIKE ? OR relative_path LIKE ?)")
-		searchPattern := "%" + search + "%"
-		conditionArgs = append(conditionArgs, searchPattern, searchPattern)
-	}
-
-	if category != "" {
-		conditions = append(conditions, "category = ?")
-		conditionArgs = append(conditionArgs, category)
-	}
-
-	if len(conditions) > 0 {
-		query = baseSelect + " WHERE " + strings.Join(conditions, " AND ")
-	} else {
-		query = baseSelect
-	}
-
-	query += " ORDER BY status DESC, created_at DESC LIMIT ? OFFSET ?"
-	args = append(conditionArgs, limit, offset)
-
-	rows, err := r.db.Query(query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list queue items: %w", err)
-	}
-	defer rows.Close()
-
-	var items []*ImportQueueItem
-	for rows.Next() {
-		var item ImportQueueItem
-		err := rows.Scan(
-			&item.ID, &item.NzbPath, &item.RelativePath, &item.Category, &item.Priority, &item.Status,
-			&item.CreatedAt, &item.UpdatedAt, &item.StartedAt, &item.CompletedAt,
-			&item.RetryCount, &item.MaxRetries, &item.ErrorMessage, &item.BatchID, &item.Metadata, &item.FileSize, &item.StoragePath,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan queue item: %w", err)
-		}
-		items = append(items, &item)
-	}
-
-	return items, rows.Err()
-}
-
-// CountQueueItems counts the total number of queue items matching the given filters
-func (r *Repository) CountQueueItems(status *QueueStatus, search string, category string) (int, error) {
-	var query string
-	var args []interface{}
-
-	baseQuery := `SELECT COUNT(*) FROM import_queue`
-
-	var conditions []string
-	var conditionArgs []interface{}
-
-	if status != nil {
-		conditions = append(conditions, "status = ?")
-		conditionArgs = append(conditionArgs, *status)
-	}
-
-	if search != "" {
-		conditions = append(conditions, "(nzb_path LIKE ? OR relative_path LIKE ?)")
-		searchPattern := "%" + search + "%"
-		conditionArgs = append(conditionArgs, searchPattern, searchPattern)
-	}
-
-	if category != "" {
-		conditions = append(conditions, "category = ?")
-		conditionArgs = append(conditionArgs, category)
-	}
-
-	if len(conditions) > 0 {
-		query = baseQuery + " WHERE " + strings.Join(conditions, " AND ")
-	} else {
-		query = baseQuery
-	}
-
-	args = conditionArgs
-
-	var count int
-	err := r.db.QueryRow(query, args...).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("failed to count queue items: %w", err)
-	}
-
-	return count, nil
-}
-
-// ClearCompletedQueueItems removes completed and failed items from the queue
-func (r *Repository) ClearCompletedQueueItems(olderThan time.Time) (int, error) {
-	query := `
-		DELETE FROM import_queue 
-		WHERE status IN ('completed', 'failed') AND updated_at < ?
-	`
-
-	result, err := r.db.Exec(query, olderThan)
-	if err != nil {
-		return 0, fmt.Errorf("failed to clear completed queue items: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	return int(rowsAffected), nil
-}
-
-// ClearFailedQueueItems removes failed items from the queue
-func (r *Repository) ClearFailedQueueItems(olderThan time.Time) (int, error) {
-	query := `
-		DELETE FROM import_queue 
-		WHERE status = 'failed' AND updated_at < ?
-	`
-
-	result, err := r.db.Exec(query, olderThan)
-	if err != nil {
-		return 0, fmt.Errorf("failed to clear failed queue items: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	return int(rowsAffected), nil
 }
 
 // IsFileInQueue checks if a file is already in the queue (pending, retrying, or processing)

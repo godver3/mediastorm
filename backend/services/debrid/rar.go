@@ -230,7 +230,7 @@ func parseRAR4FileHeader(data []byte, pos int, headerFlags uint16, headerSize in
 	// PACK_SIZE(4) UNP_SIZE(4) HOST_OS(1) FILE_CRC(4) FTIME(4) UNP_VER(1) METHOD(1) NAME_SIZE(2) ATTR(4) = 25 bytes
 	compSize := int64(binary.LittleEndian.Uint32(data[pos+7 : pos+11]))
 	unpSize := int64(binary.LittleEndian.Uint32(data[pos+11 : pos+15]))
-	method := data[pos+25]       // UNP_VER at +24, METHOD at +25
+	method := data[pos+25] // UNP_VER at +24, METHOD at +25
 	nameSize := int(binary.LittleEndian.Uint16(data[pos+26 : pos+28]))
 
 	// Handle LARGE_FILE flag for >4GB files

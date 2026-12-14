@@ -2,7 +2,6 @@ package usenetengine
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -52,10 +51,6 @@ func EnabledEngines(settings config.Settings, profileID string) []config.UsenetE
 		out = append(out, engine)
 	}
 	return out
-}
-
-func DefaultHTTPClient() *http.Client {
-	return &http.Client{}
 }
 
 func normalizeEngineType(value string) string {

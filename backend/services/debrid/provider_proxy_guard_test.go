@@ -80,7 +80,7 @@ func TestGuardDownloadPathsUsePerProviderClient(t *testing.T) {
 // http.DefaultClient in this package is only allowed for pre-resolved scraper
 // stream URLs (addon-provided links, not a configured debrid provider).
 func TestGuardDefaultClientUsageIsAllowlisted(t *testing.T) {
-	allowed := map[string]int{"health.go": 3}
+	allowed := map[string]int{"health_provider_check.go": 2, "health_check.go": 1}
 	for name, src := range readGoSources(t, ".") {
 		if got := strings.Count(src, "http.DefaultClient"); got != allowed[name] {
 			t.Errorf("%s has %d uses of http.DefaultClient, allowlist says %d; debrid provider traffic must use the proxy-aware clients", name, got, allowed[name])
@@ -116,7 +116,7 @@ func TestGuardHandlersDoNotBuildProviderClientsDirectly(t *testing.T) {
 			t.Errorf("handlers/%s builds a debrid client directly (%q); use debrid.NewProviderFromSettings", name, src[loc[0]:loc[1]])
 		}
 	}
-	admin := readGoSources(t, filepath.Join("..", "..", "handlers"))["admin_ui.go"]
+	admin := readGoSources(t, filepath.Join("..", "..", "handlers"))["admin_ui_debrid_test_provider.go"]
 	start := strings.Index(admin, "func (h *AdminUIHandler) TestDebridProvider(")
 	if start < 0 {
 		t.Fatal("TestDebridProvider not found")

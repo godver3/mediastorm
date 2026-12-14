@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -465,95 +464,4 @@ type shelfArtwork struct {
 	posterURL     string
 	backdropURL   string
 	certification string
-}
-
-func (h *HomepageHandler) fetchShelfArtworkDetails(ctx context.Context, progress *models.PlaybackProgress) shelfArtwork {
-	if h.metadataService == nil || progress == nil {
-		return shelfArtwork{}
-	}
-
-	// Parse external IDs
-	var tmdbID, tvdbID int64
-	var imdbID string
-	if id, ok := progress.ExternalIDs["tmdb"]; ok && id != "" {
-		if parsed, err := strconv.ParseInt(id, 10, 64); err == nil {
-			tmdbID = parsed
-		}
-	}
-	if id, ok := progress.ExternalIDs["tvdb"]; ok && id != "" {
-		if parsed, err := strconv.ParseInt(id, 10, 64); err == nil {
-			tvdbID = parsed
-		}
-	}
-	if id, ok := progress.ExternalIDs["imdb"]; ok && id != "" {
-		imdbID = id
-	}
-
-	switch strings.ToLower(progress.MediaType) {
-	case "movie":
-		query := models.MovieDetailsQuery{
-			Name:   progress.MovieName,
-			Year:   progress.Year,
-			IMDBID: imdbID,
-			TMDBID: tmdbID,
-			TVDBID: tvdbID,
-		}
-		if title, err := h.metadataService.MovieDetails(ctx, query); err == nil && title != nil {
-			return shelfArtworkFromTitle(*title)
-		}
-	case "episode":
-		query := models.SeriesDetailsQuery{
-			Name:   progress.SeriesName,
-			TMDBID: tmdbID,
-			TVDBID: tvdbID,
-		}
-		if details, err := h.metadataService.SeriesDetails(ctx, query); err == nil && details != nil {
-			return shelfArtworkFromTitle(details.Title)
-		}
-	}
-
-	return shelfArtwork{}
-}
-
-func shelfArtworkFromTitle(title models.Title) shelfArtwork {
-	art := shelfArtwork{certification: title.Certification}
-	if title.Poster != nil {
-		art.posterURL = title.Poster.URL
-	}
-	if title.Backdrop != nil {
-		art.backdropURL = title.Backdrop.URL
-	}
-	return art
-}
-
-// deduplicateStreams removes duplicate streams based on profileName + filename
-// When the same user is watching the same file, we only want one entry
-func deduplicateStreams(streams []HomepageStream) []HomepageStream {
-	if len(streams) == 0 {
-		return streams
-	}
-
-	// Map to track unique streams by profileName + filename
-	seen := make(map[string]int) // key -> index in result
-	var result []HomepageStream
-
-	for _, stream := range streams {
-		key := strings.ToLower(stream.ProfileName) + "|" + strings.ToLower(stream.Filename)
-
-		if existingIdx, exists := seen[key]; exists {
-			// Keep the one with more recent activity (higher currentPosition typically means more recent)
-			// or if the new one has more complete metadata
-			existing := result[existingIdx]
-			if stream.CurrentPosition > existing.CurrentPosition ||
-				(stream.Title != "" && existing.Title == "") ||
-				(stream.PosterURL != "" && existing.PosterURL == "") {
-				result[existingIdx] = stream
-			}
-		} else {
-			seen[key] = len(result)
-			result = append(result, stream)
-		}
-	}
-
-	return result
 }

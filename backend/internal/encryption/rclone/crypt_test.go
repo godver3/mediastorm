@@ -208,10 +208,10 @@ func TestRcloneCrypt_Open_MissingPassword(t *testing.T) {
 	// Try to open without providing a password
 	_, err := cipher.Open(
 		context.Background(),
-		nil,       // no range header
-		1000,      // file size
-		"",        // no per-file password
-		"",        // no salt
+		nil,  // no range header
+		1000, // file size
+		"",   // no per-file password
+		"",   // no salt
 		func(ctx context.Context, start, end int64) (io.ReadCloser, error) {
 			return io.NopCloser(bytes.NewReader([]byte{})), nil
 		},
@@ -233,10 +233,10 @@ func TestRcloneCrypt_Open_WithGlobalPassword(t *testing.T) {
 	// Should not return error when global password is set
 	reader, err := cipher.Open(
 		context.Background(),
-		nil,   // no range header
-		1000,  // file size
-		"",    // no per-file password (use global)
-		"",    // no per-file salt
+		nil,  // no range header
+		1000, // file size
+		"",   // no per-file password (use global)
+		"",   // no per-file salt
 		func(ctx context.Context, start, end int64) (io.ReadCloser, error) {
 			// Return a minimal encrypted file structure
 			return io.NopCloser(bytes.NewReader([]byte{})), nil
@@ -263,10 +263,10 @@ func TestRcloneCrypt_Open_WithPerFilePassword(t *testing.T) {
 	// Should not return error when per-file password is provided
 	reader, err := cipher.Open(
 		context.Background(),
-		nil,              // no range header
-		1000,             // file size
-		"filepassword",   // per-file password
-		"filesalt",       // per-file salt
+		nil,            // no range header
+		1000,           // file size
+		"filepassword", // per-file password
+		"filesalt",     // per-file salt
 		func(ctx context.Context, start, end int64) (io.ReadCloser, error) {
 			return io.NopCloser(bytes.NewReader([]byte{})), nil
 		},
@@ -424,7 +424,7 @@ func TestNewNameEncryptionMode(t *testing.T) {
 		{"off", NameEncryptionOff, false},
 		{"standard", NameEncryptionStandard, false},
 		{"obfuscate", NameEncryptionObfuscated, false},
-		{"OFF", NameEncryptionOff, false},       // case insensitive
+		{"OFF", NameEncryptionOff, false}, // case insensitive
 		{"Standard", NameEncryptionStandard, false},
 		{"invalid", 0, true},
 	}

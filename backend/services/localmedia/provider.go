@@ -180,7 +180,7 @@ func (p *Provider) Stream(ctx context.Context, req streaming.Request) (*streamin
 		}, nil
 	}
 
-	start, end, err := parseRangeHeader(req.RangeHeader, size)
+	start, end, err := streaming.ParseRangeHeader(req.RangeHeader, size)
 	if err != nil {
 		headers.Set("Content-Range", fmt.Sprintf("bytes */%d", size))
 		_ = file.Close()
@@ -213,63 +213,6 @@ func (p *Provider) Stream(ctx context.Context, req streaming.Request) (*streamin
 		ContentLength: length,
 		Filename:      item.FileName,
 	}, nil
-}
-
-func parseRangeHeader(header string, size int64) (int64, int64, error) {
-	if size <= 0 {
-		return 0, 0, fmt.Errorf("invalid size")
-	}
-	value := strings.TrimSpace(header)
-	if !strings.HasPrefix(strings.ToLower(value), "bytes=") {
-		return 0, 0, fmt.Errorf("unsupported range unit")
-	}
-
-	spec := strings.TrimSpace(value[6:])
-	if spec == "" || strings.Contains(spec, ",") {
-		return 0, 0, fmt.Errorf("invalid range")
-	}
-
-	parts := strings.SplitN(spec, "-", 2)
-	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("invalid range")
-	}
-
-	startStr := strings.TrimSpace(parts[0])
-	endStr := strings.TrimSpace(parts[1])
-
-	switch {
-	case startStr == "":
-		suffixLen, err := strconv.ParseInt(endStr, 10, 64)
-		if err != nil || suffixLen <= 0 {
-			return 0, 0, fmt.Errorf("invalid suffix range")
-		}
-		if suffixLen > size {
-			suffixLen = size
-		}
-		return size - suffixLen, size - 1, nil
-	case endStr == "":
-		start, err := strconv.ParseInt(startStr, 10, 64)
-		if err != nil || start < 0 || start >= size {
-			return 0, 0, fmt.Errorf("invalid start range")
-		}
-		return start, size - 1, nil
-	default:
-		start, err := strconv.ParseInt(startStr, 10, 64)
-		if err != nil || start < 0 {
-			return 0, 0, fmt.Errorf("invalid start range")
-		}
-		end, err := strconv.ParseInt(endStr, 10, 64)
-		if err != nil || end < start {
-			return 0, 0, fmt.Errorf("invalid end range")
-		}
-		if start >= size {
-			return 0, 0, fmt.Errorf("range out of bounds")
-		}
-		if end >= size {
-			end = size - 1
-		}
-		return start, end, nil
-	}
 }
 
 func inlineContentDisposition(filename string) string {

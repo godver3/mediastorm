@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"novastream/internal/nzb/utils"
 	"github.com/spf13/afero"
+	"novastream/internal/nzb/utils"
 )
 
 // NzbFilesystem implements afero.Fs interface directly using the metadata service
@@ -177,9 +177,4 @@ func (nfs *NzbFilesystem) Chown(name string, uid, gid int) error {
 // Chtimes changes file times (not supported)
 func (nfs *NzbFilesystem) Chtimes(name string, atime, mtime time.Time) error {
 	return os.ErrPermission
-}
-
-// GetRemoteFile returns the underlying MetadataRemoteFile for configuration updates
-func (nfs *NzbFilesystem) GetRemoteFile() *MetadataRemoteFile {
-	return nfs.remoteFile
 }

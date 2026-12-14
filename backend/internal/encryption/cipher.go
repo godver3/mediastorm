@@ -14,8 +14,6 @@ type CipherType string
 const (
 	// The rclone crypt cipher type, which will encrypt all the file using a password, salt.
 	RCloneCipherType CipherType = "rclone"
-	// The none cipher type, which will not encrypt the file
-	NoneCipherType CipherType = "none"
 )
 
 type Cipher interface {

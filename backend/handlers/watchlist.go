@@ -207,19 +207,7 @@ func (h *WatchlistHandler) Options(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WatchlistHandler) requireUser(w http.ResponseWriter, r *http.Request) (string, bool) {
-	vars := mux.Vars(r)
-	userID := strings.TrimSpace(vars["userID"])
-	if userID == "" {
-		http.Error(w, "user id is required", http.StatusBadRequest)
-		return "", false
-	}
-
-	if h.Users != nil && !h.Users.Exists(userID) {
-		http.Error(w, "user not found", http.StatusNotFound)
-		return "", false
-	}
-
-	return userID, true
+	return requireRouteUser(w, r, h.Users)
 }
 
 // EnrichMissingArtwork is a one-time startup task that fills in artwork for

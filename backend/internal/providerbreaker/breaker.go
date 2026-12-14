@@ -42,7 +42,7 @@ type Breaker struct {
 	store  CooldownStore
 	// persist gates saving new pauses (the NZB budget setting); nil saves.
 	persist func() bool
-	now    func() time.Time
+	now     func() time.Time
 }
 
 var shared = New()

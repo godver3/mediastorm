@@ -166,12 +166,6 @@ func QualityByID(app App, qid int) (Quality, bool) {
 	return def.Quality, ok
 }
 
-// DefaultDefinition returns the default definition for a quality.
-func DefaultDefinition(app App, q Quality) (QualityDefinition, bool) {
-	def, ok := qualityByID[app][q.ID]
-	return def, ok
-}
-
 // UnknownQuality returns the "Unknown" quality of an app.
 func UnknownQuality(app App) Quality {
 	q, _ := QualityByID(app, 0)
@@ -221,19 +215,6 @@ func SourceName(app App, s Source) string {
 		return "blurayRaw"
 	}
 	return "unknown"
-}
-
-// SourceOptions lists the source values of an app for select inputs.
-func SourceOptions(app App) []EnumOption {
-	n := 7
-	if app == AppRadarr {
-		n = 9
-	}
-	out := make([]EnumOption, 0, n+1)
-	for i := 0; i <= n; i++ {
-		out = append(out, EnumOption{Value: i, Name: SourceName(app, Source(i))})
-	}
-	return out
 }
 
 // EnumOption is a (value, name) pair for select inputs.

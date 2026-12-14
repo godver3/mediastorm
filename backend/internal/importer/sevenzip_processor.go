@@ -53,16 +53,6 @@ type sevenZipProcessor struct {
 	maxCacheSizeMB int
 }
 
-// NewSevenZipProcessor creates a new 7z processor
-func NewSevenZipProcessor(poolManager pool.Manager, maxWorkers int, maxCacheSizeMB int) SevenZipProcessor {
-	return &sevenZipProcessor{
-		log:            slog.Default().With("component", "7z-processor"),
-		poolManager:    poolManager,
-		maxWorkers:     maxWorkers,
-		maxCacheSizeMB: maxCacheSizeMB,
-	}
-}
-
 // NewSevenZipProcessorWithConfig creates a new 7z processor with memory preloading configuration
 func NewSevenZipProcessorWithConfig(poolManager pool.Manager, maxWorkers int, maxCacheSizeMB int, enableMemoryPreload bool, maxMemoryGB int) SevenZipProcessor {
 	// 7z analysis is always range-backed. Keep these legacy arguments for

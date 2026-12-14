@@ -13,12 +13,3 @@ type ContentPreference struct {
 	SubtitleMode     string    `json:"subtitleMode,omitempty"`     // "off", "on", "forced-only", "foreign-audio"
 	UpdatedAt        time.Time `json:"updatedAt"`
 }
-
-// ContentPreferenceUpdate represents a request to update content preferences.
-type ContentPreferenceUpdate struct {
-	ContentID        string `json:"contentId"`
-	ContentType      string `json:"contentType"`
-	AudioLanguage    string `json:"audioLanguage,omitempty"`
-	SubtitleLanguage string `json:"subtitleLanguage,omitempty"`
-	SubtitleMode     string `json:"subtitleMode,omitempty"`
-}

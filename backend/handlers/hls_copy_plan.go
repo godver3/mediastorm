@@ -110,7 +110,6 @@ func (c *HLSClientCaps) rangeAllowed(codec, rangeType string) bool {
 
 // Dolby Vision handling of a copy plan.
 const (
-	dvNone  = ""      // no Dolby Vision in the source
 	dvKeep  = "keep"  // copy with RPU and dvcC (fMP4 only)
 	dvStrip = "strip" // remove the RPU; the base layer plays as HDR10/HLG/SDR
 )

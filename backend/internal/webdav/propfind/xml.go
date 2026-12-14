@@ -8,8 +8,8 @@ import (
 	"io"
 	"net/http"
 
-	ixml "novastream/internal/webdav/propfind/xml"
 	"golang.org/x/net/webdav"
+	ixml "novastream/internal/webdav/propfind/xml"
 )
 
 type countingReader struct {

@@ -23,8 +23,7 @@ import (
 // ProfileUnlockHeader and ProfileUnlockQueryParam carry profile unlock tokens;
 // see profileunlock.Header and profileunlock.QueryParam.
 const (
-	ProfileUnlockHeader     = profileunlock.Header
-	ProfileUnlockQueryParam = profileunlock.QueryParam
+	ProfileUnlockHeader = profileunlock.Header
 )
 
 // profileIDQueryParams are the query parameters through which a profile id

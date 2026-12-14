@@ -24,17 +24,16 @@ import (
 
 // Item kinds.
 const (
-	refUser     = "user"
-	refView     = "view"
-	refMovie    = "movie"
-	refSeries   = "series"
-	refSeason   = "season"
-	refEpisode  = "episode"
-	refList     = "list"
-	refLocalLib = "locallib"
-	refLocal    = "local"
-	refChannel  = "channel"
-	refProgram  = "program"
+	refUser    = "user"
+	refView    = "view"
+	refMovie   = "movie"
+	refSeries  = "series"
+	refSeason  = "season"
+	refEpisode = "episode"
+	refList    = "list"
+	refLocal   = "local"
+	refChannel = "channel"
+	refProgram = "program"
 	// refRecording is a profile's recording (source: recording UUID).
 	refRecording = "recording"
 )

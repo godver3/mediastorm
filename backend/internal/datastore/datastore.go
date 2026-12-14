@@ -9,13 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Querier abstracts pgxpool.Pool and pgx.Tx so repositories work with both.
-type Querier interface {
-	Exec(ctx context.Context, sql string, arguments ...any) (pgx.Rows, error)
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
 // querierExec wraps Querier to provide an Exec that returns command tag.
 // pgxpool.Pool and pgx.Tx both satisfy this directly, but we need a common interface.
 

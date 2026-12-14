@@ -434,8 +434,8 @@ func TestSportsEventSearchQuery(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		if got := sportsEventSearchQuery(tc.title); got != tc.want {
-			t.Fatalf("sportsEventSearchQuery(%q) = %q, want %q", tc.title, got, tc.want)
+		if got := SportsEventSearchQuery(tc.title); got != tc.want {
+			t.Fatalf("SportsEventSearchQuery(%q) = %q, want %q", tc.title, got, tc.want)
 		}
 	}
 }

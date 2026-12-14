@@ -14,8 +14,8 @@ import (
 	io "io"
 	reflect "reflect"
 
-	utils "novastream/internal/nzb/utils"
 	gomock "go.uber.org/mock/gomock"
+	utils "novastream/internal/nzb/utils"
 )
 
 // MockCipher is a mock of Cipher interface.

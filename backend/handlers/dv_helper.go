@@ -80,9 +80,3 @@ func ParseDVProfile(dvProfile string) int {
 	}
 	return profile
 }
-
-// IsDVProfile5 checks if the given profile is Dolby Vision profile 5
-// which lacks an HDR fallback layer
-func IsDVProfile5(dvProfile string) bool {
-	return ParseDVProfile(dvProfile) == 5
-}

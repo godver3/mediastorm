@@ -87,15 +87,3 @@ func (p *Relay) resolveResourceOnly(base *url.URL, ref string, normalize bool, o
 	}
 	return p.register(resource{url: u.String(), normalize: normalize, only: only})
 }
-
-func (p *Relay) resolveResource(base *url.URL, ref string, normalize bool) (string, error) {
-	u, err := url.Parse(ref)
-	if err != nil {
-		return "", fmt.Errorf("invalid HLS resource URI")
-	}
-	u = base.ResolveReference(u)
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return "", fmt.Errorf("unsupported HLS resource scheme")
-	}
-	return p.register(resource{url: u.String(), normalize: normalize})
-}

@@ -13,8 +13,3 @@ type DynamicLeveler struct {
 func (dl *DynamicLeveler) Level() slog.Level {
 	return dl.level.Load().(slog.Level)
 }
-
-// SetLevel updates the logging level.
-func (dl *DynamicLeveler) SetLevel(level slog.Level) {
-	dl.level.Store(level)
-}

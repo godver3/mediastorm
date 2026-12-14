@@ -1,0 +1,422 @@
+package localmedia
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"novastream/models"
+)
+
+func (s *Service) ProbeItemForPlayback(ctx context.Context, item *models.LocalMediaItem) (*models.LocalMediaProbe, error) {
+	if item == nil {
+		return nil, ErrItemNotFound
+	}
+
+	filePath := filepath.Clean(strings.TrimSpace(item.FilePath))
+	if filePath == "" || filePath == "." {
+		return nil, ErrItemNotFound
+	}
+	info, err := os.Stat(filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, ErrItemNotFound
+		}
+		return nil, fmt.Errorf("%w: stat failed: %v", ErrLocalMediaNotPlayable, err)
+	}
+	if info.IsDir() {
+		return nil, ErrItemNotFound
+	}
+
+	probe, err := s.probeLocalFileWithError(ctx, filePath, info.Size())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrLocalMediaNotPlayable, err)
+	}
+	if probe == nil || strings.TrimSpace(probe.VideoCodec) == "" {
+		return nil, fmt.Errorf("%w: no video stream found", ErrLocalMediaNotPlayable)
+	}
+	return probe, nil
+}
+
+func (s *Service) DeleteItem(ctx context.Context, itemID string) error {
+	itemID = strings.TrimSpace(itemID)
+	if itemID == "" {
+		return ErrItemNotFound
+	}
+
+	item, err := s.repo.GetItem(ctx, itemID)
+	if err != nil {
+		return err
+	}
+	if item == nil {
+		return ErrItemNotFound
+	}
+	if !item.IsMissing {
+		return errors.New("local media item can only be deleted when marked missing")
+	}
+	if err := s.repo.DeleteItem(ctx, itemID); err != nil {
+		return err
+	}
+	return s.refreshLibrarySummary(ctx, item.LibraryID)
+}
+
+func (s *Service) UpdateItemMatch(ctx context.Context, itemID string, input models.LocalMediaMatchInput) (*models.LocalMediaItem, error) {
+	item, err := s.repo.GetItem(ctx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	if item == nil {
+		return nil, ErrItemNotFound
+	}
+
+	item.MatchedTitleID = strings.TrimSpace(input.MatchedTitleID)
+	item.MatchedMediaType = strings.TrimSpace(input.MatchedMediaType)
+	item.MatchedName = strings.TrimSpace(input.MatchedName)
+	item.MatchedYear = input.MatchedYear
+	item.Confidence = input.Confidence
+	item.MatchStatus = input.MatchStatus
+	if item.MatchStatus == "" {
+		item.MatchStatus = models.LocalMediaMatchStatusManual
+	}
+	item.Metadata = input.Metadata
+	item.UpdatedAt = time.Now().UTC()
+
+	if err := s.repo.UpsertItem(ctx, item); err != nil {
+		return nil, err
+	}
+	if err := s.refreshLibrarySummary(ctx, item.LibraryID); err != nil {
+		return nil, err
+	}
+	hydrateLocalMediaItemExternalIDs(item)
+	return item, nil
+}
+
+func (s *Service) refreshLibrarySummary(ctx context.Context, libraryID string) error {
+	libraryID = strings.TrimSpace(libraryID)
+	if libraryID == "" {
+		return nil
+	}
+
+	library, err := s.repo.GetLibrary(ctx, libraryID)
+	if err != nil {
+		return err
+	}
+	if library == nil {
+		return ErrLibraryNotFound
+	}
+	if library.LastScanStatus == models.LocalMediaScanStatusScanning {
+		return nil
+	}
+
+	items, err := s.repo.ListAllItemsByLibrary(ctx, libraryID)
+	if err != nil {
+		return err
+	}
+
+	discovered := len(items)
+	matched := 0
+	lowConfidence := 0
+	for _, item := range items {
+		switch item.MatchStatus {
+		case models.LocalMediaMatchStatusMatched, models.LocalMediaMatchStatusManual:
+			matched++
+		case models.LocalMediaMatchStatusLowConfidence:
+			lowConfidence++
+		}
+	}
+
+	library.LastScanDiscovered = discovered
+	library.LastScanMatched = matched
+	library.LastScanLowConf = lowConfidence
+	if library.LastScanTotal < discovered {
+		library.LastScanTotal = discovered
+	}
+	library.UpdatedAt = time.Now().UTC()
+	return s.repo.UpdateLibrary(ctx, library)
+}
+
+// StartScan accepts a library scan and runs it in the background so long-lived
+// HTTP clients (admin UI) are not tied to scan duration. Progress and completion
+// are exposed via library lastScan* fields.
+func (s *Service) StartScan(ctx context.Context, libraryID string) (models.LocalMediaScanSummary, error) {
+	library, err := s.beginScan(ctx, libraryID)
+	if err != nil {
+		return models.LocalMediaScanSummary{}, err
+	}
+
+	// Persist scanning status before returning so polls see the job immediately.
+	if err := s.markLibraryScanning(ctx, library); err != nil {
+		s.finishScan(library.ID)
+		return models.LocalMediaScanSummary{}, err
+	}
+
+	libCopy := *library
+	go func() {
+		if _, err := s.scanLibrary(context.Background(), libCopy); err != nil {
+			log.Printf("[localmedia] background scan failed library=%q id=%s: %v", libCopy.Name, libCopy.ID, err)
+		}
+	}()
+
+	return models.LocalMediaScanSummary{
+		Status: string(models.LocalMediaScanStatusScanning),
+		Async:  true,
+	}, nil
+}
+
+// RunScan runs a library scan synchronously and returns the final summary.
+// Used by the scheduler and tests that need completion results.
+func (s *Service) RunScan(ctx context.Context, libraryID string) (models.LocalMediaScanSummary, error) {
+	library, err := s.beginScan(ctx, libraryID)
+	if err != nil {
+		return models.LocalMediaScanSummary{}, err
+	}
+	return s.scanLibrary(context.WithoutCancel(ctx), *library)
+}
+
+func (s *Service) beginScan(ctx context.Context, libraryID string) (*models.LocalMediaLibrary, error) {
+	library, err := s.repo.GetLibrary(ctx, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	if library == nil {
+		return nil, ErrLibraryNotFound
+	}
+
+	s.mu.Lock()
+	if state, ok := s.scans[libraryID]; ok && state.inProgress {
+		s.mu.Unlock()
+		return nil, ErrLibraryScanning
+	}
+	s.scans[libraryID] = scanState{inProgress: true, startedAt: time.Now().UTC()}
+	s.mu.Unlock()
+	return library, nil
+}
+
+func (s *Service) finishScan(libraryID string) {
+	s.mu.Lock()
+	delete(s.scans, libraryID)
+	s.mu.Unlock()
+}
+
+func (s *Service) markLibraryScanning(ctx context.Context, library *models.LocalMediaLibrary) error {
+	if library == nil {
+		return ErrLibraryNotFound
+	}
+	startedAt := time.Now().UTC()
+	library.LastScanStartedAt = &startedAt
+	library.LastScanFinishedAt = nil
+	library.LastScanStatus = models.LocalMediaScanStatusScanning
+	library.LastScanError = ""
+	library.LastScanDiscovered = 0
+	library.LastScanTotal = 0
+	library.LastScanMatched = 0
+	library.LastScanLowConf = 0
+	library.UpdatedAt = startedAt
+	if err := s.repo.UpdateLibrary(ctx, library); err != nil {
+		log.Printf("[localmedia] failed to mark scan started library=%q id=%s: %v", library.Name, library.ID, err)
+		return err
+	}
+	return nil
+}
+
+func (s *Service) scanLibrary(ctx context.Context, library models.LocalMediaLibrary) (models.LocalMediaScanSummary, error) {
+	defer s.finishScan(library.ID)
+
+	log.Printf("[localmedia] scan started library=%q id=%s type=%s root=%q", library.Name, library.ID, library.Type, library.RootPath)
+	// Always re-assert scanning state at worker start (idempotent with StartScan pre-mark).
+	if err := s.markLibraryScanning(ctx, &library); err != nil {
+		// Continue the scan even if the status write failed; discover/match still needs to run.
+		// Counters may lag until the next successful progress update.
+	}
+
+	scanID := uuid.NewString()
+	summary, err := s.discoverAndMatch(ctx, library, scanID)
+	finishedAt := time.Now().UTC()
+	library.LastScanFinishedAt = &finishedAt
+	library.UpdatedAt = finishedAt
+	library.LastScanDiscovered = summary.Discovered
+	library.LastScanMatched = summary.Matched
+	library.LastScanLowConf = summary.LowConfidence
+	if err != nil {
+		library.LastScanStatus = models.LocalMediaScanStatusFailed
+		library.LastScanError = err.Error()
+		if updateErr := s.repo.UpdateLibrary(ctx, &library); updateErr != nil {
+			log.Printf("[localmedia] failed to persist failed scan state library=%q id=%s: %v", library.Name, library.ID, updateErr)
+		}
+		log.Printf("[localmedia] scan failed library=%q id=%s discovered=%d matched=%d low_confidence=%d unmatched=%d err=%v", library.Name, library.ID, summary.Discovered, summary.Matched, summary.LowConfidence, summary.Unmatched, err)
+		return summary, err
+	}
+
+	if err := s.repo.DeleteItemsNotSeenInScan(ctx, library.ID, scanID); err != nil {
+		library.LastScanStatus = models.LocalMediaScanStatusFailed
+		library.LastScanError = err.Error()
+		if updateErr := s.repo.UpdateLibrary(ctx, &library); updateErr != nil {
+			log.Printf("[localmedia] failed to persist failed delete-missing state library=%q id=%s: %v", library.Name, library.ID, updateErr)
+		}
+		log.Printf("[localmedia] scan failed library=%q id=%s during=delete_missing err=%v", library.Name, library.ID, err)
+		return summary, err
+	}
+
+	library.LastScanStatus = models.LocalMediaScanStatusComplete
+	library.LastScanError = ""
+	if err := s.repo.UpdateLibrary(ctx, &library); err != nil {
+		log.Printf("[localmedia] failed to persist completed scan state library=%q id=%s: %v", library.Name, library.ID, err)
+		return summary, err
+	}
+
+	log.Printf("[localmedia] scan completed library=%q id=%s discovered=%d matched=%d low_confidence=%d unmatched=%d", library.Name, library.ID, summary.Discovered, summary.Matched, summary.LowConfidence, summary.Unmatched)
+	return summary, nil
+}
+
+func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMediaLibrary, scanID string) (models.LocalMediaScanSummary, error) {
+	var candidates []scanFileCandidate
+	for index, root := range libraryRoots(library) {
+		if info, err := os.Stat(root); err != nil || !info.IsDir() {
+			return models.LocalMediaScanSummary{}, fmt.Errorf("library root unavailable: %s", root)
+		}
+		found, err := collectVideoFiles(root)
+		if err != nil {
+			return models.LocalMediaScanSummary{}, err
+		}
+		if index > 0 {
+			prefix := fmt.Sprintf("@root-%x", sha256.Sum256([]byte(root)))[:19]
+			for i := range found {
+				found[i].relativePath = filepath.Join(prefix, found[i].relativePath)
+			}
+		}
+		candidates = append(candidates, found...)
+	}
+
+	videoFiles := make([]scanFileCandidate, 0, len(candidates))
+	skippedByTerm := 0
+	skippedBySize := 0
+	for _, candidate := range candidates {
+		include, reason := shouldIncludeLocalMediaFile(library, candidate.relativePath, candidate.sizeBytes)
+		if include {
+			videoFiles = append(videoFiles, candidate)
+			continue
+		}
+		switch reason {
+		case "filter_term":
+			skippedByTerm++
+		case "min_size":
+			skippedBySize++
+		}
+	}
+
+	library.LastScanTotal = len(videoFiles)
+	library.UpdatedAt = time.Now().UTC()
+	if err := s.repo.UpdateLibrary(ctx, &library); err != nil {
+		log.Printf("[localmedia] failed to persist scan total library=%q id=%s: %v", library.Name, library.ID, err)
+	}
+	log.Printf("[localmedia] discovered %d candidate video files library=%q id=%s included=%d skipped_filter_terms=%d skipped_min_size=%d", len(candidates), library.Name, library.ID, len(videoFiles), skippedByTerm, skippedBySize)
+
+	videoFilePaths := make([]string, 0, len(videoFiles))
+	for _, candidate := range videoFiles {
+		videoFilePaths = append(videoFilePaths, candidate.path)
+	}
+	detectedByPath := s.detectTitlesForFiles(videoFilePaths, library.Type)
+	summary := models.LocalMediaScanSummary{}
+	buildErrors := 0
+	reusedItems := 0
+	deletedExcludedItems := 0
+	metadataCache := &scanMetadataCache{details: make(map[string]*models.Title)}
+	existingItems, err := s.repo.ListAllItemsByLibrary(ctx, library.ID)
+	if err != nil {
+		return models.LocalMediaScanSummary{}, err
+	}
+	existingByRelativePath := make(map[string]models.LocalMediaItem, len(existingItems))
+	for _, item := range existingItems {
+		existingByRelativePath[item.RelativePath] = item
+	}
+
+	for _, candidate := range candidates {
+		include, _ := shouldIncludeLocalMediaFile(library, candidate.relativePath, candidate.sizeBytes)
+		if include {
+			continue
+		}
+		existing, exists := existingByRelativePath[candidate.relativePath]
+		if !exists {
+			continue
+		}
+		if err := s.repo.DeleteItem(ctx, existing.ID); err != nil {
+			return summary, err
+		}
+		delete(existingByRelativePath, candidate.relativePath)
+		deletedExcludedItems++
+	}
+
+	for index, candidate := range videoFiles {
+		existing, hasExisting := existingByRelativePath[candidate.relativePath]
+		item, reused, err := s.buildItem(ctx, library, candidate.path, candidate.relativePath, detectedByPath[candidate.path], metadataCache, scanID, existing, hasExisting)
+		if err != nil {
+			buildErrors++
+			if buildErrors <= 10 || buildErrors%100 == 0 {
+				log.Printf("[localmedia] item build failed library=%q id=%s file=%q error_count=%d err=%v", library.Name, library.ID, candidate.path, buildErrors, err)
+			}
+			continue
+		}
+		if reused {
+			reusedItems++
+		}
+		summary.Discovered++
+		switch item.MatchStatus {
+		case models.LocalMediaMatchStatusMatched, models.LocalMediaMatchStatusManual:
+			summary.Matched++
+		case models.LocalMediaMatchStatusLowConfidence:
+			summary.LowConfidence++
+		default:
+			summary.Unmatched++
+		}
+		if upsertErr := s.repo.UpsertItem(ctx, &item); upsertErr != nil {
+			log.Printf("[localmedia] item upsert failed library=%q id=%s file=%q err=%v", library.Name, library.ID, candidate.path, upsertErr)
+			return summary, upsertErr
+		}
+
+		processed := index + 1
+		if processed <= 5 || processed%100 == 0 || processed == len(videoFiles) {
+			library.LastScanDiscovered = processed
+			library.LastScanMatched = summary.Matched
+			library.LastScanLowConf = summary.LowConfidence
+			library.UpdatedAt = time.Now().UTC()
+			if err := s.repo.UpdateLibrary(ctx, &library); err != nil {
+				log.Printf("[localmedia] failed to persist scan progress library=%q id=%s processed=%d: %v", library.Name, library.ID, processed, err)
+			}
+			log.Printf(
+				"[localmedia] progress library=%q id=%s processed=%d/%d discovered=%d matched=%d low_confidence=%d unmatched=%d build_errors=%d reused=%d current=%q status=%s confidence=%.2f",
+				library.Name,
+				library.ID,
+				processed,
+				len(videoFiles),
+				summary.Discovered,
+				summary.Matched,
+				summary.LowConfidence,
+				summary.Unmatched,
+				buildErrors,
+				reusedItems,
+				item.RelativePath,
+				item.MatchStatus,
+				item.Confidence,
+			)
+		}
+	}
+
+	if buildErrors > 0 {
+		log.Printf("[localmedia] completed discovery with build errors library=%q id=%s build_errors=%d", library.Name, library.ID, buildErrors)
+	}
+	if reusedItems > 0 {
+		log.Printf("[localmedia] reused %d unchanged items library=%q id=%s", reusedItems, library.Name, library.ID)
+	}
+	if deletedExcludedItems > 0 {
+		log.Printf("[localmedia] removed %d items now excluded by library settings library=%q id=%s", deletedExcludedItems, library.Name, library.ID)
+	}
+	return summary, nil
+}

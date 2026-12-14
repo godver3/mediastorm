@@ -3,22 +3,16 @@ package usenet
 import (
 	"bufio"
 	"bytes"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/acomagu/bufpipe"
 	"github.com/mnightingale/rapidyenc"
-
-	metapb "novastream/internal/nzb/metadata/proto"
 )
 
 // skipReader wraps an io.Reader and skips the first N bytes
@@ -64,8 +58,7 @@ type Segment struct {
 const nntpBufferLimitBytes int64 = 2 * 1024 * 1024
 
 var (
-	ErrBufferNotReady = errors.New("buffer not ready")
-	ErrSegmentLimit   = errors.New("segment limit reached")
+	ErrSegmentLimit = errors.New("segment limit reached")
 )
 
 type segmentRange struct {
@@ -369,14 +362,6 @@ func (s *segment) hitNNTPBufferLimit(bytesRead int64) bool {
 	return s.Start+expected > nntpBufferLimitBytes
 }
 
-func (s *segment) BoundBytes() int64 {
-	return atomic.LoadInt64(&s.boundBytes)
-}
-
-func (s *segment) shouldLogFetch() bool {
-	return atomic.CompareAndSwapInt32(&s.fetchLogged, 0, 1)
-}
-
 func (s *segment) Close() error {
 	atomic.StoreInt32(&s.closed, 1)
 	s.clearRequired()
@@ -415,222 +400,6 @@ func (s *segment) ID() string {
 
 func (s *segment) Groups() []string {
 	return s.groups
-}
-
-// BuildSegmentRange constructs a segmentRange covering the requested byte window.
-// For large files, this may create thousands of segments causing memory issues.
-func BuildSegmentRange(meta *metapb.FileMetadata, start, end int64) (segmentRange, error) {
-	return buildSegmentRangeWithLimit(meta, start, end, 0) // 0 = no limit
-}
-
-// BuildSegmentRangeWithLimit constructs a segmentRange with a maximum segment limit
-// to prevent memory explosion on large files.
-func BuildSegmentRangeWithLimit(meta *metapb.FileMetadata, start, end int64, maxSegments int) (segmentRange, error) {
-	return buildSegmentRangeWithLimit(meta, start, end, maxSegments)
-}
-
-// buildSegmentRangeWithLimit is the internal implementation that supports segment limiting
-func buildSegmentRangeWithLimit(meta *metapb.FileMetadata, start, end int64, maxSegments int) (segmentRange, error) {
-	sr := segmentRange{start: start, end: end}
-	if meta == nil {
-		return sr, ErrSegmentLimit
-	}
-
-	if end < 0 || end >= meta.FileSize {
-		end = meta.FileSize - 1
-	}
-
-	slog.Debug("usenet.build_segment_range.request",
-		"requested_start", start,
-		"requested_end", end,
-		"file_size", meta.FileSize,
-		"num_segments", len(meta.SegmentData),
-	)
-
-	// Parse source NZB to get groups for segments
-	groupsMap, err := parseNZBGroups(meta.SourceNzbPath)
-	if err != nil {
-		// Log error but continue - we'll try without groups (may fail at fetch time)
-		slog.Warn("failed to parse NZB for groups", "nzb_path", meta.SourceNzbPath, "error", err)
-		groupsMap = make(map[string][]string)
-	}
-
-	var (
-		currentOffset int64
-		segmentsBuilt int
-	)
-
-	// Ensure segments are in ascending logical order by StartOffset
-	segments := append([]*metapb.SegmentData(nil), meta.SegmentData...)
-	sort.Slice(segments, func(i, j int) bool {
-		return segments[i].StartOffset < segments[j].StartOffset
-	})
-
-	for _, seg := range segments {
-		// Check if this segment has pre-calculated boundaries
-		hasPreCalculatedBounds := seg.StartOffset > 0 || seg.EndOffset > 0
-
-		var segSize int64
-		if hasPreCalculatedBounds {
-			// Use pre-calculated decoded size
-			segSize = seg.EndOffset - seg.StartOffset + 1
-		} else {
-			// No boundaries - estimate from encoded size with ~3% overhead reduction
-			// This is approximate; actual size determined by yEnc decoder at runtime
-			segSize = (seg.SegmentSize * 97) / 100
-		}
-
-		if segSize <= 0 {
-			// Fallback to encoded size if calculation fails
-			segSize = seg.SegmentSize
-		}
-		if segSize <= 0 {
-			continue
-		}
-
-		segmentStart := currentOffset
-		segmentEnd := currentOffset + segSize - 1
-
-		// Skip segments entirely before the requested start
-		if start > segmentEnd {
-			currentOffset += segSize
-			continue
-		}
-
-		startOffset := int64(0)
-		if start > segmentStart {
-			startOffset = start - segmentStart
-		}
-
-		endOffset := segSize - 1
-		if end >= 0 && end < segmentEnd {
-			endOffset = end - segmentStart
-		}
-
-		// Log segment details for debugging
-		if startOffset > 0 || segmentEnd >= end {
-			slog.Debug("usenet.build_segment_range.segment_details",
-				"segment_id", seg.Id,
-				"has_precalc_bounds", hasPreCalculatedBounds,
-				"encoded_size", seg.SegmentSize,
-				"estimated_decoded_size", segSize,
-				"segment_start_in_file", segmentStart,
-				"segment_end_in_file", segmentEnd,
-				"start_offset_in_segment", startOffset,
-				"end_offset_in_segment", endOffset,
-				"bytes_to_read", endOffset-startOffset+1,
-			)
-		}
-
-		// Get groups for this segment ID
-		groups := groupsMap[seg.Id]
-
-		reader, writer := bufpipe.New(nil)
-		s := &segment{
-			Id:          seg.Id,
-			Start:       startOffset,
-			End:         endOffset,
-			SegmentSize: segSize,
-			groups:      groups,
-			reader:      reader,
-			writer:      writer,
-		}
-
-		sr.segments = append(sr.segments, s)
-		segmentsBuilt++
-
-		// CRITICAL FIX: Limit segments to prevent memory explosion
-		if maxSegments > 0 && segmentsBuilt >= maxSegments {
-			slog.Debug("usenet.build_segment_range.segment_limit_reached",
-				"max_segments", maxSegments,
-				"segments_built", segmentsBuilt,
-			)
-			break
-		}
-
-		if end >= 0 && segmentEnd >= end {
-			break
-		}
-
-		currentOffset += segSize
-	}
-
-	if segmentsBuilt == 0 {
-		return sr, ErrSegmentLimit
-	}
-
-	// Calculate total estimated memory usage
-	var totalEstimatedMemory int64
-	for _, seg := range sr.segments {
-		totalEstimatedMemory += seg.SegmentSize
-	}
-
-	slog.Debug("usenet.build_segment_range.result",
-		"requested_start", start,
-		"requested_end", end,
-		"segments_built", segmentsBuilt,
-	)
-
-	return sr, nil
-}
-
-func SegmentRangeCount(r segmentRange) int {
-	return len(r.segments)
-}
-
-// parseNZBGroups reads an NZB file and returns a map of segment ID to newsgroups
-func parseNZBGroups(nzbPath string) (map[string][]string, error) {
-	if nzbPath == "" {
-		return nil, fmt.Errorf("empty NZB path")
-	}
-
-	data, err := os.ReadFile(nzbPath)
-	if err != nil {
-		return nil, fmt.Errorf("read NZB file: %w", err)
-	}
-
-	type nzbGroup struct {
-		Name string `xml:",chardata"`
-	}
-
-	type nzbSegment struct {
-		ID     string     `xml:",chardata"`
-		Groups []nzbGroup `xml:"-"`
-	}
-
-	type nzbFile struct {
-		Groups   []nzbGroup   `xml:"groups>group"`
-		Segments []nzbSegment `xml:"segments>segment"`
-	}
-
-	type nzbRoot struct {
-		Files []nzbFile `xml:"file"`
-	}
-
-	var root nzbRoot
-	if err := xml.Unmarshal(data, &root); err != nil {
-		return nil, fmt.Errorf("parse NZB XML: %w", err)
-	}
-
-	groupsMap := make(map[string][]string)
-	for _, file := range root.Files {
-		// Convert nzbGroup slice to string slice
-		fileGroups := make([]string, 0, len(file.Groups))
-		for _, g := range file.Groups {
-			if trimmed := strings.TrimSpace(g.Name); trimmed != "" {
-				fileGroups = append(fileGroups, trimmed)
-			}
-		}
-
-		// Assign groups to each segment in this file
-		for _, seg := range file.Segments {
-			if trimmedID := strings.TrimSpace(seg.ID); trimmedID != "" {
-				groupsMap[trimmedID] = fileGroups
-			}
-		}
-	}
-
-	return groupsMap, nil
 }
 
 func isYEncStream(r *bufio.Reader) bool {

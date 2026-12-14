@@ -302,7 +302,7 @@ func TestUserAgentCopiesAgree(t *testing.T) {
 			t.Errorf("Program.cs %s fallback = %q, want %q", env, m, want[product])
 		}
 	}
-	admin, err := os.ReadFile("../../handlers/admin_ui.go")
+	admin, err := os.ReadFile("../../handlers/admin_ui_settings_schema.go")
 	if err != nil {
 		t.Fatal(err)
 	}

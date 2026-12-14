@@ -31,8 +31,8 @@ func NewSABnzbdClient() *SABnzbdClient {
 
 // SABnzbdAPIResponse represents a response from SABnzbd API
 type SABnzbdAPIResponse struct {
-	Status bool    `json:"status"`
-	Error  *string `json:"error,omitempty"`
+	Status bool     `json:"status"`
+	Error  *string  `json:"error,omitempty"`
 	NzoIds []string `json:"nzo_ids,omitempty"`
 }
 

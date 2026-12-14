@@ -134,18 +134,5 @@ func (h *ContentPreferencesHandler) Options(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *ContentPreferencesHandler) requireUser(w http.ResponseWriter, r *http.Request) (string, bool) {
-	vars := mux.Vars(r)
-	userID := strings.TrimSpace(vars["userID"])
-
-	if userID == "" {
-		http.Error(w, "user id is required", http.StatusBadRequest)
-		return "", false
-	}
-
-	if h.Users != nil && !h.Users.Exists(userID) {
-		http.Error(w, "user not found", http.StatusNotFound)
-		return "", false
-	}
-
-	return userID, true
+	return requireRouteUser(w, r, h.Users)
 }

@@ -92,23 +92,3 @@ func nextIP(ip net.IP) net.IP {
 	}
 	return next
 }
-
-// LocalCIDR returns the /24 of the first non-loopback IPv4 interface address.
-func LocalCIDR() string {
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return ""
-	}
-	for _, addr := range addrs {
-		ipNet, ok := addr.(*net.IPNet)
-		if !ok || ipNet.IP.IsLoopback() {
-			continue
-		}
-		ipv4 := ipNet.IP.To4()
-		if ipv4 == nil {
-			continue
-		}
-		return fmt.Sprintf("%d.%d.%d.0/24", ipv4[0], ipv4[1], ipv4[2])
-	}
-	return ""
-}

@@ -19,9 +19,9 @@ func buildRAR4Archive(files []struct {
 	// Archive header block (type 0x73)
 	archHdr := make([]byte, 13)
 	binary.LittleEndian.PutUint16(archHdr[0:2], 0x0000) // CRC (don't care for test)
-	archHdr[2] = 0x73                                     // ARCHIVE_HEADER
-	binary.LittleEndian.PutUint16(archHdr[3:5], 0x0000)  // flags
-	binary.LittleEndian.PutUint16(archHdr[5:7], 13)       // header size
+	archHdr[2] = 0x73                                   // ARCHIVE_HEADER
+	binary.LittleEndian.PutUint16(archHdr[3:5], 0x0000) // flags
+	binary.LittleEndian.PutUint16(archHdr[5:7], 13)     // header size
 	// reserved bytes 7-12
 	buf = append(buf, archHdr...)
 
@@ -31,19 +31,19 @@ func buildRAR4Archive(files []struct {
 		headerSize := 7 + 25 + len(nameBytes)
 
 		hdr := make([]byte, headerSize)
-		binary.LittleEndian.PutUint16(hdr[0:2], 0x0000)              // CRC
-		hdr[2] = rar4HeaderFile                                       // type
-		binary.LittleEndian.PutUint16(hdr[3:5], 0x0000)              // flags
-		binary.LittleEndian.PutUint16(hdr[5:7], uint16(headerSize))  // header size
-		binary.LittleEndian.PutUint32(hdr[7:11], f.size)             // PACK_SIZE (4)
-		binary.LittleEndian.PutUint32(hdr[11:15], f.size)            // UNP_SIZE (4)
-		hdr[15] = 0x00                                                // HOST_OS (1)
-		binary.LittleEndian.PutUint32(hdr[16:20], 0x00000000)        // FILE_CRC (4)
-		binary.LittleEndian.PutUint32(hdr[20:24], 0x00000000)        // FTIME (4)
-		hdr[24] = 0x1D                                                // UNP_VER (1)
-		hdr[25] = rar4MethodStore                                     // METHOD (1)
+		binary.LittleEndian.PutUint16(hdr[0:2], 0x0000)                   // CRC
+		hdr[2] = rar4HeaderFile                                           // type
+		binary.LittleEndian.PutUint16(hdr[3:5], 0x0000)                   // flags
+		binary.LittleEndian.PutUint16(hdr[5:7], uint16(headerSize))       // header size
+		binary.LittleEndian.PutUint32(hdr[7:11], f.size)                  // PACK_SIZE (4)
+		binary.LittleEndian.PutUint32(hdr[11:15], f.size)                 // UNP_SIZE (4)
+		hdr[15] = 0x00                                                    // HOST_OS (1)
+		binary.LittleEndian.PutUint32(hdr[16:20], 0x00000000)             // FILE_CRC (4)
+		binary.LittleEndian.PutUint32(hdr[20:24], 0x00000000)             // FTIME (4)
+		hdr[24] = 0x1D                                                    // UNP_VER (1)
+		hdr[25] = rar4MethodStore                                         // METHOD (1)
 		binary.LittleEndian.PutUint16(hdr[26:28], uint16(len(nameBytes))) // NAME_SIZE (2)
-		binary.LittleEndian.PutUint32(hdr[28:32], 0x00000000)        // ATTR (4)
+		binary.LittleEndian.PutUint32(hdr[28:32], 0x00000000)             // ATTR (4)
 		// Filename starts at offset 32
 		copy(hdr[32:], nameBytes)
 
@@ -142,9 +142,9 @@ func TestTranslateRangeForRAR(t *testing.T) {
 	const fileSize int64 = 3172121762
 
 	tests := []struct {
-		name   string
-		input  string
-		want   string
+		name  string
+		input string
+		want  string
 	}{
 		{"standard range", "bytes=0-999", "bytes=281-1280"},
 		{"open-ended", "bytes=0-", "bytes=281-3172122042"},

@@ -197,24 +197,6 @@ func (l Language) ISOCode() string {
 	return def.iso2[0]
 }
 
-// LanguageOptions lists the languages that exist for an app, ordered by ID,
-// for building select inputs.
-func LanguageOptions(app App) []LanguageOption {
-	out := make([]LanguageOption, 0, len(languageTable))
-	for _, def := range languageTable {
-		if v, ok := LanguageID(app, def.name); ok {
-			out = append(out, LanguageOption{ID: v, Name: def.name})
-		}
-	}
-	return out
-}
-
-// LanguageOption is an (ID, name) pair for one app.
-type LanguageOption struct {
-	ID   int      `json:"id"`
-	Name Language `json:"name"`
-}
-
 func containsLanguage(list []Language, lang Language) bool {
 	for _, l := range list {
 		if l == lang {

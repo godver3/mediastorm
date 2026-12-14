@@ -206,20 +206,6 @@ func (h *Handler) GetHTTPHandler() http.Handler {
 	return h.handler
 }
 
-// GetAuthCredentials returns the auth credentials for dynamic updates
-func (h *Handler) GetAuthCredentials() *AuthCredentials {
-	return h.authCreds
-}
-
-// SyncAuthCredentials updates auth credentials from current config
-func (h *Handler) SyncAuthCredentials() {
-	if h.configGetter != nil {
-		currentConfig := h.configGetter()
-		h.authCreds.UpdateCredentials(currentConfig.WebDAV.User, currentConfig.WebDAV.Password)
-		slog.Debug("WebDAV auth credentials synced from config")
-	}
-}
-
 // jwtMethodAllowed reports whether a JWT-authenticated user may use the given
 // WebDAV method. Read-only methods are open to any valid user; everything that
 // can modify the tree requires an admin.

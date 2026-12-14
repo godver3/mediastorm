@@ -54,10 +54,10 @@ func isPrivateIP(ip net.IP) bool {
 		{mustParseCIDR("172.16.0.0/12")},
 		{mustParseCIDR("192.168.0.0/16")},
 		{mustParseCIDR("127.0.0.0/8")},
-		{mustParseCIDR("169.254.0.0/16")},   // link-local IPv4
-		{mustParseCIDR("::1/128")},            // loopback IPv6
-		{mustParseCIDR("fe80::/10")},          // link-local IPv6
-		{mustParseCIDR("fc00::/7")},           // unique local IPv6
+		{mustParseCIDR("169.254.0.0/16")}, // link-local IPv4
+		{mustParseCIDR("::1/128")},        // loopback IPv6
+		{mustParseCIDR("fe80::/10")},      // link-local IPv6
+		{mustParseCIDR("fc00::/7")},       // unique local IPv6
 	}
 
 	for _, r := range privateRanges {

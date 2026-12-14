@@ -69,13 +69,6 @@ func IsRatingAllowed(certification, maxRating, mediaType string) bool {
 	return contentLevel <= maxLevel
 }
 
-// FilterTrendingByRating filters a list of TrendingItems by rating.
-// Items without a certification or with a rating exceeding maxRating are removed.
-// Deprecated: Use FilterTrendingByRatings with separate movie/TV ratings instead.
-func FilterTrendingByRating(items []models.TrendingItem, maxRating string) []models.TrendingItem {
-	return FilterTrendingByRatings(items, maxRating, maxRating)
-}
-
 // FilterTrendingByRatings filters a list of TrendingItems by rating.
 // Uses separate max ratings for movies and TV shows.
 // Items without a certification or with a rating exceeding the max are removed.
@@ -152,50 +145,6 @@ func FilterCalendarByRatings(items []models.CalendarItem, maxMovieRating, maxTVR
 	return result
 }
 
-// FilterTitlesByRating filters a list of Titles by rating.
-func FilterTitlesByRating(titles []models.Title, maxRating string) []models.Title {
-	if strings.TrimSpace(maxRating) == "" {
-		return titles // No filter applied
-	}
-
-	result := make([]models.Title, 0, len(titles))
-	for _, title := range titles {
-		if IsRatingAllowed(title.Certification, maxRating, title.MediaType) {
-			result = append(result, title)
-		}
-	}
-	return result
-}
-
-// IsListAllowed checks if a list URL is in the allowed lists for a kids profile.
-func IsListAllowed(listURL string, allowedLists []string) bool {
-	if len(allowedLists) == 0 {
-		return true // No restrictions
-	}
-
-	listURL = strings.TrimSpace(listURL)
-	if listURL == "" {
-		return false
-	}
-
-	for _, allowed := range allowedLists {
-		if strings.TrimSpace(allowed) == listURL {
-			return true
-		}
-	}
-	return false
-}
-
-// GetDefaultRatingForMode returns the default max rating for a kids mode.
-func GetDefaultRatingForMode(mode string) string {
-	switch mode {
-	case "rating":
-		return "G" // Default to G for rating-based mode
-	default:
-		return ""
-	}
-}
-
 // ValidateKidsMode checks if a mode string is valid.
 func ValidateKidsMode(mode string) bool {
 	switch mode {
@@ -266,15 +215,4 @@ func IsLibraryGroupAllowed(group models.LocalMediaItemGroup, maxMovieRating, max
 		return true
 	}
 	return IsRatingAllowed(group.Certification, maxRating, mediaType)
-}
-
-// ValidateRating checks if a rating string is valid (known MPAA or TV rating).
-func ValidateRating(rating string) bool {
-	rating = strings.ToUpper(strings.TrimSpace(rating))
-	if rating == "" {
-		return true // Empty is valid (no restriction)
-	}
-	_, movieOK := movieRatingOrder[rating]
-	_, tvOK := tvRatingOrder[rating]
-	return movieOK || tvOK
 }

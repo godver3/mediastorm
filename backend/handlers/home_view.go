@@ -120,7 +120,7 @@ func (h *DisplayListHandler) homeViewSettings(userID string) models.HomeShelvesS
 	home := models.HomeShelvesSettings{}
 	if h.MetadataHandler.CfgManager != nil {
 		if settings, err := h.MetadataHandler.CfgManager.Load(); err == nil {
-			home.Shelves = convertShelves(settings.HomeShelves.Shelves)
+			home.Shelves = config.CloneShelfConfigs(settings.HomeShelves.Shelves)
 			home.Views = settings.HomeShelves.Views
 		}
 	}

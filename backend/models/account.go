@@ -22,7 +22,7 @@ type Account struct {
 	Username     string     `json:"username"`
 	PasswordHash string     `json:"-"` // bcrypt hash, excluded from JSON API responses (security)
 	IsMaster     bool       `json:"isMaster"`
-	MaxStreams   int        `json:"maxStreams"` // Max concurrent VOD streams for this account (0 = unlimited)
+	MaxStreams   int        `json:"maxStreams"`          // Max concurrent VOD streams for this account (0 = unlimited)
 	ExpiresAt    *time.Time `json:"expiresAt,omitempty"` // nil = permanent account
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`

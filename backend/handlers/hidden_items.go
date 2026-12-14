@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"novastream/models"
 	"novastream/services/hiddenitems"
@@ -101,14 +100,5 @@ func (h *HiddenItemsHandler) Options(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *HiddenItemsHandler) requireUser(w http.ResponseWriter, r *http.Request) (string, bool) {
-	userID := strings.TrimSpace(mux.Vars(r)["userID"])
-	if userID == "" {
-		http.Error(w, "user id is required", http.StatusBadRequest)
-		return "", false
-	}
-	if h.Users != nil && !h.Users.Exists(userID) {
-		http.Error(w, "user not found", http.StatusNotFound)
-		return "", false
-	}
-	return userID, true
+	return requireRouteUser(w, r, h.Users)
 }

@@ -23,10 +23,10 @@ func TestBasePathHandler(t *testing.T) {
 	})
 
 	tests := []struct {
-		name         string
-		basePath     string
-		requestPath  string
-		wantPath     string
+		name        string
+		basePath    string
+		requestPath string
+		wantPath    string
 	}{
 		{
 			name:        "prefix stripped",

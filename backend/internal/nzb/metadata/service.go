@@ -242,97 +242,9 @@ func (ms *MetadataService) DeleteDirectory(virtualPath string) error {
 	return nil
 }
 
-// ValidateSourceNzb validates that the source NZB file exists and matches metadata
-func (ms *MetadataService) ValidateSourceNzb(metadata *metapb.FileMetadata) error {
-	if metadata.SourceNzbPath == "" {
-		return fmt.Errorf("source NZB path is empty")
-	}
-
-	// Check if source NZB file exists
-	if _, err := os.Stat(metadata.SourceNzbPath); err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("source NZB file not found: %s", metadata.SourceNzbPath)
-		}
-		return fmt.Errorf("failed to stat source NZB file: %w", err)
-	}
-
-	return nil
-}
-
-// CalculateSegmentSize calculates the total size from segment data
-func (ms *MetadataService) CalculateSegmentSize(segments []*metapb.SegmentData) int64 {
-	var totalSize int64
-	for _, segment := range segments {
-		segmentSize := segment.EndOffset - segment.StartOffset
-		if segmentSize > 0 {
-			totalSize += segmentSize
-		}
-	}
-	return totalSize
-}
-
-// GetMetadataFilePath returns the filesystem path for a metadata file
-func (ms *MetadataService) GetMetadataFilePath(virtualPath string) string {
-	filename := filepath.Base(virtualPath)
-	metadataDir := ms.resolvePath(filepath.Dir(virtualPath))
-	return filepath.Join(metadataDir, filename+".meta")
-}
-
 // GetMetadataDirectoryPath returns the filesystem path for a metadata directory
 func (ms *MetadataService) GetMetadataDirectoryPath(virtualPath string) string {
 	return ms.resolvePath(virtualPath)
-}
-
-// CreateSegmentData creates a new SegmentData with the given parameters
-func (ms *MetadataService) CreateSegmentData(startOffset, endOffset int64, messageID string) *metapb.SegmentData {
-	return &metapb.SegmentData{
-		StartOffset: startOffset,
-		EndOffset:   endOffset,
-		Id:          messageID,
-	}
-}
-
-// WalkMetadata walks through all metadata files in the filesystem
-func (ms *MetadataService) WalkMetadata(walkFunc func(virtualPath string, metadata *metapb.FileMetadata) error) error {
-	return filepath.WalkDir(ms.rootPath, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		// Skip if not a .meta file
-		if d.IsDir() || filepath.Ext(d.Name()) != ".meta" {
-			return nil
-		}
-
-		// Calculate virtual path
-		relPath, err := filepath.Rel(ms.rootPath, path)
-		if err != nil {
-			return err
-		}
-
-		// Remove .meta extension and convert to virtual path
-		virtualName := filepath.Base(relPath)[:len(filepath.Base(relPath))-5]
-		virtualDir := filepath.Dir(relPath)
-		if virtualDir == "." {
-			virtualDir = "/"
-		} else {
-			virtualDir = "/" + filepath.ToSlash(virtualDir)
-		}
-		virtualPath := filepath.Join(virtualDir, virtualName)
-		virtualPath = filepath.ToSlash(virtualPath)
-
-		// Read metadata
-		metadata, err := ms.ReadFileMetadata(virtualPath)
-		if err != nil {
-			return fmt.Errorf("failed to read metadata for %s: %w", virtualPath, err)
-		}
-
-		if metadata != nil {
-			return walkFunc(virtualPath, metadata)
-		}
-
-		return nil
-	})
 }
 
 // resolvePath maps a virtual path to a location inside rootPath. The path is

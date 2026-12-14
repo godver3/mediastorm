@@ -222,46 +222,6 @@ func ShowSyncIDs(showTVDBID int, externalIDs map[string]string) SyncIDs {
 	return ids
 }
 
-// ScrobbleMovieLegacy is for backward compatibility - scrobbles without user context.
-// Deprecated: Use ScrobbleMovie with userID instead.
-func (s *Scrobbler) ScrobbleMovieLegacy(tmdbID, tvdbID int, imdbID string, watchedAt time.Time) error {
-	settings, err := s.configManager.Load()
-	if err != nil {
-		return err
-	}
-
-	// Find first account with scrobbling enabled
-	for _, account := range settings.Trakt.Accounts {
-		if account.ScrobblingEnabled && account.AccessToken != "" {
-			client := s.client.WithCredentials(account.ClientID, account.ClientSecret)
-			watchedAtStr := watchedAt.UTC().Format(time.RFC3339)
-			return client.AddMovieToHistory(account.AccessToken, tmdbID, tvdbID, imdbID, watchedAtStr)
-		}
-	}
-
-	return nil
-}
-
-// ScrobbleEpisodeLegacy is for backward compatibility - scrobbles without user context.
-// Deprecated: Use ScrobbleEpisode with userID instead.
-func (s *Scrobbler) ScrobbleEpisodeLegacy(showTVDBID, season, episode int, watchedAt time.Time) error {
-	settings, err := s.configManager.Load()
-	if err != nil {
-		return err
-	}
-
-	// Find first account with scrobbling enabled
-	for _, account := range settings.Trakt.Accounts {
-		if account.ScrobblingEnabled && account.AccessToken != "" {
-			client := s.client.WithCredentials(account.ClientID, account.ClientSecret)
-			watchedAtStr := watchedAt.UTC().Format(time.RFC3339)
-			return client.AddEpisodeToHistory(account.AccessToken, showTVDBID, season, episode, watchedAtStr, SyncIDs{})
-		}
-	}
-
-	return nil
-}
-
 func episodeSyncIDs(externalIDs map[string]string) SyncIDs {
 	ids := SyncIDs{}
 	if externalIDs == nil {

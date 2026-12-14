@@ -38,17 +38,6 @@ func NewNonRetryableError(message string, cause error) error {
 	}
 }
 
-// WrapNonRetryable wraps an existing error as non-retryable
-func WrapNonRetryable(cause error) error {
-	if cause == nil {
-		return nil
-	}
-	return &NonRetryableError{
-		message: "operation failed with non-retryable error",
-		cause:   cause,
-	}
-}
-
 // IsNonRetryable checks if an error is non-retryable
 func IsNonRetryable(err error) bool {
 	if err == nil {
@@ -56,12 +45,6 @@ func IsNonRetryable(err error) bool {
 	}
 	var nonRetryableErr *NonRetryableError
 	return errors.As(err, &nonRetryableErr)
-}
-
-// ErrNoRetryable is kept for backward compatibility with existing code
-var ErrNoRetryable = &NonRetryableError{
-	message: "no retryable errors found",
-	cause:   nil,
 }
 
 // ErrArticleUnavailable identifies releases whose sampled articles are absent

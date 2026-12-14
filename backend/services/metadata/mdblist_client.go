@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"novastream/internal/apiusage"
-	"novastream/internal/urlredact"
 	"novastream/models"
 
 	"golang.org/x/sync/singleflight"
@@ -112,156 +111,6 @@ func (c *mdblistClient) UpdateSettings(apiKey string, enabledRatings []string, e
 	c.apiKey = apiKey
 	c.enabledRatings = enabledMap
 	c.enabled = enabled
-}
-
-// GetRatings fetches all ratings for a title from MDBList in a single API call
-// mediaType should be "movie" or "show"
-func (c *mdblistClient) GetRatings(ctx context.Context, imdbID string, mediaType string) ([]models.Rating, error) {
-	if !c.enabled || c.apiKey == "" || imdbID == "" {
-		return nil, nil
-	}
-
-	// Normalize IMDB ID
-	if !strings.HasPrefix(imdbID, "tt") {
-		imdbID = "tt" + imdbID
-	}
-
-	// Check cache first
-	cacheKey := fmt.Sprintf("%s:%s", mediaType, imdbID)
-	c.cacheMu.RLock()
-	if entry, ok := c.cache[cacheKey]; ok && time.Since(entry.fetchedAt) < c.cacheTTL {
-		c.cacheMu.RUnlock()
-		return entry.ratings, nil
-	}
-	c.cacheMu.RUnlock()
-
-	// Check if any ratings are enabled
-	hasEnabled := false
-	for _, enabled := range c.enabledRatings {
-		if enabled {
-			hasEnabled = true
-			break
-		}
-	}
-	if !hasEnabled {
-		return nil, nil
-	}
-
-	// Fetch all ratings in a single API call using /imdb/{type}/{id} endpoint
-	url := fmt.Sprintf("https://api.mdblist.com/imdb/%s/%s?apikey=%s", mediaType, imdbID, c.apiKey)
-
-	var result mdblistMediaResponse
-	var lastErr error
-	backoff := 2 * time.Second
-
-	// Retry loop with exponential backoff
-	for attempt := 0; attempt < 3; attempt++ {
-		// Rate limiting — details-page lookups are granted ahead of queued
-		// background enrichment, and the wait honors the caller's deadline.
-		if err := c.limiter.Wait(ctx, c.minInterval); err != nil {
-			return nil, fmt.Errorf("rate limit wait: %w", err)
-		}
-
-		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-		if err != nil {
-			return nil, fmt.Errorf("create request: %w", err)
-		}
-
-		resp, err := doRedacted(c.httpClient, req)
-		if err != nil {
-			lastErr = fmt.Errorf("http request: %w", err)
-			log.Printf("[mdblist] http request error (attempt %d/3): %v", attempt+1, err)
-			select {
-			case <-ctx.Done():
-				return nil, fmt.Errorf("context cancelled during retry: %w", ctx.Err())
-			case <-time.After(backoff):
-			}
-			backoff *= 2
-			continue
-		}
-		c.quota.record(resp.Header, time.Now())
-
-		// Handle rate limiting and server errors with retry
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			resp.Body.Close()
-			log.Printf("[mdblist] rate limited or server error (attempt %d/3): status %d", attempt+1, resp.StatusCode)
-			lastErr = fmt.Errorf("status %d", resp.StatusCode)
-			// Context-aware sleep: bail immediately if context expires during backoff
-			select {
-			case <-ctx.Done():
-				return nil, fmt.Errorf("context cancelled during retry: %w", ctx.Err())
-			case <-time.After(backoff):
-			}
-			backoff *= 2
-			continue
-		}
-
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			log.Printf("[mdblist] unexpected status %d for %s", resp.StatusCode, urlredact.String(url))
-			return nil, fmt.Errorf("unexpected status: %d", resp.StatusCode)
-		}
-
-		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-			resp.Body.Close()
-			return nil, fmt.Errorf("decode response: %w", err)
-		}
-		resp.Body.Close()
-		lastErr = nil
-		break
-	}
-
-	if lastErr != nil {
-		return nil, lastErr
-	}
-
-	// Filter ratings based on enabled settings and convert to our format
-	var ratings []models.Rating
-	for _, r := range result.Ratings {
-		// Skip if no rating value
-		if r.Value == nil || *r.Value == 0 {
-			continue
-		}
-
-		// Map API source name to internal name if needed
-		internalSource := r.Source
-		if mapped, ok := apiSourceToInternal[r.Source]; ok {
-			internalSource = mapped
-		}
-
-		// Check if this rating source is enabled (using internal name)
-		if !c.enabledRatings[internalSource] {
-			continue
-		}
-
-		// Get max value for this source
-		sourceInfo, ok := ratingSourceInfo[r.Source]
-		if !ok {
-			sourceInfo = struct {
-				label string
-				max   float64
-			}{r.Source, 10}
-		}
-
-		// Use internal source name for consistency
-		ratings = append(ratings, models.Rating{
-			Source: internalSource,
-			Value:  *r.Value,
-			Max:    sourceInfo.max,
-		})
-	}
-
-	// Cache the results
-	c.cacheMu.Lock()
-	c.cache[cacheKey] = &mdblistCacheEntry{
-		ratings:   ratings,
-		fetchedAt: time.Now(),
-	}
-	c.cacheMu.Unlock()
-
-	log.Printf("[mdblist] fetched %d ratings for %s %s", len(ratings), mediaType, imdbID)
-
-	return ratings, nil
 }
 
 // GetAllRatings fetches all ratings for a title from MDBList without filtering by enabled ratings.
@@ -378,24 +227,6 @@ func (c *mdblistClient) fetchAllRatings(ctx context.Context, cacheKey, imdbID, m
 	c.cacheMu.Unlock()
 
 	return ratings, nil
-}
-
-// GetAllRatingsCached returns cached ratings for a title without making any API calls.
-// Returns nil if not cached. Used for non-blocking enrichment in request handlers.
-func (c *mdblistClient) GetAllRatingsCached(imdbID string, mediaType string) []models.Rating {
-	if !c.enabled || c.apiKey == "" || imdbID == "" {
-		return nil
-	}
-	if !strings.HasPrefix(imdbID, "tt") {
-		imdbID = "tt" + imdbID
-	}
-	cacheKey := fmt.Sprintf("all:%s:%s", mediaType, imdbID)
-	c.cacheMu.RLock()
-	defer c.cacheMu.RUnlock()
-	if entry, ok := c.cache[cacheKey]; ok && time.Since(entry.fetchedAt) < c.cacheTTL {
-		return entry.ratings
-	}
-	return nil
 }
 
 // FilterEnabledRatings filters an all-sources rating set down to the sources

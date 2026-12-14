@@ -18,11 +18,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/Max-Sum/base32768"
-	"novastream/internal/encryption/rclone/pkcs7"
-	"novastream/internal/encryption/rclone/version"
 	"github.com/rfjakob/eme"
 	"golang.org/x/crypto/nacl/secretbox"
 	"golang.org/x/crypto/scrypt"
+	"novastream/internal/encryption/rclone/pkcs7"
+	"novastream/internal/encryption/rclone/version"
 )
 
 // Constants

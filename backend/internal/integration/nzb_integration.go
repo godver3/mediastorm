@@ -135,11 +135,6 @@ func (ns *NzbSystem) GetQueueStats(ctx context.Context) (*database.QueueStats, e
 	return ns.service.GetQueueStats(ctx)
 }
 
-// GetServiceStats returns service statistics including queue stats
-func (ns *NzbSystem) GetServiceStats(ctx context.Context) (*importer.ServiceStats, error) {
-	return ns.service.GetStats(ctx)
-}
-
 // FileSystem returns the virtual filesystem interface
 func (ns *NzbSystem) FileSystem() afero.Fs {
 	return ns.fs
@@ -158,11 +153,6 @@ func (ns *NzbSystem) Database() *database.DB {
 // ImporterService returns the importer service instance
 func (ns *NzbSystem) ImporterService() *importer.Service {
 	return ns.service
-}
-
-// StartService starts the NZB service (including background scanning and processing)
-func (ns *NzbSystem) StartService(ctx context.Context) error {
-	return ns.service.Start(ctx)
 }
 
 // StopService stops the NZB service
@@ -204,20 +194,6 @@ type Stats struct {
 
 // UpdateImportWorkers - removed: processor worker changes require server restart
 // The maxProcessorWorkers field is maintained for reference but changes only take effect on restart
-
-// GetDownloadWorkers returns the current download worker count
-func (ns *NzbSystem) GetDownloadWorkers() int {
-	ns.configMutex.RLock()
-	defer ns.configMutex.RUnlock()
-	return ns.maxDownloadWorkers
-}
-
-// GetImportWorkers returns the current import processor worker count
-func (ns *NzbSystem) GetImportWorkers() int {
-	ns.configMutex.RLock()
-	defer ns.configMutex.RUnlock()
-	return ns.maxProcessorWorkers
-}
 
 var queuePathRegex = regexp.MustCompile(`^queue/(\d+)/`)
 

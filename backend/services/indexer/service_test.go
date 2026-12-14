@@ -1932,8 +1932,8 @@ func TestOrdinalDay(t *testing.T) {
 		21: "21st", 22: "22nd", 23: "23rd", 31: "31st",
 	}
 	for day, expected := range tests {
-		if got := ordinalDay(day); got != expected {
-			t.Errorf("ordinalDay(%d) = %q, want %q", day, got, expected)
+		if got := debrid.OrdinalDay(day); got != expected {
+			t.Errorf("debrid.OrdinalDay(%d) = %q, want %q", day, got, expected)
 		}
 	}
 }
@@ -2559,7 +2559,7 @@ func TestApplyUserFilterOverridesIncludesProfileRankingAndAdaptiveFields(t *test
 		AdaptivePlaybackEnabled:    models.BoolPtr(false),
 		AdaptiveTargetBufferFactor: models.FloatPtr(0.7),
 	}
-	applyUserFilterOverrides(&dst, models.FilterSettings{
+	debrid.ApplyUserFilterOverrides(&dst, models.FilterSettings{
 		PreferredScraper:           models.StringPtr("Comet"),
 		ServicePriority:            models.StringPtr("debrid"),
 		AdaptivePlaybackEnabled:    models.BoolPtr(true),

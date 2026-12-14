@@ -22,9 +22,6 @@ import (
 // maxFavoritesPerProfile bounds the bridge-kept favourites of a profile.
 const maxFavoritesPerProfile = 2000
 
-// bridgeFavoriteKinds are the item kinds whose favourites the bridge keeps.
-var bridgeFavoriteKinds = map[string]bool{refEpisode: true, refSeason: true, refPerson: true, refStudio: true, refGenre: true}
-
 // favoritesPath is where the bridge-kept favourites persist ("" keeps them
 // in memory).
 func favoritesPath(cacheDir string) string {

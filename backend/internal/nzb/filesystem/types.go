@@ -8,20 +8,10 @@ import (
 	metapb "novastream/internal/nzb/metadata/proto"
 )
 
-// SegmentFetcher streams a specific byte range from Usenet or cache.
-type SegmentFetcher interface {
-	Fetch(ctx context.Context, start, end int64) (io.ReadCloser, error)
-}
-
 // HealthReporter records corruption discovered during streaming.
 type HealthReporter interface {
 	MarkPartial(path string, err error)
 	MarkCorrupted(path string, err error)
-}
-
-// RangePlanner decides the next byte range to request given a desired range and current reader state.
-type RangePlanner interface {
-	PlanRange(start, end int64) (int64, int64)
 }
 
 // ReaderFactory produces underlying range readers with optional encryption.

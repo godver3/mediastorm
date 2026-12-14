@@ -373,17 +373,6 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// optionalAuth attaches a principal when the request carries a valid token,
-// but does not require one (images, anonymous-tolerant endpoints).
-func (s *Server) optionalAuth(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if p, ok := s.authenticate(r); ok {
-			r = withPrincipal(r, p)
-		}
-		next(w, r)
-	}
-}
-
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[jellyfin-bridge] unhandled %s %q", r.Method, r.URL.Path)
 	writeError(w, http.StatusNotFound, "Not found")

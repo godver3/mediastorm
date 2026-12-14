@@ -3,7 +3,6 @@ package debrid
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 )
 
@@ -104,23 +103,6 @@ func (r *Registry) Get(name, apiKey string) (Provider, bool) {
 		return nil, false
 	}
 	return factory(apiKey), true
-}
-
-// MustGet retrieves a provider by name or returns an error.
-func (r *Registry) MustGet(name, apiKey string) (Provider, error) {
-	p, ok := r.Get(name, apiKey)
-	if !ok {
-		return nil, fmt.Errorf("provider %q not registered", name)
-	}
-	return p, nil
-}
-
-// IsRegistered checks if a provider is registered.
-func (r *Registry) IsRegistered(name string) bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	_, ok := r.factories[name]
-	return ok
 }
 
 // List returns all registered provider names.
