@@ -31,6 +31,7 @@ fmt:
 # Lint code (golint is deprecated and no longer maintained)
 lint:
 	go vet ./...
+	tools/filesize/check.sh
 
 # Run all checks
 check: fmt lint test

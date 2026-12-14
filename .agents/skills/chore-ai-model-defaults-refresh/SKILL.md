@@ -58,7 +58,7 @@ refresh below (if that is what you were asked to do).
     `ai_request_params_test.go` covers each provider's default
     (`TestAIClientDefaultModels`) and the request parameters per path and
     model family, the Gemini path included.
-- `backend/handlers/admin_ui.go` - `buildAIValidationRequest` (the "Test
+- `backend/handlers/admin_ui_metadata_tests.go` - `buildAIValidationRequest` (the "Test
   Connection" call lists `/models` and ignores the model, so it proves the
   key, not that the model exists) and the `aiModel` field description.
   Base URLs and the `anthropic-version` header are duplicated here and in

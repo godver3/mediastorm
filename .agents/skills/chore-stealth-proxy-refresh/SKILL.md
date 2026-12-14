@@ -89,7 +89,7 @@ versions.
     always passes the config values by env, so these literals are only the
     standalone fallback - but keep them identical to the config defaults so the
     standalone image and the managed one behave the same.
-  - `backend/handlers/admin_ui.go` - the `prowlarrUserAgent` / `radarrUserAgent`
+  - `backend/handlers/admin_ui_settings_schema.go` - the `prowlarrUserAgent` / `radarrUserAgent`
     field descriptions name the defaults as examples.
 - **Runtime pins that set the fingerprint:**
   - `backend/Dockerfile`, stage `stealthproxy-build`:
@@ -168,7 +168,7 @@ drift | note.
   `DefaultRadarrUserAgent` in `config/settings.go` to the chosen versions with
   the OS suffix exactly as the reference image reports it, and update the
   identical literals and the doc comment in `Program.cs` and the admin-UI
-  placeholders in `handlers/admin_ui.go` (`TestUserAgentCopiesAgree` in
+  placeholders in `handlers/admin_ui_settings_schema.go` (`TestUserAgentCopiesAgree` in
   `tools/stealthfp` checks the three copies and the OS against golden). Prefer a real, current release string over a fabricated one;
   keep Prowlarr and Radarr at versions that coexist in a real stack. Don't
   bump just because a newer tag exists if the current string is still realistic
@@ -238,7 +238,7 @@ table's *sources* (release pages, the reference stack's runtime), the
 User-Agent defaults name real, currently-plausible Prowlarr/Radarr versions that
 coexist in a real stack, that their OS is the one the reference image reports
 (and ships the OpenSSL minor the proxy loads), and that all copies
-(config/settings.go, Program.cs, admin_ui.go) are identical. (2) If the OpenSSL/.NET pins changed, confirm the new
+(config/settings.go, Program.cs, admin_ui_settings_schema.go) are identical. (2) If the OpenSSL/.NET pins changed, confirm the new
 JA4/Akamai were verified against a REAL Prowlarr/Radarr on that runtime, not just
 re-recorded from the proxy; check the OpenSSL release notes for ClientHello
 changes. (3) Check any request-shape change matches what the real tool sends
