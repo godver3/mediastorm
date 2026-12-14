@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -237,7 +238,7 @@ func (s *PlaybackService) enrichTorrentFileGroups(ctx context.Context, candidate
 		if torrentURL == "" {
 			torrentURL = strings.TrimSpace(candidate.Link)
 		}
-		if torrentURL != "" && !containsString(group.urls, torrentURL) {
+		if torrentURL != "" && !slices.Contains(group.urls, torrentURL) {
 			group.urls = append(group.urls, torrentURL)
 		}
 	}
@@ -393,15 +394,6 @@ func normalizedReleaseGroupKey(title string) string {
 		}
 	}
 	return strings.TrimSpace(builder.String())
-}
-
-func containsString(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
 }
 
 func torrentV1InfoHash(data []byte) (string, error) {

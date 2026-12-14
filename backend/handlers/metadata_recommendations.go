@@ -288,7 +288,7 @@ func selectTopTenResponseItems(items []models.TrendingItem, mediaType string) []
 	items = eligible
 	normalized := strings.ToLower(strings.TrimSpace(mediaType))
 	if normalized != "" && normalized != "all" {
-		limit := minInt(10, len(items))
+		limit := min(10, len(items))
 		selected := append([]models.TrendingItem(nil), items[:limit]...)
 		for i := range selected {
 			selected[i].Rank = i + 1
@@ -409,7 +409,7 @@ func (h *MetadataHandler) PopularOnServer(w http.ResponseWriter, r *http.Request
 	if offset >= len(popular) {
 		popular = nil
 	} else {
-		popular = popular[offset:minInt(len(popular), offset+limit)]
+		popular = popular[offset:min(len(popular), offset+limit)]
 	}
 
 	items := parallelSharedShelfItems(r.Context(), popular, func(ctx context.Context, pt models.PopularTitle) models.TrendingItem {

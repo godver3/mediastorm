@@ -313,7 +313,7 @@ func normalizeTopTenMediaType(mediaType string) string {
 
 func selectDailyTopTen(items []models.TrendingItem, mediaType string) []models.TrendingItem {
 	if normalizeTopTenMediaType(mediaType) != "all" {
-		limit := minInt(10, len(items))
+		limit := min(10, len(items))
 		selected := append([]models.TrendingItem(nil), items[:limit]...)
 		for i := range selected {
 			selected[i].Rank = i + 1
@@ -335,9 +335,9 @@ func selectDailyTopTen(items []models.TrendingItem, mediaType string) []models.T
 
 func interleaveDailyTrending(movies, shows []models.TrendingItem, perTypeLimit int) []models.TrendingItem {
 	if perTypeLimit <= 0 {
-		perTypeLimit = maxInt(len(movies), len(shows))
+		perTypeLimit = max(len(movies), len(shows))
 	}
-	result := make([]models.TrendingItem, 0, minInt(perTypeLimit, len(movies))+minInt(perTypeLimit, len(shows)))
+	result := make([]models.TrendingItem, 0, min(perTypeLimit, len(movies))+min(perTypeLimit, len(shows)))
 	for i := 0; i < perTypeLimit; i++ {
 		if i < len(movies) {
 			result = append(result, movies[i])

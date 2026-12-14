@@ -60,15 +60,6 @@ func parseFormulaOneEventPattern(pattern *regexp.Regexp, title string) (int, int
 	return year, eventNumber, matches[2], true
 }
 
-func intSliceContains(values []int, target int) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
 func normalizeFormulaOneTitle(title string) string {
 	normalized := normalizeForContainment(title)
 	fields := strings.Fields(normalized)

@@ -385,7 +385,7 @@ func buildPersonalizedExplanation(seeds []personalizedSeed, days int, popularity
 	if len(seeds) == 0 {
 		return nil
 	}
-	displayCount := minInt(3, len(seeds))
+	displayCount := min(3, len(seeds))
 	names := make([]string, 0, displayCount)
 	for _, seed := range seeds {
 		if strings.TrimSpace(seed.Title) == "" {
@@ -401,7 +401,7 @@ func buildPersonalizedExplanation(seeds []personalizedSeed, days int, popularity
 		summary = "Because you watched " + joinPersonalizedNames(names)
 	}
 
-	details := make([]PersonalizedRecommendationSeed, 0, minInt(len(seeds), 12))
+	details := make([]PersonalizedRecommendationSeed, 0, min(len(seeds), 12))
 	for _, seed := range seeds {
 		title := strings.TrimSpace(seed.Title)
 		if title == "" {

@@ -54,7 +54,7 @@ func startupDisplayListQueryForShelf(shelf models.ShelfConfig, homeShelfLimit in
 		query.Set("sort", strings.TrimSpace(shelf.Sort))
 		query.Set("discoverQuery", strings.TrimSpace(shelf.TMDBDiscoverQuery))
 		query.Set("lite", "true")
-		query.Set("artworkLimit", strconv.Itoa(minInt(limit, homeShelfLimit+startupExploreCollageItemCount)))
+		query.Set("artworkLimit", strconv.Itoa(min(limit, homeShelfLimit+startupExploreCollageItemCount)))
 	case "trakt":
 		query.Set("source", "trakt-list")
 		query.Set("accountId", strings.TrimSpace(shelf.TraktAccountID))
@@ -90,7 +90,7 @@ func startupDisplayListQueryForShelf(shelf models.ShelfConfig, homeShelfLimit in
 		query.Set("genreId", strconv.FormatInt(genreID, 10))
 		query.Set("mediaType", mediaType)
 		query.Set("lite", "true")
-		query.Set("artworkLimit", strconv.Itoa(minInt(limit, homeShelfLimit+startupExploreCollageItemCount)))
+		query.Set("artworkLimit", strconv.Itoa(min(limit, homeShelfLimit+startupExploreCollageItemCount)))
 	case "decade":
 		decade, mediaType, ok := parseStartupDecadeShelfID(shelf.ID)
 		if !ok {
@@ -100,7 +100,7 @@ func startupDisplayListQueryForShelf(shelf models.ShelfConfig, homeShelfLimit in
 		query.Set("decade", strconv.Itoa(decade))
 		query.Set("mediaType", mediaType)
 		query.Set("lite", "true")
-		query.Set("artworkLimit", strconv.Itoa(minInt(limit, homeShelfLimit+startupExploreCollageItemCount)))
+		query.Set("artworkLimit", strconv.Itoa(min(limit, homeShelfLimit+startupExploreCollageItemCount)))
 	default:
 		switch shelf.ID {
 		case "popular-on-server":
@@ -138,10 +138,10 @@ func startupCustomShelfFetchLimit(shelf models.ShelfConfig, homeShelfLimit int) 
 	shelfType := strings.ToLower(strings.TrimSpace(shelf.Type))
 	if shelf.Limit > 0 {
 		if shelfType == "tmdb" {
-			return minInt(shelf.Limit, startupTMDBShelfLimit)
+			return min(shelf.Limit, startupTMDBShelfLimit)
 		}
 		if shelf.Limit >= homeShelfLimit {
-			return maxInt(shelf.Limit, homeShelfLimit+startupExploreCollageItemCount)
+			return max(shelf.Limit, homeShelfLimit+startupExploreCollageItemCount)
 		}
 		return shelf.Limit
 	}
@@ -149,7 +149,7 @@ func startupCustomShelfFetchLimit(shelf models.ShelfConfig, homeShelfLimit int) 
 	case "tmdb":
 		return startupTMDBShelfLimit
 	case "genre", "decade":
-		return maxInt(homeShelfLimit, 50)
+		return max(homeShelfLimit, 50)
 	default:
 		return homeShelfLimit + startupExploreCollageItemCount
 	}

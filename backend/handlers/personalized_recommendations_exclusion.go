@@ -264,7 +264,7 @@ func personalizedCandidateQualityScore(title models.Title) float64 {
 func finalizePersonalizedBucket(candidates map[string]*personalizedCandidate, limit int) []models.TrendingItem {
 	list := make([]*personalizedCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		candidate.Score += float64(maxInt(0, candidate.SourceCount-1)) * 10
+		candidate.Score += float64(max(0, candidate.SourceCount-1)) * 10
 		list = append(list, candidate)
 	}
 	sort.SliceStable(list, func(i, j int) bool {
@@ -392,8 +392,8 @@ func personalizedArtworkURLCount(title models.Title) int {
 
 func interleavePersonalizedItems(movies, series []models.TrendingItem, limitPerType int) []models.TrendingItem {
 	totalLimit := limitPerType * 2
-	items := make([]models.TrendingItem, 0, minInt(totalLimit, len(movies)+len(series)))
-	maxLen := maxInt(len(movies), len(series))
+	items := make([]models.TrendingItem, 0, min(totalLimit, len(movies)+len(series)))
+	maxLen := max(len(movies), len(series))
 	for i := 0; i < maxLen && len(items) < totalLimit; i++ {
 		if i < len(movies) {
 			items = append(items, movies[i])
@@ -440,20 +440,6 @@ func minFloat(a, b float64) float64 {
 }
 
 func maxFloat(a, b float64) float64 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxInt(a, b int) int {
 	if a > b {
 		return a
 	}

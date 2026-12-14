@@ -374,20 +374,6 @@ func parseTMDBYear(movieDate, seriesDate string) int {
 	return 0
 }
 
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 func buildTMDBImage(imagePath, size, imageType string) *models.Image {
 	trimmed := strings.TrimSpace(imagePath)
 	if trimmed == "" {

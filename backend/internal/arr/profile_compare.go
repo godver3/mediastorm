@@ -1,6 +1,7 @@
 package arr
 
 import (
+	"cmp"
 	"math"
 	"sort"
 	"time"
@@ -13,7 +14,7 @@ import (
 // across protocols by size would not be transitive.
 func (e *Evaluator) CompareWithProtocol(a, b Evaluation, protocol Protocol) int {
 	// Quality position in the profile (groups rank equally).
-	if c := cmpInt(b.QualityRank, a.QualityRank); c != 0 {
+	if c := cmp.Compare(b.QualityRank, a.QualityRank); c != 0 {
 		return c
 	}
 	if e.profile.Propers == PropersPreferAndUpgrade {
@@ -21,7 +22,7 @@ func (e *Evaluator) CompareWithProtocol(a, b Evaluation, protocol Protocol) int 
 			return c
 		}
 	}
-	if c := cmpInt(b.Score, a.Score); c != 0 {
+	if c := cmp.Compare(b.Score, a.Score); c != 0 {
 		return c
 	}
 	p := e.profile.PreferredProtocol
@@ -48,9 +49,9 @@ func (e *Evaluator) CompareWithProtocol(a, b Evaluation, protocol Protocol) int 
 		if ac != bc && ac > 0 && bc > 0 {
 			// Anime prefers more episodes per release, everything else fewer.
 			if a.Release.IsAnime && b.Release.IsAnime {
-				return cmpInt(bc, ac)
+				return cmp.Compare(bc, ac)
 			}
-			return cmpInt(ac, bc)
+			return cmp.Compare(ac, bc)
 		}
 	}
 	if a.Release.Protocol == ProtocolTorrent && b.Release.Protocol == ProtocolTorrent {
@@ -66,7 +67,7 @@ func (e *Evaluator) CompareWithProtocol(a, b Evaluation, protocol Protocol) int 
 			return c
 		}
 	}
-	return cmpInt64(e.sizeRankValue(b.Release), e.sizeRankValue(a.Release))
+	return cmp.Compare(e.sizeRankValue(b.Release), e.sizeRankValue(a.Release))
 }
 
 const sizeRound = 200 * 1024 * 1024

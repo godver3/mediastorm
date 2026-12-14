@@ -3,6 +3,7 @@ package filter
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -136,7 +137,7 @@ func (fp *resultFilterPass) checkTitleIdentity() (done bool) {
 					reason = fmt.Sprintf("release names season %d (%q) but target is S%02d", installment.season, installment.marker, fp.opts.TargetSeason)
 				case installment.laterPart:
 					reason = fmt.Sprintf("release restarts numbering for a later part of season %d (%q); its offset is unknown", installment.season, installment.marker)
-				case !intSliceContains(fp.parsed.Episodes, fp.opts.TargetAbsoluteEpisode) || fp.opts.TargetAbsoluteEpisode == 0:
+				case !slices.Contains(fp.parsed.Episodes, fp.opts.TargetAbsoluteEpisode) || fp.opts.TargetAbsoluteEpisode == 0:
 					// Episodes count within the named season, not from the series start.
 					parsedCopy := *fp.parsed
 					parsedCopy.Seasons = []int{installment.season}
@@ -184,9 +185,9 @@ func (fp *resultFilterPass) checkTitleIdentity() (done bool) {
 		}
 
 		formulaOneEventYear, formulaOneEventNumbers, hasFormulaOneEventInfo := parseFormulaOneEvents(fp.result.Title)
-		hasFormulaOneEvent := !fp.opts.IsMovie && hasFormulaOneEventInfo && formulaOneEventYear == fp.opts.TargetSeason && intSliceContains(formulaOneEventNumbers, fp.opts.TargetEpisode)
+		hasFormulaOneEvent := !fp.opts.IsMovie && hasFormulaOneEventInfo && formulaOneEventYear == fp.opts.TargetSeason && slices.Contains(formulaOneEventNumbers, fp.opts.TargetEpisode)
 
-		if !fp.opts.IsMovie && hasFormulaOneEventInfo && formulaOneEventYear == fp.opts.TargetSeason && fp.opts.TargetEpisode > 0 && !intSliceContains(formulaOneEventNumbers, fp.opts.TargetEpisode) {
+		if !fp.opts.IsMovie && hasFormulaOneEventInfo && formulaOneEventYear == fp.opts.TargetSeason && fp.opts.TargetEpisode > 0 && !slices.Contains(formulaOneEventNumbers, fp.opts.TargetEpisode) {
 			reason := fmt.Sprintf("Formula 1 event %v does not match target S%04dE%02d", formulaOneEventNumbers, fp.opts.TargetSeason, fp.opts.TargetEpisode)
 			log.Printf("[filter] Rejecting %q: %s", fp.result.Title, reason)
 			fp.reject(fp.result, reason)

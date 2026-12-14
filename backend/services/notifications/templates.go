@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -207,7 +208,7 @@ func channelAcceptsRelease(channel models.NotificationChannel, event models.Noti
 	if releaseTypes == nil {
 		releaseTypes = defaultReleaseTypes
 	}
-	if !contains(releaseTypes, event.ReleaseType) {
+	if !slices.Contains(releaseTypes, event.ReleaseType) {
 		return false
 	}
 	if event.Source == "watchlist" {
@@ -310,15 +311,6 @@ func eventLabel(event string) string {
 func withoutPoster(event models.NotificationEvent) models.NotificationEvent {
 	event.PosterURL = ""
 	return event
-}
-
-func contains(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
 }
 
 func countSystemEvents(events []string) int {

@@ -248,7 +248,7 @@ func parseListPage(doc *xhtml.Node, pageURL string) ([]ListItem, string, int) {
 		if n.Type == xhtml.ElementNode {
 			if n.Data == "meta" {
 				if name := strings.ToLower(attr(n, "name")); name == "description" {
-					total = maxInt(total, parseListCount(attr(n, "content")))
+					total = max(total, parseListCount(attr(n, "content")))
 				}
 			}
 			if name := attr(n, "data-item-name"); name != "" {
@@ -382,11 +382,4 @@ func nodeText(n *xhtml.Node) string {
 	}
 	walk(n)
 	return strings.TrimSpace(b.String())
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

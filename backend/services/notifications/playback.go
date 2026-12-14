@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -159,10 +160,10 @@ func (s *Service) notifyPlaybackLifecycle(event models.NotificationEvent, sessio
 		}
 		action := deliveryProgressUpsert
 		if event.Type == models.NotificationEventWatchWatched {
-			if contains(channel.Events, models.NotificationEventWatchProgress) && channel.Type == models.NotificationChannelDiscord {
+			if slices.Contains(channel.Events, models.NotificationEventWatchProgress) && channel.Type == models.NotificationChannelDiscord {
 				action = deliveryProgressComplete
 				activeProgressChannels[channel.ID] = true
-			} else if contains(channel.Events, models.NotificationEventWatchWatched) {
+			} else if slices.Contains(channel.Events, models.NotificationEventWatchWatched) {
 				s.enqueueDelivery(delivery{channel: channel, event: event})
 				continue
 			} else {
@@ -171,7 +172,7 @@ func (s *Service) notifyPlaybackLifecycle(event models.NotificationEvent, sessio
 			s.enqueueDelivery(delivery{channel: channel, event: event, action: action, session: session, recordKey: recordKey, sequence: sequence})
 			continue
 		}
-		if !contains(channel.Events, models.NotificationEventWatchProgress) ||
+		if !slices.Contains(channel.Events, models.NotificationEventWatchProgress) ||
 			channel.Type != models.NotificationChannelDiscord {
 			continue
 		}
@@ -192,7 +193,7 @@ func (s *Service) deletePlaybackProgressNotification(profileID, session, recordK
 	enqueued := make(map[string]bool)
 	for _, channel := range channels {
 		if channel.Enabled && channel.Type == models.NotificationChannelDiscord &&
-			contains(channel.Events, models.NotificationEventWatchProgress) {
+			slices.Contains(channel.Events, models.NotificationEventWatchProgress) {
 			s.enqueueDelivery(delivery{channel: channel, action: deliveryProgressDelete, session: session, recordKey: recordKey, sequence: sequence})
 			enqueued[channel.ID] = true
 		}
@@ -379,7 +380,7 @@ func (s *Service) Notify(event models.NotificationEvent) {
 		return
 	}
 	for _, channel := range channels {
-		if !channel.Enabled || !contains(channel.Events, event.Type) || !channelAcceptsRelease(channel, event) {
+		if !channel.Enabled || !slices.Contains(channel.Events, event.Type) || !channelAcceptsRelease(channel, event) {
 			continue
 		}
 		if !s.claimDelivery(channel.ID, event) {
@@ -438,7 +439,7 @@ func (s *Service) ReleaseRequirements(profileID string) calendar.ReleaseRequirem
 	}
 	var requirements calendar.ReleaseRequirements
 	for _, channel := range channels {
-		if !channel.Enabled || !contains(channel.Events, models.NotificationEventRelease) {
+		if !channel.Enabled || !slices.Contains(channel.Events, models.NotificationEventRelease) {
 			continue
 		}
 		if channel.NotifyWatchlist {

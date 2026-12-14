@@ -259,7 +259,7 @@ func (c *tmdbClient) fetchDiscoverShelfTitles(
 	totalPages := max(1, (sourceTotal+19)/20)
 	pageCount := totalPages
 	if !unlimited {
-		pageCount = minInt(pageCount, max(1, (needed+19)/20))
+		pageCount = min(pageCount, max(1, (needed+19)/20))
 	}
 	pages := make([][]tmdbShelfTitle, totalPages)
 	pages[0] = first
@@ -294,7 +294,7 @@ func (c *tmdbClient) fetchDiscoverShelfTitles(
 		}
 	}
 
-	items := make([]tmdbShelfTitle, 0, minInt(sourceTotal, pageCount*20))
+	items := make([]tmdbShelfTitle, 0, min(sourceTotal, pageCount*20))
 	for page := range pageCount {
 		items = append(items, pages[page]...)
 	}

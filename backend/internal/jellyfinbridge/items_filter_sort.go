@@ -1,6 +1,7 @@
 package jellyfinbridge
 
 import (
+	"cmp"
 	"context"
 	"math/rand"
 	"net/http"
@@ -255,7 +256,7 @@ func compareItems(by string, a, b dto.BaseItemDto) int {
 	case "isfolder":
 		return boolInt(a.IsFolder != nil && *a.IsFolder) - boolInt(b.IsFolder != nil && *b.IsFolder)
 	case "runtime":
-		return cmpInt64(int64Of(a.RunTimeTicks), int64Of(b.RunTimeTicks))
+		return cmp.Compare(int64Of(a.RunTimeTicks), int64Of(b.RunTimeTicks))
 	case "indexnumber":
 		return cmpInt(a.IndexNumber, b.IndexNumber)
 	case "parentindexnumber":
@@ -325,16 +326,6 @@ func cmpInt(a, b *int) int {
 		return 1
 	}
 	return *a - *b
-}
-
-func cmpInt64(a, b int64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 func cmpFloat(a, b float64) int {

@@ -89,7 +89,7 @@ func similarityScore(a, b string) float64 {
 		}
 	}
 
-	tokenScore := float64(matches) / float64(maxInt(len(tokensA), len(tokensB)))
+	tokenScore := float64(matches) / float64(max(len(tokensA), len(tokensB)))
 	if strings.Contains(na, nb) || strings.Contains(nb, na) {
 		tokenScore = math.Max(tokenScore, 0.85)
 	}
@@ -112,13 +112,6 @@ func absInt(v int) int {
 		return -v
 	}
 	return v
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 // LibraryCopy is a file a local library has of a catalog title.

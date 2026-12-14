@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -201,16 +202,16 @@ func (s *Service) SaveChannel(ctx context.Context, channel models.NotificationCh
 	if len(channel.Events) == 0 {
 		return models.NotificationChannel{}, errors.New("select at least one event")
 	}
-	if contains(channel.Events, models.NotificationEventWatchProgress) &&
+	if slices.Contains(channel.Events, models.NotificationEventWatchProgress) &&
 		channel.Type != models.NotificationChannelDiscord {
 		return models.NotificationChannel{}, errors.New("progress notifications require a Discord destination")
 	}
-	hasReleaseEvents := contains(channel.Events, models.NotificationEventRelease)
+	hasReleaseEvents := slices.Contains(channel.Events, models.NotificationEventRelease)
 	if hasReleaseEvents && len(channel.Events) > 1 {
 		return models.NotificationChannel{}, errors.New("watch status and release status events must use separate destinations")
 	}
-	hasSystemEvents := contains(channel.Events, models.NotificationEventSystemStartup) ||
-		contains(channel.Events, models.NotificationEventSystemShutdown)
+	hasSystemEvents := slices.Contains(channel.Events, models.NotificationEventSystemStartup) ||
+		slices.Contains(channel.Events, models.NotificationEventSystemShutdown)
 	if hasSystemEvents && len(channel.Events) > countSystemEvents(channel.Events) {
 		return models.NotificationChannel{}, errors.New("system operations and media events must use separate destinations")
 	}
@@ -303,19 +304,19 @@ func (s *Service) TestChannel(ctx context.Context, profileID, id string) error {
 		Percent:    42,
 		OccurredAt: time.Now().UTC(),
 	}
-	if contains(channel.Events, models.NotificationEventWatchProgress) {
+	if slices.Contains(channel.Events, models.NotificationEventWatchProgress) {
 		event.Type = models.NotificationEventWatchProgress
-	} else if contains(channel.Events, models.NotificationEventRelease) {
+	} else if slices.Contains(channel.Events, models.NotificationEventRelease) {
 		event.Type = models.NotificationEventRelease
 		event.ReleaseType = "digital"
 		event.ReleaseDate = event.OccurredAt.Format("2006-01-02")
 		event.Source = "test"
-	} else if contains(channel.Events, models.NotificationEventSystemStartup) {
+	} else if slices.Contains(channel.Events, models.NotificationEventSystemStartup) {
 		event.Type = models.NotificationEventSystemStartup
 		event.Title = "mediastorm"
 		event.MediaType = "system"
 		event.Percent = 0
-	} else if contains(channel.Events, models.NotificationEventSystemShutdown) {
+	} else if slices.Contains(channel.Events, models.NotificationEventSystemShutdown) {
 		event.Type = models.NotificationEventSystemShutdown
 		event.Title = "mediastorm"
 		event.MediaType = "system"
@@ -342,7 +343,7 @@ func (s *Service) NotifySystem(ctx context.Context, eventType string) error {
 	var errorsMu sync.Mutex
 	var deliveryErrors []error
 	for _, channel := range channels {
-		if !channel.Enabled || !contains(channel.Events, eventType) {
+		if !channel.Enabled || !slices.Contains(channel.Events, eventType) {
 			continue
 		}
 		channel := channel

@@ -300,10 +300,10 @@ func sampleEdgeLayoutRect(img image.Image, src image.Rectangle, width, height in
 	out := make([]float64, len(gray))
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
-			left := gray[y*width+maxInt(0, x-1)]
-			right := gray[y*width+minInt(width-1, x+1)]
-			up := gray[maxInt(0, y-1)*width+x]
-			down := gray[minInt(height-1, y+1)*width+x]
+			left := gray[y*width+max(0, x-1)]
+			right := gray[y*width+min(width-1, x+1)]
+			up := gray[max(0, y-1)*width+x]
+			down := gray[min(height-1, y+1)*width+x]
 			dx := int(right) - int(left)
 			dy := int(down) - int(up)
 			out[y*width+x] = math.Min(1, math.Sqrt(float64(dx*dx+dy*dy))/255)
@@ -376,9 +376,9 @@ func sampleRGBHistogramRect(img image.Image, src image.Rectangle, bins int) []fl
 	for y := 0; y < dst.Bounds().Dy(); y++ {
 		for x := 0; x < dst.Bounds().Dx(); x++ {
 			r, g, b, _ := dst.At(x, y).RGBA()
-			out[minInt(bins-1, int((r>>8)*uint32(bins)/256))]++
-			out[bins+minInt(bins-1, int((g>>8)*uint32(bins)/256))]++
-			out[bins*2+minInt(bins-1, int((b>>8)*uint32(bins)/256))]++
+			out[min(bins-1, int((r>>8)*uint32(bins)/256))]++
+			out[bins+min(bins-1, int((g>>8)*uint32(bins)/256))]++
+			out[bins*2+min(bins-1, int((b>>8)*uint32(bins)/256))]++
 			total += 3
 		}
 	}

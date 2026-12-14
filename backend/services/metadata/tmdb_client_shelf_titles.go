@@ -92,7 +92,7 @@ func (c *tmdbClient) fetchShelfTitles(ctx context.Context, opts TMDBListOptions)
 	seen := make(map[string]struct{}, len(rawItems))
 	titleCapacity := len(rawItems)
 	if !unlimited {
-		titleCapacity = minInt(opts.Limit, titleCapacity)
+		titleCapacity = min(opts.Limit, titleCapacity)
 	}
 	titles := make([]models.Title, 0, titleCapacity)
 	for _, item := range rawItems {

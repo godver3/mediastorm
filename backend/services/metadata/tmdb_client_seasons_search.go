@@ -231,7 +231,7 @@ func (c *tmdbClient) searchTitles(ctx context.Context, query, mediaType string, 
 		return nil, fmt.Errorf("tmdb search for %q failed: %w", query, err)
 	}
 
-	results := make([]models.SearchResult, 0, minInt(limit, len(payload.Results)))
+	results := make([]models.SearchResult, 0, min(limit, len(payload.Results)))
 	for _, r := range payload.Results {
 		if len(results) >= limit {
 			break

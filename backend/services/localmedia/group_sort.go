@@ -1,6 +1,7 @@
 package localmedia
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -116,17 +117,17 @@ func sortLocalMediaGroups(groups []models.LocalMediaItemGroup, sortBy, dir strin
 	sort.SliceStable(groups, func(i, j int) bool {
 		a := groups[i]
 		b := groups[j]
-		cmp := compareLocalMediaGroups(a, b, sortBy)
-		if cmp == 0 {
-			cmp = strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+		order := compareLocalMediaGroups(a, b, sortBy)
+		if order == 0 {
+			order = strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
 		}
-		if cmp == 0 {
-			cmp = strings.Compare(a.ID, b.ID)
+		if order == 0 {
+			order = strings.Compare(a.ID, b.ID)
 		}
 		if desc {
-			return cmp > 0
+			return order > 0
 		}
-		return cmp < 0
+		return order < 0
 	})
 }
 
@@ -137,13 +138,13 @@ func compareLocalMediaGroups(a, b models.LocalMediaItemGroup, sortBy string) int
 	case "confidence":
 		return compareFloat64(a.ConfidenceMax, b.ConfidenceMax)
 	case "year":
-		return compareInt(a.Year, b.Year)
+		return cmp.Compare(a.Year, b.Year)
 	case "size":
-		return compareInt64(a.TotalSizeBytes, b.TotalSizeBytes)
+		return cmp.Compare(a.TotalSizeBytes, b.TotalSizeBytes)
 	case "modified":
 		return compareTimePtr(a.LatestModifiedAt, b.LatestModifiedAt)
 	case "status":
-		return compareInt(localMediaMatchStatusRank(a.MatchStatus), localMediaMatchStatusRank(b.MatchStatus))
+		return cmp.Compare(localMediaMatchStatusRank(a.MatchStatus), localMediaMatchStatusRank(b.MatchStatus))
 	case "updated":
 		return compareTimePtr(a.LatestUpdatedAt, b.LatestUpdatedAt)
 	default: // "created" and unknown values
@@ -156,26 +157,26 @@ func sortLocalMediaItems(items []models.LocalMediaItem, mode, dir string) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a := items[i]
 		b := items[j]
-		cmp := 0
+		order := 0
 		switch mode {
 		case "episode":
-			cmp = compareInt(a.SeasonNumber, b.SeasonNumber)
-			if cmp == 0 {
-				cmp = compareInt(a.EpisodeNumber, b.EpisodeNumber)
+			order = cmp.Compare(a.SeasonNumber, b.SeasonNumber)
+			if order == 0 {
+				order = cmp.Compare(a.EpisodeNumber, b.EpisodeNumber)
 			}
 		case "quality":
-			cmp = compareInt(localMediaQualityScore(a), localMediaQualityScore(b))
+			order = cmp.Compare(localMediaQualityScore(a), localMediaQualityScore(b))
 		}
-		if cmp == 0 {
-			cmp = strings.Compare(strings.ToLower(a.RelativePath), strings.ToLower(b.RelativePath))
+		if order == 0 {
+			order = strings.Compare(strings.ToLower(a.RelativePath), strings.ToLower(b.RelativePath))
 		}
-		if cmp == 0 {
-			cmp = strings.Compare(a.ID, b.ID)
+		if order == 0 {
+			order = strings.Compare(a.ID, b.ID)
 		}
 		if desc {
-			return cmp > 0
+			return order > 0
 		}
-		return cmp < 0
+		return order < 0
 	})
 }
 
@@ -270,28 +271,6 @@ func latestTimePtr(current, candidate *time.Time) *time.Time {
 	return current
 }
 
-func compareInt(a, b int) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	default:
-		return 0
-	}
-}
-
-func compareInt64(a, b int64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	default:
-		return 0
-	}
-}
-
 func compareFloat64(a, b float64) int {
 	switch {
 	case a < b:
@@ -324,14 +303,14 @@ func sortLocalMediaEpisodeGroups(groups []models.LocalMediaEpisodeGroup) {
 	sort.SliceStable(groups, func(i, j int) bool {
 		a := groups[i]
 		b := groups[j]
-		cmp := compareInt(a.EpisodeNumber, b.EpisodeNumber)
-		if cmp == 0 {
-			cmp = strings.Compare(strings.ToLower(a.EpisodeTitle), strings.ToLower(b.EpisodeTitle))
+		order := cmp.Compare(a.EpisodeNumber, b.EpisodeNumber)
+		if order == 0 {
+			order = strings.Compare(strings.ToLower(a.EpisodeTitle), strings.ToLower(b.EpisodeTitle))
 		}
-		if cmp == 0 {
-			cmp = strings.Compare(a.ID, b.ID)
+		if order == 0 {
+			order = strings.Compare(a.ID, b.ID)
 		}
-		return cmp < 0
+		return order < 0
 	})
 }
 

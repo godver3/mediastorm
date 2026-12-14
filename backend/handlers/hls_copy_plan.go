@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -82,15 +83,6 @@ func withHLSClientCaps(ctx context.Context, caps *HLSClientCaps) context.Context
 func hlsClientCapsFrom(ctx context.Context) *HLSClientCaps {
 	caps, _ := ctx.Value(hlsClientCapsKey{}).(*HLSClientCaps)
 	return caps
-}
-
-func containsString(list []string, v string) bool {
-	for _, item := range list {
-		if item == v {
-			return true
-		}
-	}
-	return false
 }
 
 func (c *HLSClientCaps) rangeAllowed(codec, rangeType string) bool {
@@ -269,7 +261,7 @@ func planStableCopy(probe *UnifiedProbeResult, hasDV bool, dvProfile string, has
 		}
 		return plan, false
 	}
-	inTS, inFMP4 := containsString(caps.TSVideo, codec), containsString(caps.FMP4Video, codec)
+	inTS, inFMP4 := slices.Contains(caps.TSVideo, codec), slices.Contains(caps.FMP4Video, codec)
 	if codec == "h264" && len(caps.TSVideo) == 0 && len(caps.FMP4Video) == 0 {
 		inTS = true // an older bridge or client that listed no containers
 	}
@@ -331,7 +323,7 @@ func planStableCopy(probe *UnifiedProbeResult, hasDV bool, dvProfile string, has
 // of Dolby Vision survives; nothing is refused.
 func planForcedCopy(plan stableCopyPlan, caps *HLSClientCaps) stableCopyPlan {
 	codec, rangeType := plan.Codec, plan.RangeType
-	inTS, inFMP4 := containsString(caps.TSVideo, codec), containsString(caps.FMP4Video, codec)
+	inTS, inFMP4 := slices.Contains(caps.TSVideo, codec), slices.Contains(caps.FMP4Video, codec)
 	// Same container preference as a normal copy; without a declaration,
 	// H.264/HEVC go into MPEG-TS and anything else into fMP4.
 	switch {
@@ -438,7 +430,7 @@ func (session *HLSSession) passesAudio(codec string) bool {
 	if session.audioTranscodingDisabled() {
 		return true
 	}
-	return containsString(session.CopyPlan.copyAudioCodecs(session.ClientCaps), codec)
+	return slices.Contains(session.CopyPlan.copyAudioCodecs(session.ClientCaps), codec)
 }
 
 // stableCopyAudioNeedsAAC reports whether a stable copy session converts the

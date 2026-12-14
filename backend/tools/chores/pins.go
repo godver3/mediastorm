@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -292,7 +293,7 @@ func baseImageFacts(froms []imageRef) []Fact {
 			order = append(order, r)
 			digests[key] = nil
 		}
-		if r.Digest != "" && !contains(digests[key], r.Digest) {
+		if r.Digest != "" && !slices.Contains(digests[key], r.Digest) {
 			digests[key] = append(digests[key], r.Digest)
 		}
 	}

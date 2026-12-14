@@ -273,7 +273,7 @@ func (i dashboardShelfPrivacyIndex) visibleProfileNames(source StreamInfo) []str
 		profileNames = []string{source.ProfileName}
 	}
 
-	count := maxInt(len(profileIDs), len(profileNames))
+	count := max(len(profileIDs), len(profileNames))
 	visible := make([]string, 0, count)
 	seen := make(map[string]struct{}, count)
 	for idx := 0; idx < count; idx++ {

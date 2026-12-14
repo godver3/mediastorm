@@ -1,6 +1,7 @@
 package arr
 
 import (
+	"cmp"
 	"strings"
 )
 
@@ -254,27 +255,7 @@ type Revision struct {
 // Revision.CompareTo: a REAL release beats any PROPER/REPACK version.
 func (r Revision) Compare(o Revision) int {
 	if r.Real != o.Real {
-		return cmpInt(r.Real, o.Real)
+		return cmp.Compare(r.Real, o.Real)
 	}
-	return cmpInt(r.Version, o.Version)
-}
-
-func cmpInt(a, b int) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
-func cmpInt64(a, b int64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
+	return cmp.Compare(r.Version, o.Version)
 }

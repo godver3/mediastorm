@@ -64,7 +64,7 @@ func (h *MetadataHandler) RecentlyWatched(w http.ResponseWriter, r *http.Request
 	if offset >= len(recent) {
 		recent = nil
 	} else {
-		recent = recent[offset:minInt(len(recent), offset+limit)]
+		recent = recent[offset:min(len(recent), offset+limit)]
 	}
 
 	type rankedRecentWatch struct {
@@ -137,7 +137,7 @@ func sharedShelfPage(r *http.Request, fallback int) (int, int) {
 	}
 	limit := fallback
 	if value, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("limit"))); err == nil && value > 0 {
-		limit = minInt(value, 100)
+		limit = min(value, 100)
 	}
 	return offset, limit
 }
