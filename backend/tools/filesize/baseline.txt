@@ -1,3 +1,2 @@
 # Files over 500 lines when the cap was introduced: lines path.
 # Entries only ever shrink or disappear; see tools/filesize/check.sh.
-610 utils/filter/filter_results.go
