@@ -1,12 +1,9 @@
 # Files over 500 lines when the cap was introduced: lines path.
 # Entries only ever shrink or disappear; see tools/filesize/check.sh.
-1055 api/routes.go
 788 config/settings_load.go
-1530 handlers/admin_ui_settings_schema.go
 603 handlers/hls_live_transcode.go
 1956 handlers/hls_transcode.go
 749 handlers/video_external_proxy.go
-2779 main.go
 931 services/history/series_states_repair.go
 923 services/metadata/series_details.go
 610 utils/filter/filter_results.go
