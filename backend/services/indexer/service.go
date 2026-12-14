@@ -186,10 +186,11 @@ type Service struct {
 	dailyUsenetMu          sync.RWMutex
 	dailyUsenetPreferences map[string]dailyUsenetPreference
 
-	// stealthCapsAt throttles the per-indexer t=caps handshake (see
-	// stealth_caps.go). Lazily initialised under stealthCapsMu.
+	// stealthCaps throttles the per-indexer t=caps handshake and keeps the
+	// category families it reported (see stealth_caps.go). Lazily initialised
+	// under stealthCapsMu.
 	stealthCapsMu sync.Mutex
-	stealthCapsAt map[string]time.Time
+	stealthCaps   map[string]*stealthCapsState
 
 	// Usenet search call counters for diagnostics (atomic, safe for concurrent use).
 	// Grep logs for [search-stats] to see totals during playback.

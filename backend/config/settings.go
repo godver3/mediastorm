@@ -327,15 +327,21 @@ type IndexerConfig struct {
 	// working.
 	StealthMovieIDSearch bool `json:"stealthMovieIdSearch,omitempty"`
 	// StealthAutoCategories (only honoured when StealthProxy is set, and only when
-	// no Categories are configured above) scopes searches to the standard Newznab
-	// parent category for the media type (movies 2000 / TV 5000) like
-	// Radarr/Sonarr, instead of an uncategorised search.
+	// no Categories are configured above) scopes searches to the indexer's
+	// top-level categories for the media type like Radarr/Sonarr, instead of an
+	// uncategorised search. The categories come from the indexer's caps (so
+	// localised parents such as 5100 "TV - DE" are included, which the standard
+	// parent does not cover); until those are known, or when the indexer lists
+	// none, the standard Newznab parent (movies 2000 / TV 5000) is used. Needs
+	// the caps handshake below, which runs for this toggle even when that one
+	// is off.
 	StealthAutoCategories bool `json:"stealthAutoCategories,omitempty"`
 	// StealthCapsHandshake (only honoured when StealthProxy is set) performs an
 	// occasional Newznab t=caps handshake through the proxy, like a real Prowlarr
 	// that fetches an indexer's capabilities. mediastorm historically never issued
 	// caps, which was a residual tell. Throttled to one handshake per indexer per
-	// interval; best-effort and never blocks or fails a search.
+	// interval; best-effort and never fails a search (a search with
+	// auto-categories waits briefly for the indexer's first caps).
 	StealthCapsHandshake bool `json:"stealthCapsHandshake,omitempty"`
 }
 
