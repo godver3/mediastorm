@@ -23,11 +23,9 @@ WARN=400
 BASELINE=tools/filesize/baseline.txt
 [[ -f "$BASELINE" ]] || : >"$BASELINE"
 
-sizes=$(git ls-files -co --exclude-standard -- '*.go' |
-  grep -Ev '(_test\.go$|\.pb\.go$|_mock\.go$|/testdata/|^third_party/|^internal/webdav/propfind/xml/|^internal/encryption/rclone/)' |
-  while read -r f; do
-    [[ -f "$f" ]] && echo "$(wc -l <"$f" | tr -d ' ') $f"
-  done)
+sizes=$(git ls-files -co --exclude-standard -z -- '*.go' |
+  grep -zEv '(_test\.go$|\.pb\.go$|_mock\.go$|/testdata/|^third_party/|^internal/webdav/propfind/xml/|^internal/encryption/rclone/)' |
+  xargs -0 wc -l | awk '$2 != "total" { print $1, $2 }')
 
 report=$(awk -v limit="$LIMIT" -v warn="$WARN" '
   FNR == NR { if ($1 !~ /^#/ && NF == 2) cap[$2] = $1; next }
@@ -38,7 +36,7 @@ report=$(awk -v limit="$LIMIT" -v warn="$WARN" '
     next
   }
   $1 > warn { w++ }
-  END { if (w) printf "N note: %d file(s) are between %d and %d lines\n", w, warn, limit }
+  END { if (w) printf "N warning: %d file(s) are between %d and %d lines; split before they reach the cap\n", w, warn, limit }
 ' "$BASELINE" <(echo "$sizes"))
 
 if [[ "${1:-}" == "--update" ]]; then
