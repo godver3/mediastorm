@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func TestBuildForYouShelvesNamesRowsFromTaste(t *testing.T) {
 			201: {ID: 201, Name: "One-Off", Weight: 9, Titles: 1},
 		},
 	}
-	rows := buildForYouShelves("user", profile, now)
+	rows := buildForYouShelves("user", profile, now, false)
 	names := map[string]models.ShelfConfig{}
 	for _, row := range rows {
 		names[row.Name] = row
@@ -58,7 +59,7 @@ func TestBuildForYouShelvesNamesRowsFromTaste(t *testing.T) {
 	if got := names["Because You Watched Severance"]; got.TMDBSourceID != "byw:series:2" || got.TMDBMediaType != "tv" {
 		t.Errorf("severance row = %+v", got)
 	}
-	if again := buildForYouShelves("user", profile, now); strings.Join(rowNames(again), "|") != strings.Join(rowNames(rows), "|") {
+	if again := buildForYouShelves("user", profile, now, false); strings.Join(rowNames(again), "|") != strings.Join(rowNames(rows), "|") {
 		t.Errorf("rows must be stable within a day")
 	}
 }
@@ -157,5 +158,69 @@ func TestGemsKeepWatchedLanguages(t *testing.T) {
 	}
 	if got := filterByLanguages(items, nil); len(got) != 3 {
 		t.Fatalf("no language signal must keep everything")
+	}
+}
+
+func TestTasteRowsRotateWithStreaming(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	profile := &tasteProfile{
+		Genres:     map[string]float64{"movie:878": 3, "series:18": 2},
+		GenreNames: map[string]string{"movie:878": "Science Fiction", "series:18": "Drama"},
+		People: map[int64]*tastePerson{
+			100: {ID: 100, Name: "Director", Director: true, Weight: 2, Titles: 2},
+			200: {ID: 200, Name: "Actor", Weight: 1, Titles: 2},
+		},
+	}
+	seenStreaming := false
+	for day := 0; day < 14; day++ {
+		rows := buildForYouShelves("user", profile, now.AddDate(0, 0, day), true)
+		if len(rows) != forYouTasteRows {
+			t.Fatalf("day %d: %d taste rows, want %d", day, len(rows), forYouTasteRows)
+		}
+		for _, row := range rows {
+			if row.Name == "Popular on Streaming" {
+				seenStreaming = true
+				if row.TMDBSourceID != forYouStreamingSourceID {
+					t.Fatalf("streaming row source = %q", row.TMDBSourceID)
+				}
+			}
+		}
+	}
+	if !seenStreaming {
+		t.Fatalf("Popular on Streaming never rotated in over two weeks")
+	}
+	if req, err := parseForYouSourceID(forYouStreamingSourceID); err != nil || req.Kind != "streaming" {
+		t.Fatalf("parse streaming = %+v, %v", req, err)
+	}
+}
+
+func TestRankStreamingChartsPrefersCrossServiceAndTaste(t *testing.T) {
+	show := func(id int64, name string, genres ...string) models.TrendingItem {
+		return models.TrendingItem{Title: models.Title{ID: "tmdb:tv:" + strconv.FormatInt(id, 10), Name: name, MediaType: "series", TMDBID: id, Genres: genres}}
+	}
+	profile := &tasteProfile{
+		Genres:     map[string]float64{"series:18": 2, "series:99": -2},
+		GenreNames: map[string]string{"series:18": "Drama", "series:99": "Documentary"},
+		maxGenre:   2,
+	}
+	lists := [][]models.TrendingItem{
+		{show(1, "Doc Hit", "Documentary"), show(2, "Drama Hit", "Drama"), show(3, "Everywhere", "Comedy")},
+		{show(3, "Everywhere", "Comedy"), show(4, "Other")},
+	}
+	got := rankStreamingCharts(lists, profile)
+	if got[0].Title.Name != "Everywhere" {
+		t.Fatalf("title charting on two services should lead: %v", got)
+	}
+	drama, doc := -1, -1
+	for i, item := range got {
+		switch item.Title.Name {
+		case "Drama Hit":
+			drama = i
+		case "Doc Hit":
+			doc = i
+		}
+	}
+	if drama > doc {
+		t.Fatalf("liked genre should outrank disliked despite chart position: %v", got)
 	}
 }

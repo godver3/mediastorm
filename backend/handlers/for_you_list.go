@@ -25,7 +25,7 @@ const (
 )
 
 type forYouRequest struct {
-	Kind      string // byw, gems, director, cast
+	Kind      string // byw, gems, director, cast, streaming
 	MediaType string // movie | series (byw, gems)
 	ID        int64  // seed title, genre or person
 }
@@ -37,6 +37,8 @@ func parseForYouSourceID(raw string) (forYouRequest, error) {
 	case len(parts) == 3 && (parts[0] == "byw" || parts[0] == "gems"):
 		req.Kind, req.MediaType = parts[0], normalizePersonalizedMediaType(parts[1])
 		req.ID, _ = strconv.ParseInt(parts[2], 10, 64)
+	case strings.Join(parts, ":") == forYouStreamingSourceID:
+		return forYouRequest{Kind: "streaming"}, nil
 	case len(parts) == 2 && (parts[0] == "director" || parts[0] == "cast"):
 		req.Kind = parts[0]
 		req.ID, _ = strconv.ParseInt(parts[1], 10, 64)
@@ -75,6 +77,8 @@ func (h *MetadataHandler) forYouList(w http.ResponseWriter, r *http.Request) {
 	switch req.Kind {
 	case "byw":
 		items = h.becauseYouWatchedItems(ctx, service, req, taste)
+	case "streaming":
+		items = h.popularOnStreamingItems(ctx, service, taste)
 	default:
 		items, err = h.forYouTMDBItems(ctx, service, req)
 		if req.Kind == "gems" {

@@ -18,9 +18,12 @@ import (
 // every client renders them through display-list without an update. They are
 // never stored: PutSettings strips them.
 const (
-	ForYouShelfIDPrefix     = "for-you-"
-	forYouSourceType        = "for-you"
-	forYouBecauseRows       = 3
+	ForYouShelfIDPrefix = "for-you-"
+	forYouSourceType    = "for-you"
+	forYouBecauseRows   = 3
+	// Taste rows (hidden gems, director, actor, popular on streaming) rotate
+	// daily: this many of the available ones show each day.
+	forYouTasteRows         = 4
 	forYouBecauseWindowDays = 45
 	forYouShelvesCacheTTL   = 30 * time.Minute
 	forYouSettingsBudget    = 1500 * time.Millisecond
@@ -132,7 +135,7 @@ func (h *MetadataHandler) forYouShelves(ctx context.Context, userID string) []mo
 	h.tasteMu.Unlock()
 
 	taste := h.tasteProfileFor(ctx, userID, fingerprint, history, progress, watchlist)
-	rows := buildForYouShelves(userID, taste, now)
+	rows := buildForYouShelves(userID, taste, now, len(h.streamingListURLs()) > 0)
 	if ctx.Err() != nil {
 		return rows
 	}
@@ -152,7 +155,7 @@ func (h *MetadataHandler) forYouShelves(ctx context.Context, userID string) []mo
 
 // buildForYouShelves picks the rows. Choices rotate daily (stable within a
 // day) so Home changes without reshuffling on every launch.
-func buildForYouShelves(userID string, taste *tasteProfile, now time.Time) []models.ShelfConfig {
+func buildForYouShelves(userID string, taste *tasteProfile, now time.Time, streaming bool) []models.ShelfConfig {
 	if taste == nil {
 		return nil
 	}
@@ -215,6 +218,14 @@ func buildForYouShelves(userID string, taste *tasteProfile, now time.Time) []mod
 		person := actors[pick("actor", len(actors))]
 		extra = append(extra, forYouShelf("actor", "More with "+person.Name, "cast:"+strconv.FormatInt(person.ID, 10), "all"))
 	}
+
+	if streaming {
+		extra = append(extra, forYouShelf("streaming", "Popular on Streaming", forYouStreamingSourceID, "all"))
+	}
+	sort.SliceStable(extra, func(i, j int) bool {
+		return stableUnitFloat(userID+"|"+day+"|"+extra[i].ID) > stableUnitFloat(userID+"|"+day+"|"+extra[j].ID)
+	})
+	extra = extra[:min(len(extra), forYouTasteRows)]
 
 	// Interleave so Home alternates "because" rows with taste rows.
 	rows := make([]models.ShelfConfig, 0, len(because)+len(extra))
