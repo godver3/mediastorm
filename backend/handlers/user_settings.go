@@ -44,6 +44,9 @@ type UserSettingsHandler struct {
 	LocalMedia    localLibraryLister
 	PrequeueStore userPrequeueClearer
 	SearchCache   userSearchCacheClearer
+	// HomeShelfAugmenter adds generated per-profile shelves (discovery rows)
+	// to the settings a profile reads. They are stripped again on save.
+	HomeShelfAugmenter func(ctx context.Context, userID string, shelves []models.ShelfConfig) []models.ShelfConfig
 }
 
 func NewUserSettingsHandler(service userSettingsService, users userService, configManager *config.Manager) *UserSettingsHandler {
@@ -79,6 +82,9 @@ func (h *UserSettingsHandler) GetSettings(w http.ResponseWriter, r *http.Request
 	}
 
 	scopeUserLiveSettings(&settings, h.ConfigManager, userID, auth.GetAccountID(r), auth.IsMaster(r))
+	if h.HomeShelfAugmenter != nil {
+		settings.HomeShelves.Shelves = h.HomeShelfAugmenter(r.Context(), userID, settings.HomeShelves.Shelves)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(settings)
 }
@@ -138,6 +144,7 @@ func (h *UserSettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request
 	}
 	restoreScopedLiveSettings(&settings, oldSettings, h.ConfigManager, userID, auth.GetAccountID(r), auth.IsMaster(r))
 	keepUserQualityPresets(&settings, oldSettings)
+	settings.HomeShelves.Shelves = StripForYouShelves(settings.HomeShelves.Shelves)
 
 	if err := h.Service.Update(userID, settings); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

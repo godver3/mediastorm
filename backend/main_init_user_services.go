@@ -150,6 +150,7 @@ func (app *serverApp) initUserServices() {
 	app.debridSearchService.SetIMDBResolver(app.metadataService) // Fallback IMDB ID resolution via TVDB
 	app.indexerService.SetUserSettingsProvider(app.userSettingsService)
 	app.metadataHandler.SetUserSettingsProvider(app.userSettingsService)
+	app.userSettingsHandler.HomeShelfAugmenter = app.metadataHandler.AugmentHomeShelves
 
 	// Wire up client settings to services for per-client settings cascade
 	app.debridSearchService.SetClientSettingsProvider(app.clientSettingsService)

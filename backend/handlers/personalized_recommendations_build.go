@@ -11,6 +11,7 @@ import (
 
 	"novastream/models"
 	"novastream/services/kids"
+	metadatapkg "novastream/services/metadata"
 )
 
 func (h *MetadataHandler) buildPersonalizedRecommendations(
@@ -21,6 +22,8 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 	days int,
 	limitPerType int,
 	kidsRatingFilter personalizedKidsRatingFilter,
+	taste *tasteProfile,
+	watchlist []models.WatchlistItem,
 	deferArtwork ...bool,
 ) PersonalizedRecommendationsResponse {
 	startedAt := time.Now()
@@ -28,7 +31,10 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 	now := time.Now().UTC()
 	cutoff := now.AddDate(0, 0, -days)
 	excluded := buildPersonalizedExclusion(history, progress)
+	addWatchlistExclusion(excluded, watchlist)
 	seeds := buildPersonalizedSeeds(userID, history, progress, cutoff, now, personalizedSeedSampleSize)
+	seeds = appendWatchlistSeeds(seeds, watchlist, now, personalizedSeedSampleSize+personalizedWatchlistSeedLimit)
+	negative := taste.negativeCandidateKeys()
 	diagnostics := summarizePersonalizedSeedEligibility(history, progress, cutoff)
 	diagnostics.SeedCount = len(seeds)
 	if len(seeds) == 0 {
@@ -65,7 +71,7 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 	addTopTenRanks(topTenMovies)
 	addTopTenRanks(topTenSeries)
 
-	addCandidate := func(title models.Title, score float64, primarySeed string) {
+	addCandidate := func(title models.Title, genreIDs []int64, score float64, primarySeed string) {
 		mediaType := normalizePersonalizedMediaType(title.MediaType)
 		if mediaType == "" || title.Adult {
 			return
@@ -92,11 +98,15 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 		if candidate == nil {
 			candidate = &personalizedCandidate{Title: title}
 			candidate.Score += personalizedCandidateQualityScore(title)
+			candidate.Score += taste.genreAffinity(mediaType, genreIDs) * personalizedTasteAffinityWeight
+			if intersectsStringSet(keys, negative) {
+				candidate.Score -= personalizedNegativePenalty
+			}
 			if !strings.HasPrefix(primarySeed, "top-ten") {
 				for key := range keys {
 					if rank, ok := topTenRank[key]; ok {
 						candidate.TopTenRank = rank
-						candidate.Score += maxFloat(0, 38-float64(rank)*2.8)
+						candidate.Score += maxFloat(0, personalizedTopTenBonus-float64(rank)*personalizedTopTenBonus/14)
 						break
 					}
 				}
@@ -112,9 +122,12 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 	}
 
 	type similarResult struct {
-		titles []models.Title
-		err    error
+		titles  []models.Title
+		recs    []metadatapkg.TasteCandidate
+		recsErr error
+		err     error
 	}
+	tasteSvc, _ := service.(tasteSignalsService)
 	similarResults := make([]similarResult, len(seeds))
 	sem := make(chan struct{}, personalizedSimilarConcurrency)
 	var similarWG sync.WaitGroup
@@ -130,6 +143,12 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 				similarResults[index].err = ctx.Err()
 				return
 			}
+			if signals, ok := taste.signalsFor(seed.Key); ok {
+				similarResults[index].recs = signals.Recommendations
+			} else if tasteSvc != nil {
+				signals, err := tasteSvc.TasteSignals(ctx, seed.MediaType, seed.TMDBID)
+				similarResults[index].recs, similarResults[index].recsErr = signals.Recommendations, err
+			}
 			similarResults[index].titles, similarResults[index].err = service.Similar(ctx, seed.MediaType, seed.TMDBID)
 		}()
 	}
@@ -137,6 +156,17 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 
 	for index, seed := range seeds {
 		result := similarResults[index]
+		recencyScore := personalizedRecencyScore(seed.Activity, cutoff, now) * 14
+		// TMDB /recommendations (audience co-watching) leads; the genre and
+		// keyword Similar engine fills in behind it.
+		diagnostics.RecommendationItemCount += len(result.recs)
+		for idx, rec := range result.recs {
+			if idx >= personalizedSimilarLimitPerSeed {
+				break
+			}
+			rankScore := maxFloat(0, 60-float64(idx)*1.8)
+			addCandidate(rec.Title, rec.GenreIDs, rankScore*seed.Strength+recencyScore, seed.Key)
+		}
 		if result.err != nil {
 			diagnostics.SimilarErrorCount++
 			log.Printf("[metadata] personalized recommendations similar skipped user=%s seedIndex=%d type=%s: %v", userID, index, seed.MediaType, result.err)
@@ -147,9 +177,8 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 			if idx >= personalizedSimilarLimitPerSeed {
 				break
 			}
-			rankScore := maxFloat(0, 52-float64(idx)*1.9)
-			recencyScore := personalizedRecencyScore(seed.Activity, cutoff, now) * 14
-			addCandidate(title, rankScore*seed.Strength+recencyScore, seed.Key)
+			rankScore := maxFloat(0, 40-float64(idx)*1.5)
+			addCandidate(title, nil, rankScore*seed.Strength+recencyScore, seed.Key)
 		}
 	}
 
@@ -170,32 +199,36 @@ func (h *MetadataHandler) buildPersonalizedRecommendations(
 		}
 	}
 
-	for idx, item := range topTenAll {
-		addCandidate(item.Title, maxFloat(0, 4-float64(idx)*0.3), "top-ten")
-	}
-	for idx, item := range topTenMovies {
-		addCandidate(item.Title, maxFloat(0, 6-float64(idx)*0.4), "top-ten-movie")
-	}
-	for idx, item := range topTenSeries {
-		addCandidate(item.Title, maxFloat(0, 6-float64(idx)*0.4), "top-ten-series")
+	// Today's Top 10 and Trending only backfill a short shelf: they are on
+	// Home already, so they add no discovery.
+	if len(movieCandidates) < limitPerType || len(seriesCandidates) < limitPerType {
+		for idx, item := range topTenAll {
+			addCandidate(item.Title, nil, maxFloat(0, 4-float64(idx)*0.3), "top-ten")
+		}
+		for idx, item := range topTenMovies {
+			addCandidate(item.Title, nil, maxFloat(0, 6-float64(idx)*0.4), "top-ten-movie")
+		}
+		for idx, item := range topTenSeries {
+			addCandidate(item.Title, nil, maxFloat(0, 6-float64(idx)*0.4), "top-ten-series")
+		}
 	}
 
-	if len(movieCandidates) < limitPerType*2 {
+	if len(movieCandidates) < limitPerType {
 		if items, err := service.Trending(ctx, "movie"); err == nil {
 			diagnostics.TrendingItemCount += len(items)
 			for idx, item := range items {
-				addCandidate(item.Title, maxFloat(0, 10-float64(idx)*0.08), "trending-movie")
+				addCandidate(item.Title, nil, maxFloat(0, 10-float64(idx)*0.08), "trending-movie")
 			}
 		} else {
 			diagnostics.TrendingErrorCount++
 			log.Printf("[metadata] personalized recommendations movie trending skipped user=%s: %v", userID, err)
 		}
 	}
-	if len(seriesCandidates) < limitPerType*2 {
+	if len(seriesCandidates) < limitPerType {
 		if items, err := service.Trending(ctx, "series"); err == nil {
 			diagnostics.TrendingItemCount += len(items)
 			for idx, item := range items {
-				addCandidate(item.Title, maxFloat(0, 10-float64(idx)*0.08), "trending-series")
+				addCandidate(item.Title, nil, maxFloat(0, 10-float64(idx)*0.08), "trending-series")
 			}
 		} else {
 			diagnostics.TrendingErrorCount++

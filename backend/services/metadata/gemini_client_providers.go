@@ -272,63 +272,6 @@ func parseAIRecommendations(responseText, providerLabel, label string) ([]Gemini
 	return recommendations, nil
 }
 
-// getRecommendations asks the configured AI provider for personalized recommendations based on watched titles.
-func (c *geminiClient) getRecommendations(ctx context.Context, watchedTitles []string, mediaTypes []string) ([]GeminiRecommendation, error) {
-	if !c.isConfigured() {
-		return nil, errors.New("AI provider not configured: select a provider and supply its required model or API key")
-	}
-
-	if len(watchedTitles) == 0 {
-		return nil, errors.New("no watched titles provided")
-	}
-
-	// Build the prompt
-	titleList := ""
-	for i, title := range watchedTitles {
-		mt := "movie"
-		if i < len(mediaTypes) {
-			mt = mediaTypes[i]
-		}
-		titleList += fmt.Sprintf("- %s (%s)\n", title, mt)
-	}
-
-	// Randomized emphasis to produce varied recommendations each time
-	emphases := []string{
-		"Prioritize hidden gems and lesser-known titles that most people haven't seen.",
-		"Lean toward critically acclaimed titles with strong storytelling.",
-		"Focus on visually stunning and atmospheric picks.",
-		"Emphasize cult classics and fan favorites.",
-		"Include some surprising, unexpected picks from genres the user might not expect to enjoy.",
-		"Lean toward recent releases from the last few years.",
-		"Include a mix of international and foreign-language titles alongside English ones.",
-		"Prioritize character-driven stories with strong performances.",
-	}
-	emphasis := emphases[time.Now().UnixNano()%int64(len(emphases))]
-
-	prompt := fmt.Sprintf(`You are a movie and TV show recommendation engine. Based on the following titles that a user has recently watched and enjoyed, recommend exactly 20 movies and TV shows they would likely enjoy.
-
-IMPORTANT: You MUST include a balanced mix — at least 8 movies and at least 8 TV shows in your 20 recommendations. Do not skew heavily toward one type.
-
-Titles the user has watched:
-%s
-Focus on:
-- Similar genres, themes, and tone
-- Both well-known and hidden gem recommendations
-- A mix of recent and classic titles
-- Do NOT recommend titles the user has already watched (listed above)
-- %s
-
-Respond with ONLY a JSON array, no other text. Each object must have exactly these fields:
-- "title": the exact title as it appears on TMDB
-- "year": the release year (integer)
-- "mediaType": either "movie" or "series"
-
-	Example format:
-	[{"title": "Inception", "year": 2010, "mediaType": "movie"}, {"title": "Dark", "year": 2017, "mediaType": "series"}]`, titleList, emphasis)
-
-	return c.completeRecommendations(ctx, prompt, 0.9, 2048, "recommendations")
-}
-
 // getSimilarRecommendations asks the configured AI provider for recommendations similar to a specific title.
 func (c *geminiClient) getSimilarRecommendations(ctx context.Context, seedTitle string, mediaType string) ([]GeminiRecommendation, error) {
 	if !c.isConfigured() {

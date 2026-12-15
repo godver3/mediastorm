@@ -158,9 +158,15 @@ func (c *tmdbClient) fetchSimilar(ctx context.Context, mediaType string, tmdbID 
 		return nil, fmt.Errorf("tmdb similar for %s/%d failed: %w", apiMediaType, tmdbID, err)
 	}
 
+	return tmdbSimilarResultsToTitles(apiMediaType, payload.Results, originalLanguage), nil
+}
+
+// tmdbSimilarResultsToTitles maps /similar and /recommendations results,
+// keeping only the metadata original language when one is configured.
+func tmdbSimilarResultsToTitles(apiMediaType string, results []tmdbSimilarResult, originalLanguage string) []models.Title {
 	// Convert results to Title slice
-	titles := make([]models.Title, 0, len(payload.Results))
-	for _, r := range payload.Results {
+	titles := make([]models.Title, 0, len(results))
+	for _, r := range results {
 		if originalLanguage != "" && !tmdbOriginalLanguageMatches(r.OriginalLanguage, originalLanguage) {
 			continue
 		}
@@ -199,7 +205,7 @@ func (c *tmdbClient) fetchSimilar(ctx context.Context, mediaType string, tmdbID 
 		titles = append(titles, title)
 	}
 
-	return titles, nil
+	return titles
 }
 
 // searchByTitle searches TMDB for a movie or TV show by title and optional year.

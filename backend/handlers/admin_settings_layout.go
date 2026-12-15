@@ -168,7 +168,7 @@ var SettingsLayout = []SettingsLayoutCategory{
 		Panels: []SettingsLayoutPanel{
 			{ID: "home", Label: "Home screen", Items: []SettingsLayoutItem{
 				layoutGroup("",
-					"homeShelves.exploreCardPosition", "homeShelves.itemCap", "homeShelves.excludeUpcomingFromContinue",
+					"homeShelves.exploreCardPosition", "homeShelves.itemCap", "homeShelves.discoveryRows", "homeShelves.excludeUpcomingFromContinue",
 					"homeShelves.homeShelfFocusModel", "homeShelves.homeShelfScale"),
 				layoutGroup("Home view",
 					"clientUI.defaultHomeViewId", "clientUI.viewSwitcher", "clientUI.peekNextRow", "clientUI.shelfTransition",

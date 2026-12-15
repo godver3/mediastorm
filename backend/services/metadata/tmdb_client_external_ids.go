@@ -328,19 +328,23 @@ func mapTMDBReleaseType(releaseType int) string {
 
 // tmdbSimilarResponse represents the response from TMDB's /similar endpoint
 type tmdbSimilarResponse struct {
-	Results []struct {
-		ID               int64   `json:"id"`
-		Name             string  `json:"name"`
-		Title            string  `json:"title"`
-		Overview         string  `json:"overview"`
-		OriginalLanguage string  `json:"original_language"`
-		PosterPath       string  `json:"poster_path"`
-		BackdropPath     string  `json:"backdrop_path"`
-		Popularity       float64 `json:"popularity"`
-		VoteAverage      float64 `json:"vote_average"`
-		FirstAirDate     string  `json:"first_air_date"`
-		ReleaseDate      string  `json:"release_date"`
-	} `json:"results"`
+	Results []tmdbSimilarResult `json:"results"`
+}
+
+type tmdbSimilarResult struct {
+	ID               int64   `json:"id"`
+	Name             string  `json:"name"`
+	Title            string  `json:"title"`
+	Overview         string  `json:"overview"`
+	OriginalLanguage string  `json:"original_language"`
+	PosterPath       string  `json:"poster_path"`
+	BackdropPath     string  `json:"backdrop_path"`
+	Popularity       float64 `json:"popularity"`
+	VoteAverage      float64 `json:"vote_average"`
+	FirstAirDate     string  `json:"first_air_date"`
+	ReleaseDate      string  `json:"release_date"`
+	GenreIDs         []int64 `json:"genre_ids"`
+	VoteCount        int     `json:"vote_count"`
 }
 
 type tmdbDailyTrendingResponse struct {

@@ -24,6 +24,13 @@ const (
 	personalizedTopTenBudget        = 1100 * time.Millisecond
 	personalizedResponseCacheTTL    = 30 * time.Minute
 	personalizedSimilarConcurrency  = 4
+	personalizedWatchlistSeedLimit  = 4
+	personalizedWatchlistSeedDays   = 60
+	personalizedTasteAffinityWeight = 18
+	personalizedNegativePenalty     = 15
+	personalizedTopTenBonus         = 12
+	personalizedMaxPopularityBonus  = 6
+	personalizedTasteBudget         = 2500 * time.Millisecond
 )
 
 type PersonalizedRecommendationsResponse struct {
@@ -84,19 +91,20 @@ type personalizedKidsRatingFilter struct {
 }
 
 type personalizedBuildDiagnostics struct {
-	HistoryCount         int
-	ProgressCount        int
-	SeedCount            int
-	RecentWatchedCount   int
-	RecentProgressCount  int
-	MissingTMDBCount     int
-	SimilarItemCount     int
-	SimilarErrorCount    int
-	TopTenItemCount      int
-	TrendingItemCount    int
-	TrendingErrorCount   int
-	MovieCandidateCount  int
-	SeriesCandidateCount int
+	HistoryCount            int
+	ProgressCount           int
+	SeedCount               int
+	RecentWatchedCount      int
+	RecentProgressCount     int
+	MissingTMDBCount        int
+	SimilarItemCount        int
+	RecommendationItemCount int
+	SimilarErrorCount       int
+	TopTenItemCount         int
+	TrendingItemCount       int
+	TrendingErrorCount      int
+	MovieCandidateCount     int
+	SeriesCandidateCount    int
 }
 
 type personalizedRecommendationsCacheEntry struct {
@@ -150,7 +158,8 @@ func (h *MetadataHandler) GetPersonalizedRecommendations(w http.ResponseWriter, 
 	}
 
 	kidsRatingFilter := h.personalizedKidsRatingFilter(userID)
-	cacheKey := personalizedRecommendationsCacheKey(userID, days, limitPerType, history, progress)
+	watchlist := h.listWatchlist(userID)
+	cacheKey := personalizedRecommendationsCacheKey(userID, days, limitPerType, history, progress) + ":" + watchlistFingerprint(watchlist)
 	if response, ok := h.cachedPersonalizedRecommendations(cacheKey); ok {
 		log.Printf("[metadata] personalized recommendations cache hit user=%s seeds=%d items=%d", userID, response.SeedCount, len(response.Items))
 		h.writePersonalizedRecommendations(w, r, userID, response, history, progress)
@@ -168,7 +177,10 @@ func (h *MetadataHandler) GetPersonalizedRecommendations(w http.ResponseWriter, 
 		}
 	}
 
-	resp := h.buildPersonalizedRecommendations(r.Context(), userID, history, progress, days, limitPerType, kidsRatingFilter, parseShelfLoadOptions(r).DeferArtwork)
+	tasteCtx, cancelTaste := context.WithTimeout(r.Context(), personalizedTasteBudget)
+	taste := h.tasteProfileFor(tasteCtx, userID, cacheKey, history, progress, watchlist)
+	cancelTaste()
+	resp := h.buildPersonalizedRecommendations(r.Context(), userID, history, progress, days, limitPerType, kidsRatingFilter, taste, watchlist, parseShelfLoadOptions(r).DeferArtwork)
 	service := h.serviceForUser(userID)
 	if resp.Items == nil {
 		resp.Items = []models.TrendingItem{}

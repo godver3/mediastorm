@@ -323,10 +323,6 @@ func (f *fakeMetadataService) DiscoverByDecadeWithOptions(_ context.Context, med
 	return f.discoverByDecadeResp, f.discoverByDecadeTotal, f.discoverByDecadeErr
 }
 
-func (f *fakeMetadataService) GetAIRecommendations(_ context.Context, _ []string, _ []string, _ string) ([]models.TrendingItem, error) {
-	return nil, nil
-}
-
 func (f *fakeMetadataService) GetAISimilar(_ context.Context, _ string, _ string) ([]models.TrendingItem, error) {
 	return nil, nil
 }
@@ -1598,43 +1594,6 @@ func TestMetadataHandler_DiscoverByDecadeError(t *testing.T) {
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("expected %d, got %d", http.StatusBadGateway, rec.Code)
-	}
-}
-
-func TestMetadataHandler_GetAIRecommendationsMissingUserId(t *testing.T) {
-	fake := &fakeMetadataService{}
-	handler := NewMetadataHandler(fake, testConfigManager(t))
-
-	req := httptest.NewRequest(http.MethodGet, "/api/recommendations", nil)
-	rec := httptest.NewRecorder()
-
-	handler.GetAIRecommendations(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected %d, got %d", http.StatusBadRequest, rec.Code)
-	}
-}
-
-func TestMetadataHandler_GetAIRecommendationsEmptyHistory(t *testing.T) {
-	fake := &fakeMetadataService{}
-	handler := NewMetadataHandler(fake, testConfigManager(t))
-	// No history or watchlist services set — should return empty results
-
-	req := httptest.NewRequest(http.MethodGet, "/api/recommendations?userId=user1", nil)
-	rec := httptest.NewRecorder()
-
-	handler.GetAIRecommendations(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected %d, got %d", http.StatusOK, rec.Code)
-	}
-
-	var payload DiscoverNewResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("decode payload: %v", err)
-	}
-	if len(payload.Items) != 0 {
-		t.Fatalf("expected 0 items, got %d", len(payload.Items))
 	}
 }
 

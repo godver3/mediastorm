@@ -229,9 +229,6 @@ func (m *mockMetadataServiceStartup) DiscoverByGenre(context.Context, string, in
 func (m *mockMetadataServiceStartup) DiscoverByDecade(context.Context, string, int, int, int) ([]models.TrendingItem, int, error) {
 	return nil, 0, nil
 }
-func (m *mockMetadataServiceStartup) GetAIRecommendations(context.Context, []string, []string, string) ([]models.TrendingItem, error) {
-	return nil, nil
-}
 func (m *mockMetadataServiceStartup) GetAISimilar(context.Context, string, string) ([]models.TrendingItem, error) {
 	return nil, nil
 }

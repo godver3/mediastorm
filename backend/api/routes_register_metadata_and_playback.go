@@ -22,7 +22,9 @@ func (rr *routeRegistration) registerMetadataAndPlayback() {
 	rr.protected.HandleFunc("/discover/popular-on-server", handleOptions).Methods(http.MethodOptions)
 	rr.protected.HandleFunc("/discover/recently-watched", rr.metadataHandler.RecentlyWatched).Methods(http.MethodGet)
 	rr.protected.HandleFunc("/discover/recently-watched", handleOptions).Methods(http.MethodOptions)
-	rr.protected.HandleFunc("/recommendations", rr.metadataHandler.GetAIRecommendations).Methods(http.MethodGet)
+	// Legacy clients' history-driven AI shelf: AI models cannot know titles
+	// newer than their training cutoff, so it now serves the non-AI engine.
+	rr.protected.HandleFunc("/recommendations", rr.metadataHandler.GetPersonalizedRecommendations).Methods(http.MethodGet)
 	rr.protected.HandleFunc("/recommendations", handleOptions).Methods(http.MethodOptions)
 	rr.protected.HandleFunc("/recommendations/personalized", rr.metadataHandler.GetPersonalizedRecommendations).Methods(http.MethodGet)
 	rr.protected.HandleFunc("/recommendations/personalized", handleOptions).Methods(http.MethodOptions)

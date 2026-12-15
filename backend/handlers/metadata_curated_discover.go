@@ -165,6 +165,10 @@ func (h *MetadataHandler) TMDBSources(w http.ResponseWriter, r *http.Request) {
 
 // TMDBList returns a shelf built from any TMDB source-builder type.
 func (h *MetadataHandler) TMDBList(w http.ResponseWriter, r *http.Request) {
+	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("sourceType")), forYouSourceType) {
+		h.forYouList(w, r)
+		return
+	}
 	service := h.serviceForUser(r.URL.Query().Get("userId"))
 	svc, ok := service.(tmdbListService)
 	if !ok {

@@ -287,7 +287,11 @@ type HomeShelvesSettings struct {
 	PopularOnServerWindowDays int `json:"popularOnServerWindowDays,omitempty"`
 	// RecentlyWatchedCapPerProfile limits how many recent watch entries each
 	// profile contributes to the "Recently Watched" feed. Default 3.
-	RecentlyWatchedCapPerProfile    int     `json:"recentlyWatchedCapPerProfile,omitempty"`
+	RecentlyWatchedCapPerProfile int `json:"recentlyWatchedCapPerProfile,omitempty"`
+	// DiscoveryRows adds per-profile discovery shelves after My Recommended:
+	// "Because You Watched …", "Hidden Gems: …", "More from <director>" and
+	// "More with <actor>". Generated per profile, never stored.
+	DiscoveryRows                   bool    `json:"discoveryRows,omitempty"`
 	MobileTopShelfMode              string  `json:"mobileTopShelfMode,omitempty"`              // "default", "disabled", or "shelf"
 	MobileTopShelfSourceID          string  `json:"mobileTopShelfSourceId,omitempty"`          // Shelf ID used when mobileTopShelfMode is "shelf"
 	TVTopShelfMode                  string  `json:"tvTopShelfMode,omitempty"`                  // "default", "disabled", or "shelf"

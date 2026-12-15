@@ -40,7 +40,6 @@ type metadataService interface {
 	Similar(context.Context, string, int64) ([]models.Title, error)
 	DiscoverByGenre(context.Context, string, int64, int, int) ([]models.TrendingItem, int, error)
 	DiscoverByDecade(context.Context, string, int, int, int) ([]models.TrendingItem, int, error)
-	GetAIRecommendations(context.Context, []string, []string, string) ([]models.TrendingItem, error)
 	GetAISimilar(context.Context, string, string) ([]models.TrendingItem, error)
 	GetAICustomRecommendations(context.Context, string) ([]models.TrendingItem, error)
 	GetAISurprise(context.Context, string, string) (*models.TrendingItem, error)
@@ -207,6 +206,9 @@ type MetadataHandler struct {
 	personalizedMu       sync.Mutex
 	personalizedCache    map[string]personalizedRecommendationsCacheEntry
 	personalizedInFlight map[string]*personalizedRecommendationsBuild
+	tasteMu              sync.Mutex
+	tasteCache           map[string]tasteProfileCacheEntry
+	forYouShelvesCache   map[string]forYouShelvesCacheEntry
 
 	popularCacheMu       sync.Mutex
 	popularCache         *cachedPopularOnServer

@@ -225,30 +225,25 @@ func personalizedRecencyScore(activity, cutoff, now time.Time) float64 {
 }
 
 func personalizedPopularityWeight(title models.Title) float64 {
+	// Only near-unknown titles are damped; popular titles get no boost, so
+	// the shelf does not drift towards what Top 10 and Trending already show.
 	popularity := title.Popularity
-	if popularity <= 0 {
-		return 0.65
-	}
 	switch {
+	case popularity <= 0:
+		return 0.8
 	case popularity < 1:
-		return 0.35
+		return 0.6
 	case popularity < 3:
-		return 0.55
-	case popularity < 6:
-		return 0.75
-	case popularity < 12:
-		return 0.9
-	case popularity < 30:
-		return 1.0
+		return 0.85
 	default:
-		return 1.08
+		return 1.0
 	}
 }
 
 func personalizedCandidateQualityScore(title models.Title) float64 {
 	score := 0.0
 	if title.Popularity > 0 {
-		score += minFloat(title.Popularity/6, 14)
+		score += minFloat(title.Popularity/10, personalizedMaxPopularityBonus)
 		if title.Popularity < 1 {
 			score -= 8
 		} else if title.Popularity < 3 {

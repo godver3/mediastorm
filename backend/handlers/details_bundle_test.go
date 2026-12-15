@@ -78,9 +78,6 @@ func (m *mockMetadataServiceDetailsBundle) DiscoverByGenre(_ context.Context, _ 
 func (m *mockMetadataServiceDetailsBundle) DiscoverByDecade(_ context.Context, _ string, _, _, _ int) ([]models.TrendingItem, int, error) {
 	return nil, 0, nil
 }
-func (m *mockMetadataServiceDetailsBundle) GetAIRecommendations(_ context.Context, _ []string, _ []string, _ string) ([]models.TrendingItem, error) {
-	return nil, nil
-}
 func (m *mockMetadataServiceDetailsBundle) GetAISimilar(_ context.Context, _ string, _ string) ([]models.TrendingItem, error) {
 	return nil, nil
 }
