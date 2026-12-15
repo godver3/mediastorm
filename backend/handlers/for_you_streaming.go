@@ -12,13 +12,22 @@ import (
 
 // "Popular on Streaming" pools the per-service top lists behind the Streaming
 // Services shelf (Netflix, Disney+, … via MDBList) and ranks them for the
-// profile: titles charting on several services first, then by chart position
-// and genre taste. Everyone sees the same charts; the order is personal.
+// profile: chart position leads, genre taste nudges a title a place or two,
+// and titles in rejected genres are dropped.
 const (
 	forYouStreamingSourceID    = "streaming:all"
 	forYouStreamingConcurrency = 4
-	forYouStreamingListWeight  = 20.0
-	forYouStreamingRankWeight  = 30.0
+	// Chart rank leads: a title's best position on any service's chart is
+	// worth up to forYouStreamingRankWeight. Taste moves a title at most a
+	// place or two on a ten-title chart, a second chart adds a little, and
+	// titles in genres the profile rejects are dropped.
+	forYouStreamingRankWeight  = 100.0
+	forYouStreamingTasteWeight = 15.0
+	forYouStreamingListBonus   = 5.0
+	forYouStreamingRejectBelow = -0.5
+	// The service lists hold far more than their chart (around 200 rows);
+	// only the head is the current top 10.
+	forYouStreamingChartDepth = 10
 )
 
 // streamingListURLs returns the enabled services' list URLs from the
@@ -80,38 +89,48 @@ func (h *MetadataHandler) popularOnStreamingItems(ctx context.Context, service m
 
 func rankStreamingCharts(lists [][]models.TrendingItem, taste *tasteProfile) []models.TrendingItem {
 	type scored struct {
-		title models.Title
-		score float64
+		title  models.Title
+		best   float64
+		charts int
 	}
 	byKey := map[string]*scored{}
 	for _, list := range lists {
-		for idx, item := range list {
+		for idx, item := range list[:min(len(list), forYouStreamingChartDepth)] {
 			canonical := personalizedCanonicalTitleKey(item.Title)
 			if canonical == "" {
 				continue
 			}
-			position := forYouStreamingRankWeight * (1 - float64(idx)/float64(max(len(list), 1)))
-			if existing := byKey[canonical]; existing != nil {
-				existing.score += forYouStreamingListWeight + position
-				continue
+			position := forYouStreamingRankWeight * (1 - float64(idx)/forYouStreamingChartDepth)
+			candidate := byKey[canonical]
+			if candidate == nil {
+				candidate = &scored{title: item.Title}
+				byKey[canonical] = candidate
 			}
-			mediaType := normalizePersonalizedMediaType(item.Title.MediaType)
-			score := position + taste.genreAffinityByName(mediaType, item.Title.Genres)*personalizedTasteAffinityWeight
-			byKey[canonical] = &scored{title: item.Title, score: score}
+			candidate.best = max(candidate.best, position)
+			candidate.charts++
 		}
 	}
-	ranked := make([]*scored, 0, len(byKey))
+	type ranked struct {
+		title models.Title
+		score float64
+	}
+	out := make([]ranked, 0, len(byKey))
 	for _, candidate := range byKey {
-		ranked = append(ranked, candidate)
-	}
-	sort.SliceStable(ranked, func(i, j int) bool {
-		if ranked[i].score == ranked[j].score {
-			return ranked[i].title.Name < ranked[j].title.Name
+		affinity := taste.genreAffinityByName(normalizePersonalizedMediaType(candidate.title.MediaType), candidate.title.Genres)
+		if affinity <= forYouStreamingRejectBelow {
+			continue
 		}
-		return ranked[i].score > ranked[j].score
+		score := candidate.best + affinity*forYouStreamingTasteWeight + float64(candidate.charts-1)*forYouStreamingListBonus
+		out = append(out, ranked{title: candidate.title, score: score})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].score == out[j].score {
+			return out[i].title.Name < out[j].title.Name
+		}
+		return out[i].score > out[j].score
 	})
-	items := make([]models.TrendingItem, 0, len(ranked))
-	for _, candidate := range ranked {
+	items := make([]models.TrendingItem, 0, len(out))
+	for _, candidate := range out {
 		items = append(items, models.TrendingItem{Title: candidate.title})
 	}
 	return items

@@ -194,33 +194,53 @@ func TestTasteRowsRotateWithStreaming(t *testing.T) {
 	}
 }
 
-func TestRankStreamingChartsPrefersCrossServiceAndTaste(t *testing.T) {
+func TestRankStreamingChartsLeadsWithChartRank(t *testing.T) {
 	show := func(id int64, name string, genres ...string) models.TrendingItem {
 		return models.TrendingItem{Title: models.Title{ID: "tmdb:tv:" + strconv.FormatInt(id, 10), Name: name, MediaType: "series", TMDBID: id, Genres: genres}}
 	}
 	profile := &tasteProfile{
-		Genres:     map[string]float64{"series:18": 2, "series:99": -2},
-		GenreNames: map[string]string{"series:18": "Drama", "series:99": "Documentary"},
+		Genres:     map[string]float64{"series:18": 2, "series:35": 0.5, "series:99": -2},
+		GenreNames: map[string]string{"series:18": "Drama", "series:35": "Comedy", "series:99": "Documentary"},
 		maxGenre:   2,
 	}
+	tenChart := func(names ...models.TrendingItem) []models.TrendingItem {
+		for len(names) < 10 {
+			names = append(names, show(int64(900+len(names)), "Filler "+strconv.Itoa(len(names))))
+		}
+		return names
+	}
 	lists := [][]models.TrendingItem{
-		{show(1, "Doc Hit", "Documentary"), show(2, "Drama Hit", "Drama"), show(3, "Everywhere", "Comedy")},
-		{show(3, "Everywhere", "Comedy"), show(4, "Other")},
+		tenChart(show(1, "Comedy Number One", "Comedy"), show(2, "Drama Second", "Drama"), show(3, "Doc Third", "Documentary"),
+			show(4, "Neutral Fourth"), show(5, "Mid Drama", "Drama")),
+		tenChart(show(10, "Other Service Number One"), show(11, "B"), show(12, "C"), show(13, "D"), show(5, "Mid Drama", "Drama")),
 	}
 	got := rankStreamingCharts(lists, profile)
-	if got[0].Title.Name != "Everywhere" {
-		t.Fatalf("title charting on two services should lead: %v", got)
-	}
-	drama, doc := -1, -1
+	position := map[string]int{}
 	for i, item := range got {
-		switch item.Title.Name {
-		case "Drama Hit":
-			drama = i
-		case "Doc Hit":
-			doc = i
-		}
+		position[item.Title.Name] = i
 	}
-	if drama > doc {
-		t.Fatalf("liked genre should outrank disliked despite chart position: %v", got)
+	if position["Drama Second"] != 0 {
+		t.Fatalf("taste may lift a title one chart place: %v", rowTitles(got))
 	}
+	if position["Comedy Number One"] > 2 || position["Other Service Number One"] > 2 {
+		t.Fatalf("each service's #1 must stay at the front: %v", rowTitles(got))
+	}
+	if position["Mid Drama"] < position["Neutral Fourth"]-2 {
+		t.Fatalf("a mid-chart title must not jump far ahead on taste and a second chart: %v", rowTitles(got))
+	}
+	deep := append(tenChart(), show(50, "Eleventh Row"))
+	if got := rankStreamingCharts([][]models.TrendingItem{deep}, nil); len(got) != forYouStreamingChartDepth {
+		t.Fatalf("rows past the chart depth must be ignored: %v", rowTitles(got))
+	}
+	if _, ok := position["Doc Third"]; ok {
+		t.Fatalf("rejected genres are dropped: %v", rowTitles(got))
+	}
+}
+
+func rowTitles(items []models.TrendingItem) []string {
+	names := make([]string, 0, len(items))
+	for _, item := range items {
+		names = append(names, item.Title.Name)
+	}
+	return names
 }
