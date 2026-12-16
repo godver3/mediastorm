@@ -250,6 +250,9 @@ func (m *HLSManager) ServePlaylist(w http.ResponseWriter, r *http.Request, sessi
 	playlistContent = appendAuthTokenToPlaylist(playlistContent, hlsChildAuthQuery(r, authToken))
 	playlistContent = appendSegmentCacheBusterToPlaylist(playlistContent, seekGeneration)
 
+	if liveStreamEnded(session) {
+		w.Header().Set("X-Live-Ended", "true")
+	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -262,6 +265,15 @@ func (m *HLSManager) ServePlaylist(w http.ResponseWriter, r *http.Request, sessi
 		videoRange = "PQ"
 	}
 	log.Printf("[hls] served playlist for session %s, VIDEO-RANGE=%s, auth token=%v", sessionID, videoRange, authToken != "")
+}
+
+// liveStreamEnded reports that nothing continues a live session any more. Its
+// playlist still lists the last segments, so a player only learns it by them
+// running out; the Plex bridge starts a new session.
+func liveStreamEnded(session *HLSSession) bool {
+	session.mu.RLock()
+	defer session.mu.RUnlock()
+	return session.IsLive && session.liveSupervisorDone
 }
 
 func livePlaylistStartupFailed(session *HLSSession) bool {

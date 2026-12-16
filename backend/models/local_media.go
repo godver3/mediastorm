@@ -119,6 +119,7 @@ type LocalMediaItem struct {
 	EpisodeTitle     string                 `json:"episodeTitle,omitempty"`
 	EpisodeOverview  string                 `json:"episodeOverview,omitempty"`
 	EpisodeImage     *Image                 `json:"episodeImage,omitempty"`
+	LaterEpisodes    []LocalMediaEpisode    `json:"laterEpisodes,omitempty"` // the episodes after the first of such a file
 	Probe            *LocalMediaProbe       `json:"probe,omitempty"`
 	SizeBytes        int64                  `json:"sizeBytes"`
 	ModifiedAt       *time.Time             `json:"modifiedAt,omitempty"`
@@ -130,6 +131,14 @@ type LocalMediaItem struct {
 	SourceName       string                 `json:"sourceName"`
 	SourceServerName string                 `json:"sourceServerName,omitempty"`
 	VersionLabel     string                 `json:"versionLabel,omitempty"`
+}
+
+// LocalMediaEpisode is one episode of a file that holds several.
+type LocalMediaEpisode struct {
+	EpisodeNumber   int    `json:"episodeNumber"`
+	EpisodeTitle    string `json:"episodeTitle,omitempty"`
+	EpisodeOverview string `json:"episodeOverview,omitempty"`
+	EpisodeImage    *Image `json:"episodeImage,omitempty"`
 }
 
 type LocalMediaItemListQuery struct {

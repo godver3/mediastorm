@@ -107,8 +107,11 @@ func (s *Server) ensureLiveHLS(ctx context.Context, p *principal, sess *playSess
 		// Without the backlog of the source's own DVR window: jellyfin-web places its live seek
 		// bar by wall-clock time, counting media time from the moment playback started, so a
 		// playlist reaching back before the tune-in would put every position off by its length
-		// and make the time before the tune-in unreachable.
-		q.Set("timeshiftBacklog", "0")
+		// and make the time before the tune-in unreachable. Plex apps rewind in the recording
+		// their session reports, which may begin before the tune-in (Caller.LiveBacklog).
+		if !p.liveBacklog {
+			q.Set("timeshiftBacklog", "0")
+		}
 	}
 	var resp hlsStartResponse
 	if code, err := callJSON(s.deps.Handlers.LiveHLSStart, internalRequest(s.transcodeAllow(ctx), p, http.MethodGet, "/api/live/hls/start?"+q.Encode(), nil, nil), &resp); err != nil {

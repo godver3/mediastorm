@@ -6,15 +6,15 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"time"
 
 	"novastream/internal/jellyfinbridge/dto"
 	"novastream/models"
 )
 
 // handleUpdateTimer applies a client's changes to a scheduled recording
-// (jellyfin-web's recording editor: padding). mediastorm recordings cannot
-// be edited, so a pending one is replaced; a running one cannot change.
+// (jellyfin-web's recording editor: padding). The timer stays the same one,
+// also when it belongs to a series. Of a running recording only the padding
+// after it can change.
 func (s *Server) handleUpdateTimer(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	in, ok := decodeTimerRequest(w, r)
@@ -22,70 +22,25 @@ func (s *Server) handleUpdateTimer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, found := s.recordingByCompactID(r.Context(), p, pathVar(r, "id"))
-	if !found {
+	if !found || s.deps.Handlers.RecordingUpdate == nil {
 		writeError(w, http.StatusNotFound, "Timer not found")
 		return
 	}
-	before, after := rec.PaddingBeforeSeconds, rec.PaddingAfterSeconds
-	if in.PrePaddingSeconds != nil {
-		before = clampPadding(*in.PrePaddingSeconds)
+	// Clients post the whole timer back: only what differs is a change.
+	payload := map[string]any{"profileId": p.Profile.ID}
+	if in.PrePaddingSeconds != nil && clampPadding(*in.PrePaddingSeconds) != rec.PaddingBeforeSeconds {
+		payload["paddingBeforeSeconds"] = clampPadding(*in.PrePaddingSeconds)
 	}
-	if in.PostPaddingSeconds != nil {
-		after = clampPadding(*in.PostPaddingSeconds)
+	if in.PostPaddingSeconds != nil && clampPadding(*in.PostPaddingSeconds) != rec.PaddingAfterSeconds {
+		payload["paddingAfterSeconds"] = clampPadding(*in.PostPaddingSeconds)
 	}
-	if before == rec.PaddingBeforeSeconds && after == rec.PaddingAfterSeconds {
+	if len(payload) == 1 {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if rec.Status != models.RecordingStatusPending {
-		writeError(w, http.StatusBadRequest, "A recording that has started cannot be changed")
-		return
-	}
-	// Neither the recording nor its replacement may start while they are
-	// swapped: both would write the same file, and undoing a started
-	// replacement could remove the file the original is writing.
-	earliest := rec.StartAt.Add(-time.Duration(max(before, rec.PaddingBeforeSeconds)) * time.Second)
-	if time.Until(earliest) < timerEditMargin {
-		writeError(w, http.StatusBadRequest, "This recording starts too soon to be changed")
-		return
-	}
-	if rec.RuleID != "" {
-		// A replacement would no longer belong to the rule (and the rule
-		// would not schedule this airing again): change the series.
-		writeError(w, http.StatusBadRequest, "This recording belongs to a series recording; change the series instead")
-		return
-	}
-	ch, ok := s.channelOf(r.Context(), p, rec.ChannelID, rec.TvgID)
-	if !ok {
-		writeError(w, http.StatusNotFound, "Channel not available")
-		return
-	}
-	// The replacement is created first and the old one cancelled after, so a
-	// failure never leaves the airing without a recording; a client hanging
-	// up halfway does not stop the swap.
-	ctx := context.WithoutCancel(r.Context())
-	payload := map[string]any{
-		"profileId": p.Profile.ID, "channelId": ch.ID, "tvgId": ch.TvgID, "channelName": ch.Name,
-		"title": rec.Title, "description": rec.Description, "sourceUrl": ch.URL,
-		"start": rec.StartAt.UTC().Format(time.RFC3339), "stop": rec.EndAt.UTC().Format(time.RFC3339),
-		"paddingBeforeSeconds": before, "paddingAfterSeconds": after,
-	}
 	body, _ := json.Marshal(payload)
-	var created models.Recording
-	if code, err := callJSON(s.deps.Handlers.RecordingCreateEPG, internalRequest(ctx, p, http.MethodPost, "/api/live/recordings/epg", body, nil), &created); err != nil {
-		writeError(w, code, err.Error())
-		return
-	}
-	// Still pending? Pre-padding may have started it meanwhile.
-	current, found := s.recordingByCompactID(ctx, p, rec.ID)
-	cancelReq := internalRequest(ctx, p, http.MethodPost, "/api/live/recordings/"+url.PathEscape(rec.ID)+"/cancel", nil, map[string]string{"recordingID": rec.ID})
-	if !found || current.Status != models.RecordingStatusPending {
-		s.dropRecording(ctx, p, created.ID)
-		writeError(w, http.StatusBadRequest, "A recording that has started cannot be changed")
-		return
-	}
-	if code, err := callJSON(s.deps.Handlers.RecordingCancel, cancelReq, nil); err != nil {
-		s.dropRecording(ctx, p, created.ID)
+	req := internalRequest(r.Context(), p, http.MethodPatch, "/api/live/recordings/"+url.PathEscape(rec.ID), body, map[string]string{"recordingID": rec.ID})
+	if code, err := callJSON(s.deps.Handlers.RecordingUpdate, req, nil); err != nil {
 		writeError(w, code, err.Error())
 		return
 	}

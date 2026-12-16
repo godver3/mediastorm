@@ -3,7 +3,6 @@ package jellyfinbridge
 import (
 	"context"
 	"encoding/json"
-	"log"
 	"net/http"
 	"net/url"
 	"sort"
@@ -65,8 +64,12 @@ func (s *Server) recordingPlaybackInfo(w http.ResponseWriter, r *http.Request, p
 // running) as items, newest first like Jellyfin's recordings view. keep, when
 // set, narrows them.
 func (s *Server) recordingItems(ctx context.Context, p *principal, keep func(models.Recording, dto.BaseItemDto) bool) []dto.BaseItemDto {
+	return s.itemsOf(ctx, p, s.recordingsOf(ctx, p), keep)
+}
+
+func (s *Server) itemsOf(ctx context.Context, p *principal, recs []models.Recording, keep func(models.Recording, dto.BaseItemDto) bool) []dto.BaseItemDto {
 	var items []dto.BaseItemDto
-	for _, rec := range s.recordingsOf(ctx, p) {
+	for _, rec := range recs {
 		if !playable(rec) {
 			continue
 		}
@@ -82,6 +85,30 @@ func (s *Server) recordingItems(ctx context.Context, p *principal, keep func(mod
 
 // --- endpoints ---------------------------------------------------------------
 
+// listedRecordings is the profile's recordings for a list: empty for a profile
+// that cannot record. A failed read is answered as an error, since an empty
+// list would say that everything is gone.
+func (s *Server) listedRecordings(w http.ResponseWriter, r *http.Request, p *principal) (recs []models.Recording, ok bool) {
+	if !s.dvrEnabled(p) {
+		return nil, true
+	}
+	if recs, ok = s.fetchRecordings(r.Context(), p); !ok {
+		writeError(w, http.StatusServiceUnavailable, "Recordings could not be read")
+	}
+	return recs, ok
+}
+
+// listedRules is the same for the active rules.
+func (s *Server) listedRules(w http.ResponseWriter, r *http.Request, p *principal) (rules []models.RecordingRule, ok bool) {
+	if !s.dvrEnabled(p) || s.deps.Handlers.RecordingRules == nil {
+		return nil, true
+	}
+	if rules, ok = s.fetchRules(r.Context(), p); !ok {
+		writeError(w, http.StatusServiceUnavailable, "Recording rules could not be read")
+	}
+	return activeRules(rules), ok
+}
+
 func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	var inProgress *bool
@@ -91,7 +118,11 @@ func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 	}
 	channel := normalizeID(queryValue(r, "ChannelId"))
 	filter := recordingFilter(r)
-	items := s.recordingItems(r.Context(), p, func(rec models.Recording, item dto.BaseItemDto) bool {
+	recs, ok := s.listedRecordings(w, r, p)
+	if !ok {
+		return
+	}
+	items := s.itemsOf(r.Context(), p, recs, func(rec models.Recording, item dto.BaseItemDto) bool {
 		return (inProgress == nil || *inProgress == scheduled(rec)) && (channel == "" || item.ChannelID == channel) && filter(rec, item)
 	})
 	q := parseItemQuery(r)
@@ -158,8 +189,15 @@ func (s *Server) handleTimers(w http.ResponseWriter, r *http.Request) {
 	active, filterActive := queryBool(r, "IsActive")
 	upcoming, filterScheduled := queryBool(r, "IsScheduled")
 	timers := []timerInfo{}
-	rules := s.rulesOf(r.Context(), p)
-	for _, rec := range s.recordingsOf(r.Context(), p) {
+	recs, ok := s.listedRecordings(w, r, p)
+	if !ok {
+		return
+	}
+	rules, ok := s.listedRules(w, r, p)
+	if !ok {
+		return
+	}
+	for _, rec := range recs {
 		if !scheduled(rec) {
 			continue
 		}
@@ -301,24 +339,6 @@ func (s *Server) handleCreateTimer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// dropRecording removes a recording the bridge just created (undoing a
-// replacement that could not take the old one's place). It is cancelled
-// first: a replacement inside its padding window may already have started,
-// and an active recording cannot be deleted.
-func (s *Server) dropRecording(ctx context.Context, p *principal, id string) {
-	if id == "" {
-		return
-	}
-	cancel := internalRequest(ctx, p, http.MethodPost, "/api/live/recordings/"+url.PathEscape(id)+"/cancel", nil, map[string]string{"recordingID": id})
-	if _, err := callJSON(s.deps.Handlers.RecordingCancel, cancel, nil); err != nil {
-		log.Printf("[jellyfin-bridge] recordings: cancelling replacement %s: %v", id, err)
-	}
-	req := internalRequest(ctx, p, http.MethodDelete, "/api/live/recordings/"+url.PathEscape(id), nil, map[string]string{"recordingID": id})
-	if _, err := callJSON(s.deps.Handlers.RecordingDelete, req, nil); err != nil {
-		log.Printf("[jellyfin-bridge] recordings: removing replacement %s: %v", id, err)
-	}
-}
-
 // handleCancelTimer cancels a scheduled recording, or stops a running one
 // (what it wrote stays as a recording).
 func (s *Server) handleCancelTimer(w http.ResponseWriter, r *http.Request) {
@@ -340,7 +360,10 @@ func (s *Server) handleCancelTimer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSeriesTimers(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	timers := []timerInfo{}
-	rules := s.rulesOf(r.Context(), p)
+	rules, ok := s.listedRules(w, r, p)
+	if !ok {
+		return
+	}
 	for _, rule := range rules {
 		timers = append(timers, s.seriesTimerFor(r.Context(), p, rule))
 	}

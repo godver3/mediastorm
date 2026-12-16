@@ -46,6 +46,16 @@ type HLSClientCaps struct {
 	// the video, 0 for none (stream 0 is a video stream in practice). It takes
 	// an encode; a text subtitle is never drawn.
 	BurnSubtitle int `json:"burnSubtitle,omitempty"`
+	// TextSubtitle is the text subtitle (ffprobe stream index) whose cues are
+	// written next to the segments, 0 for none (see hls_cues.go).
+	TextSubtitle int `json:"textSubtitle,omitempty"`
+	// RepeatConfig is for a client that repacks each segment on its own: every
+	// keyframe of copied H.264 brings the parameter sets. The MPEG-TS muxer
+	// repeats them only before IDR frames, and with open GOPs a segment begins
+	// with another keyframe. They are those of the file's header: a file joined
+	// from different encodes needs its own ones in front of every keyframe, as
+	// discs have them.
+	RepeatConfig bool `json:"repeatConfig,omitempty"`
 }
 
 func (c *HLSClientCaps) forceVideoCopy() bool { return c != nil && c.ForceVideoCopy }
@@ -132,6 +142,9 @@ type stableCopyPlan struct {
 	// own hvcC has none, and a copy would get an empty hvcC that browsers
 	// refuse (no codec string, no decoder configuration).
 	RebuildConfig bool
+	// RepeatConfig puts the H.264 parameter sets in front of every keyframe
+	// of MPEG-TS (see HLSClientCaps).
+	RepeatConfig bool
 }
 
 // sourceVideoCodec normalizes the probe's codec name.
@@ -254,7 +267,8 @@ func copyCompatiblePixFmt(codec string, probe *UnifiedProbeResult) bool {
 func planStableCopy(probe *UnifiedProbeResult, hasDV bool, dvProfile string, hasHDR bool, caps *HLSClientCaps) (stableCopyPlan, bool) {
 	codec := sourceVideoCodec(probe)
 	rangeType := sourceRangeType(probe, hasDV, dvProfile, hasHDR)
-	plan := stableCopyPlan{Codec: codec, RangeType: rangeType, RebuildConfig: codec == "hevc" && probe != nil && probe.VideoParamSetsMissing}
+	plan := stableCopyPlan{Codec: codec, RangeType: rangeType, RebuildConfig: codec == "hevc" && probe != nil && probe.VideoParamSetsMissing,
+		RepeatConfig: codec == "h264" && caps != nil && caps.RepeatConfig}
 	if caps.forceVideoCopy() {
 		return planForcedCopy(plan, caps), codec != ""
 	}
@@ -388,6 +402,9 @@ func (p stableCopyPlan) videoCopyArgs(dvFilterFailed, colorFilterFailed bool) []
 	if p.RebuildConfig && p.FMP4 {
 		// First, so the filters below see the parameter sets too.
 		bsfs = append(bsfs, "hevc_mp4toannexb")
+	}
+	if p.RepeatConfig && !p.FMP4 {
+		bsfs = append(bsfs, "h264_mp4toannexb", "dump_extra=freq=keyframe")
 	}
 	if p.DV == dvStrip && !dvFilterFailed {
 		bsfs = append(bsfs, "dovi_rpu=strip=1")

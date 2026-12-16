@@ -50,7 +50,8 @@ func (s *Server) handleMasterPlaylist(w http.ResponseWriter, r *http.Request) {
 	if sess.swaps > 0 && sess.status != nil && sess.status.Status == playback.PrequeueStatusReady {
 		// The client's track indexes describe the release it was handed;
 		// another release plays with its own default pick, and without a
-		// subtitle drawn into it.
+		// subtitle drawn into it. (Cues are asked for with an index from a
+		// PlaybackInfo right before, so it is the current release's.)
 		audio = sess.status.SelectedAudioTrack
 		opts.burn = 0
 	}
@@ -244,6 +245,9 @@ func (s *Server) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, p, s.deps.Handlers.HLSMaster, target(file), vars)
 	case file == "stream.m3u8":
 		forward(w, r, p, s.deps.Handlers.HLSPlaylist, target(file), vars)
+	case file == "cues": // of the subtitle the stream was asked for with (TextSubtitle)
+		vars["segment"] = file
+		forward(w, r, p, s.deps.Handlers.HLSSegment, target(file), vars)
 	case strings.HasPrefix(file, "subtitle-") && strings.HasSuffix(file, ".m3u8"):
 		vars["track"] = strings.TrimSuffix(strings.TrimPrefix(file, "subtitle-"), ".m3u8")
 		forward(w, r, p, s.deps.Handlers.HLSSubPlaylist, target(file), vars)

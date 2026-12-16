@@ -48,7 +48,7 @@ func TestSeriesSeasonsNoteTheCount(t *testing.T) {
 		t.Fatal("the series page counted the seasons")
 	}
 	decode[dto.QueryResult[dto.BaseItemDto]](t, h.do(http.MethodGet, "/Shows/"+series.GUID+"/Seasons", tok, nil))
-	if n, ok := h.srv.seasons.Load(series.GUID); !ok || n.(int) != 1 {
+	if n, ok := h.srv.seasons.Load(series.GUID); !ok || n.(seasonTally).all != 1 || n.(seasonTally).numbered != 1 {
 		t.Fatalf("seasons = %v/%v", n, ok)
 	}
 	if n := deref(h.srv.titleItem(nil, series.Info).ChildCount); n != 1 {

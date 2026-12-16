@@ -832,6 +832,16 @@ func TestLiveTV(t *testing.T) {
 	if startQuery.Get("timeshiftBacklog") != "0" {
 		t.Fatalf("live HLS start asks for the source's DVR backlog: %v", startQuery)
 	}
+	// Plex apps rewind in what their live session reports as recorded, so the
+	// Plex bridge asks for the source's DVR backlog with it.
+	plex := Caller{Profile: h.alice, Session: models.Session{AccountID: h.alice.AccountID}, LiveBacklog: true}
+	info = decode[dto.PlaybackInfoResponse](t, askAs(t, h, plex, http.MethodPost, "/Items/"+channels.Items[0].ID+"/PlaybackInfo", map[string]any{}))
+	startQuery = nil
+	master := httptest.NewRecorder()
+	h.srv.ServeAs(master, httptest.NewRequest(http.MethodGet, info.MediaSources[0].TranscodingURL, nil), plex)
+	if master.Code != http.StatusFound || startQuery.Get("timeshift") != "1" || startQuery.Has("timeshiftBacklog") {
+		t.Fatalf("the Plex bridge's live HLS start = %d %v", master.Code, startQuery)
+	}
 	// Full pass-through keeps the channel's own audio: no timeshift.
 	h.srv.deps.Settings = func() (config.JellyfinBridgeSettings, error) {
 		return config.JellyfinBridgeSettings{DisableVideoTranscoding: config.TranscodingOn, DisableAudioTranscoding: config.TranscodingOn}, nil

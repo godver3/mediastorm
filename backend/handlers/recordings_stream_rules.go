@@ -231,7 +231,11 @@ func (h *RecordingsHandler) CreateRule(w http.ResponseWriter, r *http.Request) {
 		Keep: keep,
 	})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		status := http.StatusBadRequest
+		if errors.Is(err, recordings.ErrRuleExists) {
+			status = http.StatusConflict
+		}
+		http.Error(w, err.Error(), status)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

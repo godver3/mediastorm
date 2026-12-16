@@ -73,6 +73,37 @@ func (f *fakeRecordings) install(h *harness) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+	// Like the recordings service: a pending recording takes both paddings, a
+	// started one only the one after.
+	hs.RecordingUpdate = func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ProfileID            string `json:"profileId"`
+			PaddingBeforeSeconds *int   `json:"paddingBeforeSeconds"`
+			PaddingAfterSeconds  *int   `json:"paddingAfterSeconds"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for i := range f.recs {
+			rec := &f.recs[i]
+			if rec.ID != mux.Vars(r)["recordingID"] || rec.UserID != in.ProfileID {
+				continue
+			}
+			if rec.Status != models.RecordingStatusPending && (rec.Status != models.RecordingStatusRunning || in.PaddingBeforeSeconds != nil) {
+				writeError(w, http.StatusConflict, "recording has already started")
+				return
+			}
+			if in.PaddingBeforeSeconds != nil {
+				rec.PaddingBeforeSeconds = *in.PaddingBeforeSeconds
+			}
+			if in.PaddingAfterSeconds != nil {
+				rec.PaddingAfterSeconds = *in.PaddingAfterSeconds
+			}
+			writeJSON(w, http.StatusOK, *rec)
+			return
+		}
+		writeError(w, http.StatusNotFound, "recording not found")
+	}
 	hs.RecordingDelete = func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -138,7 +169,7 @@ func (f *fakeRecordings) install(h *harness) {
 					writeJSON(w, http.StatusOK, f.rules[i])
 					return
 				}
-				writeError(w, http.StatusBadRequest, "an equivalent recording rule already exists")
+				writeError(w, http.StatusConflict, "an equivalent recording rule already exists")
 				return
 			}
 		}
@@ -416,8 +447,8 @@ func TestRecordingsLibrary(t *testing.T) {
 	}
 }
 
-// Client padding is bounded (a huge value would record for days), and
-// editing a scheduled recording's padding replaces it.
+// Client padding is bounded (a huge value would record for days), and editing
+// it keeps the scheduled recording.
 func TestTimerPaddingBoundedAndEditable(t *testing.T) {
 	h, f, tok := dvrHarness(t)
 	prog := firstProgram(t, h, tok)
@@ -430,32 +461,38 @@ func TestTimerPaddingBoundedAndEditable(t *testing.T) {
 	timers := decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/Timers", tok, nil))
 	edit := timers.Items[0]
 	edit.PostPaddingSeconds = 600
-	// This airing is on now: too close to its start to be swapped.
-	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+edit.ID, tok, edit); rec.Code != http.StatusBadRequest || len(f.created) != 1 {
-		t.Fatalf("edit of a starting recording: %d, created %d", rec.Code, len(f.created))
-	}
-	// A later one is replaced: the new one is created first, then the old
-	// one cancelled.
-	later := time.Now().Add(3 * time.Hour).UTC()
-	f.recs = append(f.recs, models.Recording{ID: "cccccccc-0000-0000-0000-000000000001", UserID: h.alice.ID, Status: models.RecordingStatusPending,
-		ChannelID: "ch-1", ChannelName: "Channel One", Title: "Later", StartAt: later, EndAt: later.Add(time.Hour), PaddingBeforeSeconds: 60})
-	edit = timerInfo{PostPaddingSeconds: 600, PrePaddingSeconds: 60}
-	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+compactID("cccccccc-0000-0000-0000-000000000001"), tok, edit); rec.Code != http.StatusNoContent {
+	// The timer stays the same one.
+	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+edit.ID, tok, edit); rec.Code != http.StatusNoContent {
 		t.Fatalf("edit timer: %d %s", rec.Code, rec.Body.String())
 	}
-	if len(f.created) != 2 || f.created[1]["paddingAfterSeconds"] != float64(600) || f.recs[1].Status != models.RecordingStatusCancelled {
-		t.Fatalf("after edit: created %+v, old status %s", f.created, f.recs[1].Status)
+	timers = decode[dto.QueryResult[timerInfo]](t, h.do(http.MethodGet, "/LiveTv/Timers", tok, nil))
+	if len(f.created) != 1 || len(timers.Items) != 1 || timers.Items[0].ID != edit.ID || timers.Items[0].PostPaddingSeconds != 600 {
+		t.Fatalf("after edit: created %d, timers %+v", len(f.created), timers.Items)
+	}
+	// Once it runs, only the padding after can change.
+	f.recs[0].Status = models.RecordingStatusRunning
+	edit.PostPaddingSeconds = 900
+	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+edit.ID, tok, edit); rec.Code != http.StatusNoContent || f.recs[0].PaddingAfterSeconds != 900 {
+		t.Fatalf("edit of a running recording: %d, %+v", rec.Code, f.recs[0])
+	}
+	edit.PrePaddingSeconds = f.recs[0].PaddingBeforeSeconds + 60
+	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+edit.ID, tok, edit); rec.Code != http.StatusConflict {
+		t.Fatalf("an earlier start of a running recording: %d", rec.Code)
+	}
+	bob := h.login("Living Room", "bob-pass")
+	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+edit.ID, bob, edit); rec.Code != http.StatusNotFound {
+		t.Fatalf("somebody else's timer: %d", rec.Code)
 	}
 	// A timer with its own start and end (no programme) is bounded too.
 	start := time.Now().Add(time.Hour).UTC()
 	for _, end := range []time.Time{start.Add(maxTimerDuration + time.Minute), start.Add(-time.Minute)} {
 		body := map[string]any{"ChannelId": prog.ChannelID, "StartDate": start, "EndDate": end}
-		if rec := h.do(http.MethodPost, "/LiveTv/Timers", tok, body); rec.Code != http.StatusNotFound || len(f.created) != 2 {
+		if rec := h.do(http.MethodPost, "/LiveTv/Timers", tok, body); rec.Code != http.StatusNotFound || len(f.created) != 1 {
 			t.Fatalf("timer %s..%s: %d, created %d", start, end, rec.Code, len(f.created))
 		}
 	}
 	body := map[string]any{"ChannelId": prog.ChannelID, "StartDate": start, "EndDate": start.Add(2 * time.Hour)}
-	if rec := h.do(http.MethodPost, "/LiveTv/Timers", tok, body); rec.Code != http.StatusNoContent || len(f.created) != 3 {
+	if rec := h.do(http.MethodPost, "/LiveTv/Timers", tok, body); rec.Code != http.StatusNoContent || len(f.created) != 2 {
 		t.Fatalf("two-hour timer: %d %s, created %d", rec.Code, rec.Body.String(), len(f.created))
 	}
 }
@@ -548,19 +585,19 @@ func TestRecordSeriesResumesPausedRule(t *testing.T) {
 	}
 }
 
-// A single airing of a series recording is changed through its series.
-func TestRuleRecordingTimerNotEdited(t *testing.T) {
+// A single airing of a series can have other padding; it stays the series'.
+func TestRuleRecordingTimerEdited(t *testing.T) {
 	h, f, tok := dvrHarness(t)
 	start := time.Now().Add(time.Hour).UTC()
 	f.rules = []models.RecordingRule{{ID: "3333333-0000-0000-0000-000000000001", UserID: h.alice.ID, MatchType: models.RecordingRuleMatchTitle, Pattern: "Later", ChannelID: "ch-1", Enabled: true}}
 	f.recs = []models.Recording{{ID: "bbbbbbbb-0000-0000-0000-000000000001", UserID: h.alice.ID, RuleID: f.rules[0].ID, Status: models.RecordingStatusPending,
 		ChannelID: "ch-1", ChannelName: "Channel One", Title: "Later", StartAt: start, EndAt: start.Add(time.Hour)}}
 	edit := timerInfo{PostPaddingSeconds: 900}
-	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+compactID(f.recs[0].ID), tok, edit); rec.Code != http.StatusBadRequest {
+	if rec := h.do(http.MethodPost, "/LiveTv/Timers/"+compactID(f.recs[0].ID), tok, edit); rec.Code != http.StatusNoContent {
 		t.Fatalf("editing a series airing: %d", rec.Code)
 	}
-	if len(f.created) != 0 || f.recs[0].Status != models.RecordingStatusPending {
-		t.Fatalf("series airing changed: created %d, status %s", len(f.created), f.recs[0].Status)
+	if len(f.created) != 0 || f.recs[0].Status != models.RecordingStatusPending || f.recs[0].RuleID != f.rules[0].ID || f.recs[0].PaddingAfterSeconds != 900 {
+		t.Fatalf("series airing: created %d, %+v", len(f.created), f.recs[0])
 	}
 }
 
@@ -690,7 +727,7 @@ func TestRecordSeriesOnAllChannels(t *testing.T) {
 	if marked := decode[dto.BaseItemDto](t, h.do(http.MethodGet, "/LiveTv/Programs/"+prog.ID, tok, nil)); marked.SeriesTimerID != series.Items[0].ID {
 		t.Fatalf("programme SeriesTimerId = %q", marked.SeriesTimerID)
 	}
-	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, defaults); rec.Code != http.StatusBadRequest {
+	if rec := h.do(http.MethodPost, "/LiveTv/SeriesTimers", tok, defaults); rec.Code != http.StatusConflict {
 		t.Fatalf("second all-channels rule: %d", rec.Code)
 	}
 	// Paused, it is resumed like a channel's title rule.

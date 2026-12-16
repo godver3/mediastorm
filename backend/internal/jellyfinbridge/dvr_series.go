@@ -129,7 +129,7 @@ func (s *Server) withSeriesTimerImages(ctx context.Context, p *principal, timers
 	for _, i := range missing {
 		rule := rules[i]
 		for _, nc := range channels {
-			if nc.ch.TvgID != "" && (rule.AllChannels || rule.ChannelID == nc.ch.ID || (rule.TvgID != "" && rule.TvgID == nc.ch.TvgID)) {
+			if nc.ch.TvgID != "" && (rule.AllChannels || rule.ChannelID == nc.ch.ID || (rule.TvgID != "" && strings.EqualFold(rule.TvgID, nc.ch.TvgID))) {
 				scope[i] = append(scope[i], nc)
 				wanted[nc.ch.TvgID] = true
 			}

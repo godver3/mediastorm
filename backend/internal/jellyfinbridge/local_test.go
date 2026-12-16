@@ -82,7 +82,7 @@ func TestLocalSeasonsFilters(t *testing.T) {
 	localGroups.mu.Lock()
 	localGroups.entries = map[string]localGroupEntry{}
 	localGroups.mu.Unlock()
-	series := h.srv.localSeriesItem(nil, "lib-tv", g).ID
+	series := h.srv.localSeriesItem(nil, "lib-tv", g, false).ID
 	seasons := func(query string) []string {
 		t.Helper()
 		return itemNames(decode[dto.QueryResult[dto.BaseItemDto]](t, h.do(http.MethodGet, "/Shows/"+series+"/Seasons?"+query, tok, nil)).Items)

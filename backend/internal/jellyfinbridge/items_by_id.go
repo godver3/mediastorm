@@ -216,7 +216,7 @@ func (s *Server) handleSeasons(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case ok && ref.Kind == refLocalSeries:
 		if g, found := s.findLocalGroup(r.Context(), p, ref.Ctx.Extra, ref.Ctx.ViewKey); found {
-			items = s.localSeasonItems(s.newUserState(p.Profile.ID), ref.Ctx.Extra, g)
+			items = s.localSeasonItems(s.newUserState(p.Profile.ID), ref.Ctx.Extra, g, p.onePerEpisode)
 		}
 	case ok && ref.Kind == refSeries:
 		items = s.seriesSeasons(r.Context(), s.newUserState(p.Profile.ID), s.seriesRefFrom(titleFromRef(ref)))
@@ -275,7 +275,7 @@ func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
 	var items []dto.BaseItemDto
 	if ref.Kind == refLocalSeries {
 		if g, found := s.findLocalGroup(r.Context(), p, ref.Ctx.Extra, ref.Ctx.ViewKey); found {
-			items = s.localEpisodeItems(u, ref.Ctx.Extra, g, season)
+			items = s.localEpisodeItems(u, ref.Ctx.Extra, g, season, p.onePerEpisode)
 		}
 	} else {
 		series := s.seriesRefFrom(titleFromRef(ref))

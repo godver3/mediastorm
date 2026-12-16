@@ -26,6 +26,11 @@ func (m *HLSManager) ServeSegment(w http.ResponseWriter, r *http.Request, sessio
 		return
 	}
 
+	if segmentName == hlsCuesFile {
+		m.serveCues(w, session)
+		return
+	}
+
 	// Parse segment number from filename (e.g., "segment123.ts" -> 123)
 	var segmentNum int
 	parsedSegmentOK := false

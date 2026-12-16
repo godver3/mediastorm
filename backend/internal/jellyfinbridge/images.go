@@ -34,6 +34,10 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Image not found")
 		return
 	}
+	if p, ok := callerPrincipal(r); ok && !s.mayPicture(r, p, ref) {
+		writeError(w, http.StatusNotFound, "Image not found")
+		return
+	}
 	source := imageSource(s.imageRef(ref), strings.ToLower(pathVar(r, "type")), parseIntDefault(pathVar(r, "index"), 0))
 	if source == "" {
 		writeError(w, http.StatusNotFound, "Image not found")

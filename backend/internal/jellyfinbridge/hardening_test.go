@@ -93,6 +93,26 @@ func TestImageEndpointNeverRedirectsAndGatesLibraryArtwork(t *testing.T) {
 	if rec := h.do(http.MethodGet, "/Items/"+local+"/Images/Primary", "", nil); rec.Code != http.StatusOK || artworkCalls != 1 {
 		t.Fatalf("local artwork: code=%d calls=%d", rec.Code, artworkCalls)
 	}
+	// Another bridge's callers are known: they see what is theirs.
+	h.srv.deps.Handlers.LocalLibraries = func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":"open","name":"Open","type":"movie"}]`))
+	}
+	for library, want := range map[string]int{"open": http.StatusOK, "hidden": http.StatusNotFound} {
+		file := h.srv.ids.putTrusted(refLocal, "file-"+library, refContext{Poster: "/api/library/items/file-1/artwork/poster", Extra: library})
+		rec := httptest.NewRecorder()
+		h.srv.ServeAs(rec, httptest.NewRequest(http.MethodGet, "/items/"+file+"/images/primary", nil), Caller{Profile: h.alice})
+		if rec.Code != want {
+			t.Errorf("a picture in the library %q: %d", library, rec.Code)
+		}
+	}
+	for profile, want := range map[string]int{h.alice.ID: http.StatusOK, "somebody": http.StatusNotFound} {
+		recording := h.srv.ids.putTrusted(refRecording, "rec-"+profile, refContext{Poster: "/api/library/items/file-1/artwork/poster", ProfileID: profile})
+		rec := httptest.NewRecorder()
+		h.srv.ServeAs(rec, httptest.NewRequest(http.MethodGet, "/items/"+recording+"/images/primary", nil), Caller{Profile: h.alice})
+		if want == http.StatusNotFound && rec.Code != want {
+			t.Errorf("a picture of %s's recording: %d", profile, rec.Code)
+		}
+	}
 	// Private addresses are refused by the safe client, and nothing redirects.
 	private := h.srv.ids.put(refChannel, "ch-x", refContext{Poster: "http://127.0.0.1:1/logo.png"})
 	rec = h.do(http.MethodGet, "/Items/"+private+"/Images/Primary", "", nil)

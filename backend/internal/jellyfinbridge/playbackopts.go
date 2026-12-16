@@ -118,6 +118,9 @@ type hlsOptions struct {
 	maxBitrate  int64
 	reasons     []string
 	burn        int // stream index of a picture subtitle to draw into the video, 0: none
+	cues        int // stream index of a text subtitle to write the cues of, 0: none
+	// repeatConfig: every segment gets the H.264 parameter sets.
+	repeatConfig bool
 }
 
 // encode adds the options to a TranscodingUrl query.
@@ -151,6 +154,8 @@ func hlsOptionsFrom(r *http.Request) hlsOptions {
 	if n := parseIntDefault(queryValue(r, "BurnSubtitle"), 0); n > 0 {
 		o.burn, o.noVideoCopy = n, true
 	}
+	o.cues = max(parseIntDefault(queryValue(r, "TextSubtitle"), 0), 0)
+	o.repeatConfig = strings.EqualFold(queryValue(r, "RepeatConfig"), "true")
 	return o
 }
 
@@ -191,6 +196,12 @@ func (o hlsOptions) key(audio int) string {
 	}
 	if o.burn > 0 {
 		key += "-s" + strconv.Itoa(o.burn)
+	}
+	if o.cues > 0 {
+		key += "-t" + strconv.Itoa(o.cues)
+	}
+	if o.repeatConfig {
+		key += "-r"
 	}
 	return key
 }

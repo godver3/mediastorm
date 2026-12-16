@@ -39,6 +39,12 @@ type hlsClientCaps struct {
 	// the video, 0 for none (stream 0 is a video stream in practice). It takes
 	// an encode; a text subtitle is never drawn.
 	BurnSubtitle int `json:"burnSubtitle,omitempty"`
+	// TextSubtitle is the text subtitle (ffprobe stream index) whose cues are
+	// written next to the segments, 0 for none.
+	TextSubtitle int `json:"textSubtitle,omitempty"`
+	// RepeatConfig: the client repacks each segment on its own, so each needs
+	// the H.264 parameter sets.
+	RepeatConfig bool `json:"repeatConfig,omitempty"`
 }
 
 func splitCodecs(list string) []string {
@@ -232,8 +238,11 @@ func (s *Server) clientCapsFor(sess *playSession, status *playback.PrequeueStatu
 	cfg := s.settings()
 	forceVideo, forceAudio := cfg.VideoCopyOnly(), cfg.AudioCopyOnly()
 	bitrate := videoBitrateCap(bitrateStep(opts.maxBitrate))
-	burn := burnableSubtitle(sess, status, opts.burn, forceVideo)
-	if !forceVideo && !forceAudio && !opts.noAudioCopy && bitrate == 0 && burn == 0 {
+	burn, cues := burnableSubtitle(sess, status, opts.burn, forceVideo), 0
+	if caps != nil {
+		cues = textSubtitle(sess, status, opts.cues)
+	}
+	if !forceVideo && !forceAudio && !opts.noAudioCopy && bitrate == 0 && burn == 0 && cues == 0 && !opts.repeatConfig {
 		if failed {
 			return `{"noVideoCopy":true}`
 		}
@@ -258,7 +267,8 @@ func (s *Server) clientCapsFor(sess *playSession, status *playback.PrequeueStatu
 		// AAC too: the audio is converted, not just kept to AAC.
 		copied.TSAudio, copied.FMP4Audio, copied.NoAudioCopy = nil, nil, true
 	}
-	copied.MaxVideoBitrate, copied.BurnSubtitle = bitrate, burn
+	copied.MaxVideoBitrate, copied.BurnSubtitle, copied.TextSubtitle = bitrate, burn, cues
+	copied.RepeatConfig = opts.repeatConfig
 	raw, err := json.Marshal(copied)
 	if err != nil {
 		return ""
@@ -289,6 +299,23 @@ func burnableSubtitle(sess *playSession, status *playback.PrequeueStatusResponse
 	default:
 		return index
 	}
+	return 0
+}
+
+// textSubtitle is the text subtitle of the playing file a stream asked to have
+// the cues of, 0 when the index is none.
+func textSubtitle(sess *playSession, status *playback.PrequeueStatusResponse, index int) int {
+	if index <= 0 {
+		return 0
+	}
+	if status != nil {
+		for _, track := range status.SubtitleTracks {
+			if subtitleTrackIndex(track) == index && !track.IsBitmap {
+				return index
+			}
+		}
+	}
+	log.Printf("[jellyfin-bridge] %s: subtitle %d has no cues: no text subtitle of the file", sess.ItemID, index)
 	return 0
 }
 

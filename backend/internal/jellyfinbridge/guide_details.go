@@ -100,8 +100,10 @@ func recordingSource(itemID string, rec models.Recording, runtime *int64) (dto.M
 	}
 	size := rec.OutputSizeBytes
 	running := rec.Status == models.RecordingStatusRunning || rec.Status == models.RecordingStatusStarting
-	if info, err := os.Stat(path); err == nil && (running || size <= 0) {
-		size = info.Size()
+	if running || size <= 0 {
+		if info, err := os.Stat(path); err == nil {
+			size = info.Size()
+		}
 	}
 	if running {
 		runtime = nil

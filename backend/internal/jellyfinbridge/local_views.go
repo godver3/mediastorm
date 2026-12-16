@@ -19,7 +19,7 @@ func (s *Server) localViewChildren(ctx context.Context, p *principal, u *userSta
 	var out []dto.BaseItemDto
 	for _, g := range s.localLibraryGroups(ctx, p, libraryID) {
 		if libType == "show" {
-			out = append(out, s.localSeriesItem(u, libraryID, g))
+			out = append(out, s.localSeriesItem(u, libraryID, g, p.onePerEpisode))
 			continue
 		}
 		if item, ok := s.localMovieItem(u, libraryID, g); ok {
@@ -47,24 +47,25 @@ func (s *Server) localItemByRef(ctx context.Context, p *principal, u *userState,
 	switch ref.Kind {
 	case refLocalSeries:
 		if g, ok := s.findLocalGroup(ctx, p, libraryID, ref.Ctx.ViewKey); ok {
-			return s.localSeriesItem(u, libraryID, g), true
+			return s.localSeriesItem(u, libraryID, g, p.onePerEpisode), true
 		}
 	case refLocalSeason:
 		if g, ok := s.findLocalGroup(ctx, p, libraryID, ref.Ctx.ViewKey); ok {
-			for _, item := range s.localSeasonItems(u, libraryID, g) {
+			for _, item := range s.localSeasonItems(u, libraryID, g, p.onePerEpisode) {
 				if item.IndexNumber != nil && *item.IndexNumber == ref.Ctx.Season {
 					return item, true
 				}
 			}
 		}
 	case refLocal:
+		_, part := localPart(ref.Source)
 		groups := s.localLibraryGroups(ctx, p, libraryID)
 		for _, g := range groups {
 			if ref.Ctx.ViewKey != "" { // episode
 				if g.ID != ref.Ctx.ViewKey {
 					continue
 				}
-				for _, item := range s.localEpisodeItems(u, libraryID, g, ref.Ctx.Season) {
+				for _, item := range s.localEpisodeItems(u, libraryID, g, ref.Ctx.Season, p.onePerEpisode || part > 0) {
 					if item.ID == deriveID(refLocal, ref.Source) {
 						return item, true
 					}

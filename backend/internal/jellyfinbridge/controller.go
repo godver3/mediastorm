@@ -20,6 +20,7 @@ type Controller struct {
 	deps     *Deps
 	ensureID func() (config.JellyfinBridgeSettings, error)
 	server   *Server
+	idle     *Server                       // serves other bridges while the listener is off (core.go)
 	running  config.JellyfinBridgeSettings // settings the running server was started with
 	lastErr  error
 	// images holds deps for RecordingImage, which must not wait on mu while
@@ -68,6 +69,9 @@ func (c *Controller) Apply(cfg config.JellyfinBridgeSettings) error {
 			cfg.ServerID = withID.ServerID
 		}
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c.dropIdleLocked(ctx)
 	srv := New(*c.deps, cfg)
 	if err := srv.Start(); err != nil {
 		c.lastErr = err
@@ -111,9 +115,10 @@ func (c *Controller) Status() ControllerStatus {
 }
 
 // Shutdown stops the bridge (mediastorm shutting down).
-func (c *Controller) Shutdown(context.Context) {
+func (c *Controller) Shutdown(ctx context.Context) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.dropIdleLocked(ctx)
 	if c.server != nil {
 		c.stopLocked()
 	}

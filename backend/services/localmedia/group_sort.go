@@ -338,6 +338,10 @@ func (s *Service) enrichEpisodeMetadata(ctx context.Context, items []models.Loca
 			continue
 		}
 		item.EpisodeNumberEnd = episodeNumberEnd(*item) // from the name, with or without details
+		item.LaterEpisodes = nil
+		for n := item.EpisodeNumber + 1; n <= item.EpisodeNumberEnd; n++ {
+			item.LaterEpisodes = append(item.LaterEpisodes, models.LocalMediaEpisode{EpisodeNumber: n})
+		}
 		keyID := localMediaResolvedTitleID(*item)
 		if keyID == "" && item.Metadata == nil && strings.TrimSpace(item.MatchedName) == "" && strings.TrimSpace(item.DetectedTitle) == "" {
 			continue
@@ -379,6 +383,12 @@ func (s *Service) enrichEpisodeMetadata(ctx context.Context, items []models.Loca
 				item.EpisodeTitle = info.title
 				item.EpisodeOverview = info.overview
 				item.EpisodeImage = info.image
+			}
+			for i := range item.LaterEpisodes {
+				later := &item.LaterEpisodes[i]
+				if info, ok := episodeMap[fmt.Sprintf("%d:%d", item.SeasonNumber, later.EpisodeNumber)]; ok {
+					later.EpisodeTitle, later.EpisodeOverview, later.EpisodeImage = info.title, info.overview, info.image
+				}
 			}
 		}
 	}
