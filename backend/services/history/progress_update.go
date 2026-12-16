@@ -151,7 +151,11 @@ func (s *Service) UpdatePlaybackProgressContext(ctx context.Context, userID stri
 		progress.ItemID = canonicalItemID
 	}
 	progress.ID = canonicalKey
-	if existing, ok := perUser[canonicalKey]; ok {
+	if existing, ok := perUser[canonicalKey]; ok && isLiveProgress {
+		progress.WatchedSeconds = accumulatedLiveWatchedSeconds(existing, progress)
+	} else if isLiveProgress {
+		progress.WatchedSeconds = 0
+	} else if ok {
 		progress.WatchedSeconds = accumulatedWatchedSeconds(existing, progress)
 	} else {
 		progress.WatchedSeconds = initialWatchedSeconds(progress)

@@ -200,6 +200,29 @@ func accumulatedWatchedSeconds(existing, next models.PlaybackProgress) float64 {
 	return clampWatchedSeconds(total+delta, next.Duration)
 }
 
+// maxLiveHeartbeatGapSeconds bounds the wall-clock time one live heartbeat can
+// add: clients report every 10 s while playing, so a longer gap means playback
+// stopped in between (a new tune-in, a sleep) rather than continuous viewing.
+const maxLiveHeartbeatGapSeconds = 60
+
+// accumulatedLiveWatchedSeconds adds the wall-clock time since the channel's
+// last heartbeat. Live position and duration describe a sliding playlist
+// window, not time watched, so they cannot measure it (nor cap it).
+func accumulatedLiveWatchedSeconds(existing, next models.PlaybackProgress) float64 {
+	total := existing.WatchedSeconds
+	if total < 0 {
+		total = 0
+	}
+	if next.IsPaused || existing.IsPaused || next.UpdatedAt.IsZero() || existing.UpdatedAt.IsZero() {
+		return total
+	}
+	gap := next.UpdatedAt.Sub(existing.UpdatedAt).Seconds()
+	if gap <= 0 || gap > maxLiveHeartbeatGapSeconds {
+		return total
+	}
+	return total + gap
+}
+
 func clampWatchedSeconds(seconds, duration float64) float64 {
 	if seconds < 0 {
 		return 0

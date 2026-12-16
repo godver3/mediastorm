@@ -164,6 +164,14 @@ func (s *Service) playbackWatchedSecondsLocked(userID string, update models.Watc
 	return seconds
 }
 
+// rewatchedByPlayback reports whether update marks an already-watched item
+// watched again because playback crossed the threshold, carrying that
+// playback's own time.
+func rewatchedByPlayback(wasAlreadyWatched bool, update models.WatchHistoryUpdate) bool {
+	return wasAlreadyWatched && update.Watched != nil && *update.Watched &&
+		update.Source == models.WatchSourcePlayed && update.WatchedSeconds > 0
+}
+
 func keepPlayedSeconds(item *models.WatchHistoryItem, seconds float64) {
 	if seconds > item.WatchedSeconds {
 		item.WatchedSeconds = seconds

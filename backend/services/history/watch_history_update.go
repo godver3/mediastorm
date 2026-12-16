@@ -56,7 +56,11 @@ func (s *Service) UpdateWatchHistory(userID string, update models.WatchHistoryUp
 	if update.Year > 0 {
 		item.Year = update.Year
 	}
-	if update.WatchedSeconds > item.WatchedSeconds {
+	if rewatchedByPlayback(wasAlreadyWatched, update) {
+		// A rewatch played to the end: its playback time is new viewing, on top
+		// of what earlier watches recorded, not a replacement for it.
+		item.WatchedSeconds += update.WatchedSeconds
+	} else if update.WatchedSeconds > item.WatchedSeconds {
 		item.WatchedSeconds = update.WatchedSeconds
 	}
 	if update.Watched != nil {

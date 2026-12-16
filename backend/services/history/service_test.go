@@ -627,8 +627,10 @@ func TestUpdatePlaybackProgressLiveAccumulatesWithoutWatchedHistoryOrScrobble(t 
 	scrobbler := newCaptureRealTimeScrobbler()
 	svc.SetTraktRealTimeScrobbler(scrobbler)
 
+	start := time.Now().UTC().Add(-time.Minute)
 	live := func(position float64) models.PlaybackProgressUpdate {
 		return models.PlaybackProgressUpdate{
+			Timestamp:   start.Add(time.Duration(position) * time.Second),
 			MediaType:   "live",
 			ItemID:      "channel:news",
 			MovieName:   "News Channel",
@@ -641,15 +643,16 @@ func TestUpdatePlaybackProgressLiveAccumulatesWithoutWatchedHistoryOrScrobble(t 
 	if _, err := svc.UpdatePlaybackProgress("user", live(30)); err != nil {
 		t.Fatalf("UpdatePlaybackProgress(30) error = %v", err)
 	}
-	progress, err := svc.UpdatePlaybackProgress("user", live(95))
+	progress, err := svc.UpdatePlaybackProgress("user", live(85))
 	if err != nil {
-		t.Fatalf("UpdatePlaybackProgress(95) error = %v", err)
+		t.Fatalf("UpdatePlaybackProgress(85) error = %v", err)
 	}
 	if progress.MediaType != "live" {
 		t.Fatalf("MediaType = %q, want live", progress.MediaType)
 	}
-	if progress.WatchedSeconds != 95 {
-		t.Fatalf("WatchedSeconds = %.0f, want 95", progress.WatchedSeconds)
+	// Live time is the wall clock between heartbeats (30 s → 55 s apart, under the gap limit).
+	if progress.WatchedSeconds != 55 {
+		t.Fatalf("WatchedSeconds = %.0f, want 55", progress.WatchedSeconds)
 	}
 
 	historyItems, err := svc.ListWatchHistory("user")
