@@ -266,6 +266,7 @@ type BaseItemDto struct {
 	PlayAccess              string                              `json:"PlayAccess,omitempty"`
 	ProductionYear          *int                                `json:"ProductionYear,omitempty"`
 	IndexNumber             *int                                `json:"IndexNumber,omitempty"`
+	IndexNumberEnd          *int                                `json:"IndexNumberEnd,omitempty"`
 	ParentIndexNumber       *int                                `json:"ParentIndexNumber,omitempty"`
 	ProviderIDs             map[string]string                   `json:"ProviderIds,omitempty"`
 	IsFolder                *bool                               `json:"IsFolder,omitempty"`

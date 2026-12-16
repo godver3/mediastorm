@@ -26,6 +26,11 @@ type playSession struct {
 	Live          bool
 	ReleaseKey    string // a release the user picked as version ("" = automatic)
 	PresetID      string // a quality preset the user picked as version ("" = the profile's)
+	// localFile is the file of a local title that plays (one of its
+	// versions); alsoHeldMarked: the later episodes it holds were marked
+	// watched.
+	localFile      string
+	alsoHeldMarked bool
 	// rankGen is mediastorm's ranking generation the stream was chosen
 	// under; after a ranking settings or preset change it is not reused.
 	rankGen uint64

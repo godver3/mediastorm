@@ -388,7 +388,11 @@ func (s *Server) handleItem(w http.ResponseWriter, r *http.Request) {
 		if v := requestedVersion(r); v != "" && v == s.findReleasesID(p, item.ID) && s.releaseVersionCount() > 0 {
 			s.releasesFor(p, item.ID, ref)
 		}
-		s.itemVersions(p, &item, ref)
+		if ref.Kind == refLocal {
+			s.localVersions(r.Context(), p, &item, ref)
+		} else {
+			s.itemVersions(p, &item, ref)
+		}
 	}
 	items := []dto.BaseItemDto{item}
 	s.withTimers(r.Context(), p, items)

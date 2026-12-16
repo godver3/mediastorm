@@ -104,9 +104,11 @@ func newReleaseCache() *releaseCache {
 // versionItem maps a release version ID to its item. Jellyfin clients treat
 // versions as items of their own: jellyfin-web and Android TV load the
 // selected version with GET /Items/{versionId} and then play, report and
-// fetch images under that ID (see versionAliases). Version IDs are HMACs per
-// profile, device and item, so the map needs no profile scope, and
-// token-less media requests can use it.
+// fetch images under that ID (see versionAliases). Release version IDs are
+// HMACs per profile, device and item; a local title's versions are its files
+// (deriveID(refLocal, file ID)), and playing one checks the caller's access to
+// the file. So the map needs no profile scope, and token-less media requests
+// can use it.
 func (s *Server) versionItem(id string) (string, bool) {
 	s.releases.mu.Lock()
 	defer s.releases.mu.Unlock()

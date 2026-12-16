@@ -389,9 +389,32 @@ func namePrefix(item models.LocalMediaItem) string {
 // without a season counts only where the season is not itself a guess from
 // the name: season 0/1, or one its folder names.
 func fileHoldsEpisode(item models.LocalMediaItem, episode int) bool {
+	return episode > item.EpisodeNumber && episode <= episodeRunEnd(item)
+}
+
+// episodeNumberEnd is the last episode a show's file holds when it holds
+// several, else 0.
+func episodeNumberEnd(item models.LocalMediaItem) int {
+	if item.EpisodeNumber <= 0 {
+		return 0
+	}
+	if end := episodeRunEnd(item); end > item.EpisodeNumber {
+		return end
+	}
+	return 0
+}
+
+// episodeRunEnd is the last episode of the run a file's name spells out (see
+// fileHoldsEpisode), or 0 when it holds one episode.
+func episodeRunEnd(item models.LocalMediaItem) int {
+	runs := multiEpisodeToken.FindAllStringSubmatchIndex(item.FileName, -1)
+	if len(runs) == 0 {
+		return 0
+	}
+	end := 0
 	named := seasonEpisodeToken.MatchString(item.FileName)
 	first := firstEpisodeIndex(item)
-	for _, m := range multiEpisodeToken.FindAllStringSubmatchIndex(item.FileName, -1) {
+	for _, m := range runs {
 		group := func(i int) string {
 			if m[2*i] < 0 {
 				return ""
@@ -404,7 +427,7 @@ func fileHoldsEpisode(item models.LocalMediaItem, episode int) bool {
 		}
 		rest := digitRuns.FindAllString(group(3), -1)
 		last, err := strconv.Atoi(rest[len(rest)-1])
-		if err != nil || last <= start || last-start > 3 || episode <= start || episode > last {
+		if err != nil || last <= start || last-start > 3 || last <= end {
 			continue
 		}
 		if group(1) != "" {
@@ -416,9 +439,9 @@ func fileHoldsEpisode(item models.LocalMediaItem, episode int) bool {
 		} else if item.SeasonNumber > 1 && !folderNamesSeason(item, item.SeasonNumber) {
 			continue
 		}
-		return true
+		end = last
 	}
-	return false
+	return end
 }
 
 // folderNamesSeason reports whether the file's folder is that season's ("Season 05").
