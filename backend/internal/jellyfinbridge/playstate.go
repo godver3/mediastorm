@@ -155,6 +155,7 @@ func (s *Server) seriesPlayState(u *userState, series seriesRef, data *dto.UserI
 			s.seriesCounts.Delete(key)
 			return
 		}
+		s.noteSeasons(series, details)
 		total, unplayed := 0, 0
 		for _, sn := range details.Seasons {
 			if sn.Number == 0 {

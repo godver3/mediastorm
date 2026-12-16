@@ -15,6 +15,31 @@ import (
 	"novastream/models"
 )
 
+// maxSeasonTallies bounds the season counts kept; they start over beyond it.
+const maxSeasonTallies = 50_000
+
+// noteSeasons keeps how many seasons a series has, so that lists can tell
+// without asking the metadata services for every series.
+func (s *Server) noteSeasons(series seriesRef, details *models.SeriesDetails) {
+	if series.Ordering != "" || series.GUID == "" {
+		return // other orderings number other seasons
+	}
+	seasons := 0
+	for _, season := range details.Seasons {
+		if len(airedEpisodes(season.Episodes)) > 0 {
+			seasons++
+		}
+	}
+	if seasons == 0 {
+		s.seasons.Delete(series.GUID)
+		return
+	}
+	if _, known := s.seasons.Swap(series.GUID, seasons); !known && s.seasonCount.Add(1) > maxSeasonTallies {
+		s.seasons.Clear()
+		s.seasonCount.Store(0)
+	}
+}
+
 // refreshSeries fills in artwork/name from fetched series details.
 func (s *Server) refreshSeries(series seriesRef, title models.Title) seriesRef {
 	rich := titleFromMetadata(title)

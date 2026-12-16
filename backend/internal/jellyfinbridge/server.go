@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -96,6 +97,7 @@ type Server struct {
 	// stopped holds items stopped from Active Streams (profile|item -> time).
 	stopped      sync.Map
 	seriesCounts sync.Map // profile|series GUID -> seriesCount
+	seasons      sync.Map // series GUID -> seasons with aired episodes (int)
 	states       userStateCache
 	proxies      []*net.IPNet
 	// capabilities holds what each token's client reported with
@@ -108,6 +110,9 @@ type Server struct {
 
 	httpSrv *http.Server
 	udp     *discoveryResponder
+
+	// seasonCount is about how many entries seasons holds.
+	seasonCount atomic.Int64
 
 	mu      sync.Mutex
 	started bool
