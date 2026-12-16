@@ -118,9 +118,14 @@ func (h *MetadataHandler) forYouList(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parseLimitOffset(r)
 	kept = paginateTrendingItems(kept, offset, limit)
 	enrichTrendingRatings(kept, service)
+	// Discovery candidates rarely sit in another shelf's cache, so fetch the
+	// missing logos/backdrops like Recommended For You does. The cards phase
+	// stays cache-only and asks the client to come back for artwork.
+	deferArtwork := parseShelfLoadOptions(r).DeferArtwork || strings.EqualFold(r.URL.Query().Get("shelfPhase"), "cards")
+	enrichPersonalizedArtwork(ctx, kept, service, deferArtwork)
 
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(DiscoverNewResponse{Items: kept, Total: total})
+	_ = json.NewEncoder(w).Encode(DiscoverNewResponse{Items: kept, Total: total, MetadataPending: deferArtwork})
 }
 
 // becauseYouWatchedItems ranks TMDB's recommendations for the seed ahead of
