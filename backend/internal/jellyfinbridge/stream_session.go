@@ -245,14 +245,20 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
+	absolute := parseIntDefault(pathVar(r, "index"), -1)
+	want := strings.ToLower(pathVar(r, "fmt"))
 	sess.mu.Lock()
 	status := sess.status
+	file, external := sess.subtitleFiles[absolute]
 	sess.mu.Unlock()
+	if external {
+		serveSubtitleFile(w, file, want)
+		return
+	}
 	if status == nil || status.StreamPath == "" || s.deps.Handlers.SubtitleStart == nil {
 		writeError(w, http.StatusNotFound, "Subtitles not available")
 		return
 	}
-	absolute := parseIntDefault(pathVar(r, "index"), -1)
 	relative := -1
 	bitmap, pgs := false, false
 	for i, track := range status.SubtitleTracks {
@@ -271,13 +277,12 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 	// Stream.vtt, Stream.srt and Stream.js (jellyfin-web's JSON cues) come
 	// from a WebVTT extraction, Stream.ass/.ssa keep the track's own format,
 	// Stream.sup is a PGS track copied out as it is.
-	format, file := "vtt", "subtitles.vtt"
-	want := strings.ToLower(pathVar(r, "fmt"))
+	format, name := "vtt", "subtitles.vtt"
 	switch {
 	case want == "ass" || want == "ssa":
-		format, file = "ass", "subtitles.ass"
+		format, name = "ass", "subtitles.ass"
 	case want == "sup":
-		format, file = "sup", "subtitles.sup"
+		format, name = "sup", "subtitles.sup"
 	}
 	// A .sup file holds PGS only; other picture tracks (VobSub, DVB) have no
 	// format here.
@@ -327,7 +332,7 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	vars := map[string]string{"sessionID": started.SessionID}
-	target := "/api/video/subtitles/" + started.SessionID + "/" + file
+	target := "/api/video/subtitles/" + started.SessionID + "/" + name
 	if want != "js" && want != "srt" && !trickle.started {
 		forward(w, r, p, s.deps.Handlers.SubtitleServe, target, vars)
 		return
@@ -348,13 +353,19 @@ func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 	var body []byte
 	switch want {
 	case "js":
-		body, _ = json.Marshal(subtitleTrackInfo{TrackEvents: vttTrackEvents(rec.Body.String())})
+		body = subtitleJSON(rec.Body.String())
 	case "srt":
 		body = []byte(vttToSRT(rec.Body.String()))
 	default:
 		body = rec.Body.Bytes()
 	}
 	trickle.finish(body)
+}
+
+// subtitleJSON is a track as jellyfin-web's JSON cues.
+func subtitleJSON(vtt string) []byte {
+	body, _ := json.Marshal(subtitleTrackInfo{TrackEvents: vttTrackEvents(vtt)})
+	return body
 }
 
 // subtitleTrickleAfter is how long a subtitle request waits for the
@@ -383,6 +394,8 @@ func (t *subtitleTrickle) contentType() string {
 		return "application/json; charset=utf-8"
 	case "srt":
 		return "application/x-subrip; charset=utf-8"
+	case "ass", "ssa":
+		return "text/x-ssa; charset=utf-8"
 	}
 	return "text/vtt; charset=utf-8"
 }
