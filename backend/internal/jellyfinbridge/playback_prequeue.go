@@ -337,12 +337,13 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 				// on the server: nothing to extract and wait for.
 				st.DeliveryMethod = "Embed"
 			case !st.IsTextSubtitleStream:
-				// mediastorm cannot burn subtitles in. A picture track goes
-				// to a player that takes it embedded (direct play, above),
-				// PGS also as a .sup file to one that renders it (jellyfin-web
-				// draws it on a canvas); for anything else it is dropped
-				// rather than promised as Encode, which makes Android TV
-				// restart playback for nothing.
+				// Jellyfin's clients do not ask for a subtitle burned in
+				// (BurnSubtitle on the stream URL), so it is not offered as
+				// Encode. A picture track goes to a player that takes it
+				// embedded (direct play, above), PGS also as a .sup file to
+				// one that renders it (jellyfin-web draws it on a canvas);
+				// otherwise it is dropped rather than promised as Encode,
+				// which makes Android TV restart playback for nothing.
 				if (codec == "hdmv_pgs_subtitle" || codec == "pgssub") && profile.subtitleMethod(codec, "External", "") {
 					st.Codec = "pgssub"
 					st.DeliveryMethod = "External"

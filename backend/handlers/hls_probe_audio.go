@@ -196,7 +196,12 @@ func (m *HLSManager) parseUnifiedProbeOutput(output []byte) (*UnifiedProbeResult
 				IsForced:  isForced,
 				IsDefault: isDefault,
 				IsBitmap:  isBitmap,
+				Width:     stream.Width,
+				Height:    stream.Height,
 			})
+			if pid, err := strconv.ParseInt(strings.TrimSpace(stream.ID), 0, 32); err == nil && pid > 0 && result.MPEGTS {
+				result.SubtitleStreams[len(result.SubtitleStreams)-1].Map = fmt.Sprintf("0:i:%d", pid)
+			}
 		}
 	}
 

@@ -184,4 +184,8 @@ type transcodeRun struct {
 	completionTime                        time.Duration
 	hdrMetadataWasDisabled                bool
 	ret0                                  error
+
+	// burn is the picture subtitle drawn into the video, decided with the
+	// input (the -map of the video) and drawn with the video arguments.
+	burn burnPlan
 }

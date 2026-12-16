@@ -35,6 +35,10 @@ type hlsClientCaps struct {
 	// MaxVideoBitrate caps the video bitrate of an encode (bit/s, from the
 	// client's MaxStreamingBitrate).
 	MaxVideoBitrate int64 `json:"maxVideoBitrate,omitempty"`
+	// BurnSubtitle is the picture subtitle (ffprobe stream index) to draw into
+	// the video, 0 for none (stream 0 is a video stream in practice). It takes
+	// an encode; a text subtitle is never drawn.
+	BurnSubtitle int `json:"burnSubtitle,omitempty"`
 }
 
 func splitCodecs(list string) []string {
@@ -228,7 +232,8 @@ func (s *Server) clientCapsFor(sess *playSession, status *playback.PrequeueStatu
 	cfg := s.settings()
 	forceVideo, forceAudio := cfg.VideoCopyOnly(), cfg.AudioCopyOnly()
 	bitrate := videoBitrateCap(bitrateStep(opts.maxBitrate))
-	if !forceVideo && !forceAudio && !opts.noAudioCopy && bitrate == 0 {
+	burn := burnableSubtitle(sess, status, opts.burn, forceVideo)
+	if !forceVideo && !forceAudio && !opts.noAudioCopy && bitrate == 0 && burn == 0 {
 		if failed {
 			return `{"noVideoCopy":true}`
 		}
@@ -253,12 +258,38 @@ func (s *Server) clientCapsFor(sess *playSession, status *playback.PrequeueStatu
 		// AAC too: the audio is converted, not just kept to AAC.
 		copied.TSAudio, copied.FMP4Audio, copied.NoAudioCopy = nil, nil, true
 	}
-	copied.MaxVideoBitrate = bitrate
+	copied.MaxVideoBitrate, copied.BurnSubtitle = bitrate, burn
 	raw, err := json.Marshal(copied)
 	if err != nil {
 		return ""
 	}
 	return string(raw)
+}
+
+// burnableSubtitle is the picture subtitle of the playing file a stream asked
+// to have drawn into the video, 0 when there is none to draw: the index is no
+// picture subtitle of the file, or video is only copied.
+func burnableSubtitle(sess *playSession, status *playback.PrequeueStatusResponse, index int, copyOnly bool) int {
+	if index <= 0 {
+		return 0
+	}
+	bitmap := false
+	if status != nil {
+		for _, track := range status.SubtitleTracks {
+			if subtitleTrackIndex(track) == index {
+				bitmap = track.IsBitmap
+			}
+		}
+	}
+	switch {
+	case !bitmap:
+		log.Printf("[jellyfin-bridge] %s: subtitle %d is not drawn into the video: no picture subtitle of the file", sess.ItemID, index)
+	case copyOnly:
+		log.Printf("[jellyfin-bridge] %s: subtitle %d is not drawn into the video: video transcoding is disabled", sess.ItemID, index)
+	default:
+		return index
+	}
+	return 0
 }
 
 // copyFailureTTL is how long a failed stream copy makes the same profile,
