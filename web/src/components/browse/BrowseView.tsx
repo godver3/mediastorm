@@ -63,13 +63,9 @@ export function entrySubtitle(e: BrowseEntry): string {
 export function entryBadge(e: BrowseEntry): ReactNode {
   if (e.rank) return `#${e.rank}`;
   const t = e.title;
-  if (
-    t.mediaType !== 'movie' &&
-    t.unwatchedCount &&
-    t.unwatchedCount > 0 &&
-    t.watchState !== 'none'
-  )
-    return `${t.unwatchedCount} new`;
+  // Same count badge as Home's watchlist cards (home.ts watchlistCard).
+  if (t.mediaType !== 'movie' && t.unwatchedCount && t.unwatchedCount > 0)
+    return String(t.unwatchedCount);
   if (t.watchState === 'partial') return 'In progress';
   if (t.availability === 'unreleased' || t.status === 'unreleased') return 'Coming soon';
   return undefined;

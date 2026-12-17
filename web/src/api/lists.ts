@@ -473,6 +473,9 @@ export async function browsePage(
       ...optionsQuery(list, options),
       limit,
       offset,
+      // Ask the server to look up episode totals it hasn't cached yet, as the native apps do,
+      // so series on discovery lists carry their unwatched count.
+      includeUnwatchedCounts: 'true',
       ...(hideWatched && list.kind !== 'watchlist' ? { hideWatched: 'true' } : {}),
     },
     signal,
