@@ -16,6 +16,101 @@
   --radius: 14px;
 }
 
+:root[data-ui-mode='plex'] {
+  --bg: #111214;
+  --bg-elevated: #191a1c;
+  --bg-tertiary: #222325;
+  --bg-hover: #2b2c2e;
+  --border: #303133;
+  --text: #f5f5f5;
+  --text-secondary: #b6b7b9;
+  --text-faint: #858689;
+  --tint-rgb: 255 255 255;
+  --shadow-color: rgb(0 0 0 / 0.65);
+  --surface: rgb(var(--tint-rgb) / 0.045);
+  --surface-strong: rgb(var(--tint-rgb) / 0.08);
+  --surface-glass: var(--bg-elevated);
+  --line: rgb(var(--tint-rgb) / 0.09);
+  --line-strong: rgb(var(--tint-rgb) / 0.16);
+  --radius: 8px;
+  color-scheme: dark;
+}
+
+:root[data-ui-mode='plex'] body {
+  background: var(--bg);
+}
+
+:root[data-ui-mode='plex'] [data-app-sidebar] {
+  width: 72px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elevated);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-ui-mode='plex'] [data-app-sidebar] nav {
+  padding-inline: 8px;
+}
+
+:root[data-ui-mode='plex'] [data-app-sidebar] [data-app-nav-item] {
+  justify-content: center;
+  padding-inline: 0;
+  border-radius: 8px;
+}
+
+:root[data-ui-mode='plex'] [data-app-sidebar] [data-app-nav-item][data-status='active'] {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
+
+:root[data-ui-mode='plex'] [data-app-sidebar] [data-plex-label] {
+  display: none;
+}
+
+:root[data-ui-mode='plex'] [data-app-sidebar] [data-plex-brand-logo] {
+  max-width: 40px;
+}
+
+:root[data-ui-mode='plex'] [data-app-header] {
+  height: 52px;
+  background: var(--bg-elevated);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-ui-mode='plex'] [data-plex-hide] {
+  display: none;
+}
+
+:root[data-ui-mode='plex'] [data-media-shelf] {
+  padding-block: 8px;
+}
+
+:root[data-ui-mode='plex'] [data-media-shelf] > div:first-child {
+  margin-bottom: 4px;
+}
+
+:root[data-ui-mode='plex'] [data-media-shelf] h2 {
+  font-size: 1rem;
+}
+
+:root[data-ui-mode='plex'] [data-media-scroller] {
+  gap: 12px;
+  padding-block: 4px;
+}
+
+:root[data-ui-mode='plex'] [data-media-card='poster'] {
+  width: 124px;
+}
+
+:root[data-ui-mode='plex'] [data-media-card='landscape'] {
+  width: 240px;
+}
+
+:root[data-ui-mode='plex'] [data-media-card] > div:first-child {
+  border-radius: 6px;
+}
+
 /* Heroes (home carousel, details) stay a dark "cinema" band on light themes:
    fading art into a near-white --bg washes it out. Repaint the base tokens dark
    and recompute the derived ones (they resolve where declared, at :root). */

@@ -42,7 +42,7 @@ export function Shelf({ title, action, children, className }: ShelfProps) {
   };
 
   return (
-    <section className={cn('group/shelf relative py-3', className)}>
+    <section data-media-shelf className={cn('group/shelf relative py-3', className)}>
       <div className="mb-3 flex items-baseline justify-between gap-4 px-4 sm:px-6 lg:px-10">
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         {action}
@@ -51,6 +51,7 @@ export function Shelf({ title, action, children, className }: ShelfProps) {
         <div
           ref={scroller}
           onScroll={update}
+          data-media-scroller
           className="no-scrollbar flex snap-x gap-4 overflow-x-auto scroll-px-4 px-4 py-2 sm:scroll-px-6 sm:px-6 lg:scroll-px-10 lg:px-10"
         >
           {children}

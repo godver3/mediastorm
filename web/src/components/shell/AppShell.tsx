@@ -29,6 +29,7 @@ export function AppShell() {
       {/* The column (and its glass background) stretches to the full page height;
           the nav inside sticks to the viewport while the page scrolls. */}
       <aside
+        data-app-sidebar
         className={cn(
           'glass relative z-30 hidden shrink-0 self-stretch border-y-0 border-l-0 transition-[width] duration-200 lg:block',
           collapsed ? 'w-[72px]' : 'w-[232px]',
@@ -53,7 +54,10 @@ export function AppShell() {
       </RadixDialog.Root>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="glass sticky top-0 z-20 flex h-16 items-center gap-3 border-x-0 border-t-0 px-3 sm:px-6">
+        <header
+          data-app-header
+          className="glass sticky top-0 z-20 flex h-16 items-center gap-3 border-x-0 border-t-0 px-3 sm:px-6"
+        >
           <IconButton
             icon="menu"
             label="Open navigation"
@@ -64,6 +68,7 @@ export function AppShell() {
             icon="sidebar"
             label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="max-lg:hidden"
+            data-plex-hide
             onClick={() => setCollapsed((c) => !c)}
           />
           <div className="lg:hidden max-sm:hidden">
