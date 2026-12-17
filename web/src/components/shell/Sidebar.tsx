@@ -20,6 +20,8 @@ function NavLink({
       onClick={onNavigate}
       activeOptions={{ exact: item.to === '/' }}
       title={collapsed ? item.label : undefined}
+      aria-label={item.label}
+      data-app-nav-item
       className={cn(
         'group flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition',
         'hover:bg-surface hover:text-fg',
@@ -28,7 +30,11 @@ function NavLink({
       )}
     >
       <Icon name={item.icon} size={20} />
-      {!collapsed && <span className="truncate">{item.label}</span>}
+      {!collapsed && (
+        <span data-plex-label className="truncate">
+          {item.label}
+        </span>
+      )}
     </Link>
   );
 }
@@ -57,6 +63,7 @@ export function Brand({ collapsed }: { collapsed?: boolean }) {
         <img
           src={logoUrl}
           alt={APP_NAME}
+          data-plex-brand-logo
           className="h-9 max-w-[180px] object-contain object-left"
         />
       </div>
@@ -65,7 +72,11 @@ export function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
     <div className={cn('flex items-center gap-2.5 px-2', collapsed && 'justify-center px-0')}>
       <BrandMark iconUrl={iconUrl} />
-      {!collapsed && <span className="text-[15px] font-semibold tracking-tight">{APP_NAME}</span>}
+      {!collapsed && (
+        <span data-plex-label className="text-[15px] font-semibold tracking-tight">
+          {APP_NAME}
+        </span>
+      )}
     </div>
   );
 }

@@ -21,17 +21,25 @@ function CardShell({
   onClick,
   className,
   label,
+  mediaCard,
   children,
 }: {
   href?: string;
   onClick?: MouseEventHandler<HTMLElement>;
   className: string;
   label: string;
+  mediaCard: 'landscape' | 'poster';
   children: ReactNode;
 }) {
   if (href) {
     return (
-      <a href={href} onClick={onClick} className={className} aria-label={label}>
+      <a
+        href={href}
+        onClick={onClick}
+        className={className}
+        aria-label={label}
+        data-media-card={mediaCard}
+      >
         {children}
       </a>
     );
@@ -42,6 +50,7 @@ function CardShell({
       onClick={onClick}
       className={cn(className, 'text-left cursor-pointer')}
       aria-label={label}
+      data-media-card={mediaCard}
     >
       {children}
     </button>
@@ -61,6 +70,7 @@ function Card({
       href={href}
       onClick={onClick}
       label={title}
+      mediaCard={aspect === 'aspect-video' ? 'landscape' : 'poster'}
       className={cn('group/card block shrink-0 snap-start outline-none', width, className)}
     >
       <div

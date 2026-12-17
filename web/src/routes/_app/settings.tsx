@@ -41,7 +41,15 @@ import {
   type SectionProps,
 } from '@/components/settings/MoreSections';
 import { cn } from '@/lib/cn';
-import { THEMES, applyAccent, applyTheme, currentAccent, getTheme, normalizeHex } from '@/lib/theme';
+import {
+  THEMES,
+  applyAccent,
+  applyTheme,
+  currentAccent,
+  getTheme,
+  normalizeHex,
+} from '@/lib/theme';
+import { applyUiMode, getUiMode } from '@/lib/uiMode';
 
 type Section = 'playback' | 'filtering' | 'appearance' | 'menu' | 'home' | 'calendar' | 'profile';
 const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
@@ -275,6 +283,7 @@ function AppearanceSection({ data, update }: SectionProps) {
   const current = normalizeHex(getPath<string>(data, 'display.appearance.accentColor'));
   const [custom, setCustom] = useState(() => current ?? currentAccent());
   const [theme, setTheme] = useState(getTheme);
+  const [plexMode, setPlexMode] = useState(() => getUiMode() === 'plex');
   const badges = getPath<string[]>(data, 'display.badgeVisibility') ?? [];
   const setAccent = (hex: string) => {
     applyAccent(hex);
@@ -283,6 +292,17 @@ function AppearanceSection({ data, update }: SectionProps) {
   };
   return (
     <div className="flex flex-col gap-6">
+      <SettingsCard title="Layout">
+        <ToggleRow
+          label="Plex-inspired layout"
+          description="Use a darker, more compact navigation rail and media shelves."
+          checked={plexMode}
+          onChange={(enabled) => {
+            setPlexMode(enabled);
+            applyUiMode(enabled ? 'plex' : 'default');
+          }}
+        />
+      </SettingsCard>
       <SettingsCard
         title="Theme"
         description="Saved in this browser and shared with the admin and account pages."
