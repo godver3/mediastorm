@@ -260,7 +260,8 @@ func (rh *rarProcessor) analyzeRarWithStreamingProgressive(ctx context.Context, 
 		return nil, NewNonRetryableError("no RAR volumes indexed", nil)
 	}
 
-	// Aggregate files from indexed volumes
+	// Aggregate files from indexed volumes, sized by the headers' data sizes.
+	useHeaderPackedSizes(volumes)
 	aggregatedFiles := rarlist.AggregateFiles(volumes)
 
 	if len(aggregatedFiles) == 0 {
