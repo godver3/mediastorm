@@ -4984,12 +4984,55 @@
       return episodes;
     }
 
+    // Shuffle Show / Shuffle Season from the details page: ?shuffle=all or
+    // ?shuffle=<season number>, with ?shuffleId= naming this shuffle run. Next
+    // Episode picks a random aired episode of the pool not yet played in the run
+    // (native MobileDetailsModel.shuffle(season:)). The run's played list lives in
+    // sessionStorage so it survives in-place episode switches and reloads.
+    function shuffleScope() {
+      const raw = routeParam('shuffle');
+      if (!raw) return null;
+      if (raw === 'all') return { all: true };
+      const season = Number(raw);
+      return Number.isFinite(season) ? { all: false, season } : null;
+    }
+
+    function shufflePlayedKey() {
+      return `mediastorm.shuffle.${routeParam('shuffleId') || routeParam('titleId') || 'run'}`;
+    }
+
+    function readShufflePlayed() {
+      try {
+        const list = JSON.parse(sessionStorage.getItem(shufflePlayedKey()) || '[]');
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function findShuffledEpisode(episodes, scope, currentSeason, currentEpisode) {
+      const code = (s, e) => `${s}:${e}`;
+      const played = new Set(readShufflePlayed());
+      played.add(code(currentSeason, currentEpisode));
+      try {
+        sessionStorage.setItem(shufflePlayedKey(), JSON.stringify([...played]));
+      } catch {}
+      const pool = episodes.filter((episode) =>
+        (scope.all ? episode.seasonNumber > 0 : episode.seasonNumber === scope.season)
+        && isEpisodeReleased(episode)
+        && !played.has(code(episode.seasonNumber, episode.episodeNumber)));
+      if (!pool.length) return null;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
     function findNextEpisode(details) {
       const episodes = flattenSeriesEpisodes(details);
       if (!episodes.length) return null;
       const currentSeason = Number(playbackMeta.seasonNumber);
       const currentEpisode = Number(playbackMeta.episodeNumber);
       if (!Number.isFinite(currentSeason) || !Number.isFinite(currentEpisode)) return null;
+      const scope = shuffleScope();
+      if (scope) return findShuffledEpisode(episodes, scope, currentSeason, currentEpisode);
       const currentIndex = episodes.findIndex(
         (episode) => episode.seasonNumber === currentSeason && episode.episodeNumber === currentEpisode,
       );

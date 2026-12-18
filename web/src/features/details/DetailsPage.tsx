@@ -37,7 +37,7 @@ import type { StartPoint } from '@/lib/playback';
 import { CastRow } from './CastRow';
 import { DetailsHero } from './DetailsHero';
 import { EpisodeList } from './EpisodeList';
-import { airedRegularEpisodes, orderedSeasons, watchState } from './format';
+import { airedRegularEpisodes, isUnaired, orderedSeasons, watchState } from './format';
 import { ListsDialog } from './ListsDialog';
 import { MoreMenu } from './MoreMenu';
 import { QualityPresetDialog } from './QualityPresetDialog';
@@ -254,6 +254,23 @@ export function DetailsPage({ search }: { search: DetailsSearch }) {
           }),
     });
 
+  /** Shuffle Show / Season (native shuffle(season:)): a random aired episode from the start. */
+  const shuffleSeason = seasons.find((s) => s.number === selectedSeason);
+  const shuffle = (scope: 'show' | 'season') => {
+    const pool = (
+      scope === 'season' && shuffleSeason ? [shuffleSeason] : seasons.filter((s) => s.number > 0)
+    )
+      .flatMap((s) => s.episodes)
+      .filter((e) => !isUnaired(e.airedDate));
+    const first = pool[Math.floor(Math.random() * pool.length)];
+    if (!first) return;
+    void play({
+      title: info,
+      episode: playEpisode(first),
+      shuffle: scope === 'season' && shuffleSeason ? shuffleSeason.number : 'all',
+    });
+  };
+
   /** A pick outside Play: ask Resume / Start over when there is a resume point (native). */
   const pickThenAsk = (pick: Omit<PendingPick, 'resumeAt'>) => {
     const resumeAt = pick.episode ? resumeStart(pick.episode.resume) : primaryStart;
@@ -441,6 +458,12 @@ export function DetailsPage({ search }: { search: DetailsSearch }) {
         }
         orderings={isMovie ? undefined : bundle?.seriesDetails?.availableOrderings}
         activeOrdering={d.pickedOrdering ?? bundle?.seriesDetails?.activeOrdering}
+        onShuffle={isMovie || seasons.length === 0 ? undefined : shuffle}
+        shuffleSeasonLabel={
+          shuffleSeason &&
+          (shuffleSeason.name ||
+            (shuffleSeason.number === 0 ? 'Specials' : `Season ${shuffleSeason.number}`))
+        }
         onPickOrdering={(type) => {
           const current = d.pickedOrdering ?? bundle?.seriesDetails?.activeOrdering;
           if (type === current) return;

@@ -8,7 +8,7 @@ const itemClass =
 
 /**
  * The details page's More Options (native DetailsView+More moreMenu): Hide
- * from this profile / Unhide, and, for series with several, the episode order
+ * from this profile / Unhide, Shuffle Show / Season for series, and, for series with several, the episode order
  * (DetailsView+Ordering).
  */
 export function MoreMenu({
@@ -18,6 +18,8 @@ export function MoreMenu({
   orderings,
   activeOrdering,
   onPickOrdering,
+  shuffleSeasonLabel,
+  onShuffle,
 }: {
   hidden: boolean;
   onToggleHidden: () => void;
@@ -25,6 +27,9 @@ export function MoreMenu({
   orderings?: SeriesOrdering[];
   activeOrdering?: string;
   onPickOrdering: (type: string) => void;
+  /** Series: Shuffle Show / Shuffle <season> (native shuffle(season:)). */
+  shuffleSeasonLabel?: string;
+  onShuffle?: (scope: 'show' | 'season') => void;
 }) {
   const offersOrderings = (orderings?.length ?? 0) > 1;
   const active =
@@ -55,6 +60,21 @@ export function MoreMenu({
             <Icon name={hidden ? 'eye' : 'eyeOff'} size={18} />
             {hidden ? 'Unhide' : 'Hide from this profile'}
           </Menu.Item>
+          {onShuffle && (
+            <>
+              <Menu.Separator className="my-1 h-px bg-line" />
+              <Menu.Item className={itemClass} onSelect={() => onShuffle('show')}>
+                <Icon name="shuffle" size={18} />
+                Shuffle Show
+              </Menu.Item>
+              {shuffleSeasonLabel && (
+                <Menu.Item className={itemClass} onSelect={() => onShuffle('season')}>
+                  <Icon name="shuffle" size={18} />
+                  Shuffle {shuffleSeasonLabel}
+                </Menu.Item>
+              )}
+            </>
+          )}
           {offersOrderings && (
             <>
               <Menu.Separator className="my-1 h-px bg-line" />

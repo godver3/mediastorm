@@ -55,6 +55,11 @@ export interface PlayRequest {
   qualityPreset?: string;
   /** "Stream instead": the server must not answer with a local library copy. */
   noLibraryCopy?: boolean;
+  /**
+   * Shuffle Show (`'all'`) or Shuffle Season (its number): the player's Next Episode
+   * then picks random aired episodes of that pool (playback.html `?shuffle=`).
+   */
+  shuffle?: 'all' | number;
 }
 
 export interface ResolveProgress {
@@ -215,6 +220,10 @@ export async function resolvePlayback(
     params = vodPlaybackParams(req.title, streamFromPrequeue(status), { ...opts, episode });
   }
   applyTrackOverrides(params, tracks);
+  if (req.shuffle !== undefined) {
+    params.shuffle = String(req.shuffle);
+    params.shuffleId = Math.random().toString(36).slice(2, 10);
+  }
   if (ctx.profileName) params.profileName = ctx.profileName;
   return params;
 }
