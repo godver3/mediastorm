@@ -175,6 +175,12 @@ type ShelfConfig struct {
 	AnimateLogoOnlyOnFocus bool                   `json:"animateLogoOnlyOnFocus,omitempty"` // For collection hubs, animate GIF logos only when focused on TV
 	ShowCollectionTitles   bool                   `json:"showCollectionTitles,omitempty"`   // For collection hubs, show collection card titles
 	ShowCollectionCounts   bool                   `json:"showCollectionCounts,omitempty"`   // For collection hubs, show collection item counts
+	// Top 10 content controls. Empty lists mean "all"; modes are "include" (default) or "exclude".
+	OriginCountries      []string `json:"originCountries,omitempty"`      // ISO 3166-1 alpha-2 codes
+	OriginCountryMode    string   `json:"originCountryMode,omitempty"`    // "include" or "exclude"
+	OriginalLanguages    []string `json:"originalLanguages,omitempty"`    // ISO 639-1 codes
+	OriginalLanguageMode string   `json:"originalLanguageMode,omitempty"` // "include" or "exclude"
+	MovieReleaseFilter   string   `json:"movieReleaseFilter,omitempty"`   // "" / "home" (default), "theatrical", or "any"
 }
 
 // CollectionHubLink represents a configurable card in a collection hub shelf.
@@ -239,6 +245,8 @@ func CloneShelfConfigs(shelves []ShelfConfig) []ShelfConfig {
 	for i, s := range shelves {
 		s.StreamingServices = CloneStreamingServices(s.StreamingServices)
 		s.CollectionItems = CloneCollectionHubItems(s.CollectionItems)
+		s.OriginCountries = append([]string(nil), s.OriginCountries...)
+		s.OriginalLanguages = append([]string(nil), s.OriginalLanguages...)
 		out[i] = s
 	}
 	return out

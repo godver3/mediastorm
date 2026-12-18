@@ -7613,6 +7613,14 @@ function safeProfileColor(c, fallback) {
         if (normalizeOptionalString(profileShelf.tmdbDiscoverQuery) && normalizeOptionalString(profileShelf.tmdbDiscoverQuery) !== normalizeOptionalString(globalShelf.tmdbDiscoverQuery)) return false;
         if (profileShelf.limit !== undefined && normalizeOptionalNumber(profileShelf.limit) !== normalizeOptionalNumber(globalShelf.limit)) return false;
         if (profileShelf.hideUnreleased !== undefined && normalizeOptionalBoolean(profileShelf.hideUnreleased) !== normalizeOptionalBoolean(globalShelf.hideUnreleased)) return false;
+        if (profileShelf.id === 'top-ten') {
+            // Unset profile Top 10 filters inherit the global ones (handlers/topten_filters.go).
+            const sig = topTenFilterSignature(profileShelf).split('|');
+            const globalSig = topTenFilterSignature(globalShelf).split('|');
+            if (sig[0] && (sig[0] !== globalSig[0] || sig[1] !== globalSig[1])) return false;
+            if (sig[2] && (sig[2] !== globalSig[2] || sig[3] !== globalSig[3])) return false;
+            if (profileShelf.movieReleaseFilter && sig[4] !== globalSig[4]) return false;
+        }
         if (normalizeOptionalString(profileShelf.sort) && normalizeOptionalString(profileShelf.sort) !== normalizeOptionalString(globalShelf.sort)) return false;
         if (normalizeOptionalString(profileShelf.traktAccountId) && normalizeOptionalString(profileShelf.traktAccountId) !== normalizeOptionalString(globalShelf.traktAccountId)) return false;
         if (normalizeOptionalString(profileShelf.traktListType) && normalizeOptionalString(profileShelf.traktListType) !== normalizeOptionalString(globalShelf.traktListType)) return false;
@@ -8660,6 +8668,7 @@ function safeProfileColor(c, fallback) {
             const enabledClass = s.enabled ? '' : ' disabled';
             const toggleChecked = s.enabled ? 'checked' : '';
             const isMyUpcoming = s.id === 'my-upcoming';
+            const isTopTen = s.id === 'top-ten';
             const isRecentlyAired = s.id === 'my-recently-aired';
             const isStreamingServices = s.id === 'streaming-services';
             const isSharedActivity = s.id === 'popular-on-server' || s.id === 'recently-watched';
@@ -8671,6 +8680,8 @@ function safeProfileColor(c, fallback) {
             const sourceBadge = isRecentlyAired
                 ? '<span class="shelf-source-badge" title="Sources">'+getCalendarSourceSummary(s)+'</span>'
                 : (isLibrary ? '<span class="shelf-source-badge" title="Selected library">'+getMediaLibraryLabel(s.libraryId || getLegacyShelfLibraryId(s))+'</span>' : '');
+            const topTenSummary = isTopTen ? getTopTenFilterSummary(s) : '';
+            const topTenBadge = topTenSummary ? '<span class="shelf-source-badge" title="Top 10 filters">'+escapeHtml(topTenSummary)+'</span>' : '';
             const sortBadge = isMyUpcoming ? '<span class="shelf-source-badge" title="Sort">'+getMyUpcomingSortLabel(s.sort)+'</span>' : '';
             const streamingBadge = isStreamingServices && Array.isArray(s.streamingServices) && s.streamingServices.length
                 ? '<span class="shelf-source-badge" title="Configured services">'+s.streamingServices.filter(service => service.enabled !== false).length+' services</span>'
@@ -8680,7 +8691,7 @@ function safeProfileColor(c, fallback) {
                 : '';
 
             let actionsHtml = '';
-            if (isCustom || isRecentlyAired || isMyUpcoming || isStreamingServices || isSharedActivity) {
+            if (isCustom || isRecentlyAired || isMyUpcoming || isTopTen || isStreamingServices || isSharedActivity) {
                 // Custom lists can be edited/deleted; configurable built-ins expose scoped settings.
                 const configButton = (handler, title) => '<button class="shelf-edit-btn shelf-config-btn" onclick="'+handler+'" title="'+title+'" aria-label="'+title+'">'+icons.edit+'</button>';
                 actionsHtml = '<div class="shelf-actions">'+
@@ -8688,6 +8699,8 @@ function safeProfileColor(c, fallback) {
                         ? configButton('editCustomShelf(\''+s.id+'\')', 'Configure sources')
                         : isMyUpcoming
                             ? configButton('editCustomShelf(\''+s.id+'\')', 'Configure sort')
+                        : isTopTen
+                            ? configButton('editCustomShelf(\''+s.id+'\')', 'Configure Top 10 content')
                         : isStreamingServices
                             ? configButton('editStreamingServicesShelf(\''+s.id+'\')', 'Configure streaming services')
                         : isSharedActivity
@@ -8702,7 +8715,7 @@ function safeProfileColor(c, fallback) {
             // Use display index (i) for drag reordering, store shelf ID for reference
             return '<div class="shelf-row'+enabledClass+'" data-index="'+i+'" data-id="'+s.id+'">'+
                 '<span class="shelf-handle">☰</span>'+
-                '<span class="shelf-name"><span class="shelf-name-label">'+escapeHtml(s.name || s.id)+ShelfInfo.renderButton(s)+'</span>'+typeLabel+filterBadge+sourceBadge+sortBadge+streamingBadge+collectionBadge+'</span>'+
+                '<span class="shelf-name"><span class="shelf-name-label">'+escapeHtml(s.name || s.id)+ShelfInfo.renderButton(s)+'</span>'+typeLabel+filterBadge+sourceBadge+topTenBadge+sortBadge+streamingBadge+collectionBadge+'</span>'+
                 actionsHtml+
                 '<label class="toggle"><input type="checkbox" '+toggleChecked+' onchange="toggleShelfEnabled(\''+s.id+'\', this.checked)"><span class="toggle-slider"></span></label>'+
             '</div>';
@@ -11287,6 +11300,111 @@ function safeProfileColor(c, fallback) {
     }
 
     // Edit custom/configurable shelf.
+    // Top 10 content controls: origin country / original language include or
+    // exclude lists, and which movie releases count (see handlers/topten_filters.go).
+    function parseTopTenCodes(value) {
+        return Array.from(new Set(String(value || '').split(/[\s,]+/).map(v => v.trim().toUpperCase()).filter(v => /^[A-Z]{2,3}$/.test(v))));
+    }
+
+    function topTenFilterSignature(shelf) {
+        const list = values => (Array.isArray(values) ? values : []).map(v => String(v).toUpperCase()).sort().join(',');
+        return [
+            list(shelf.originCountries), shelf.originCountryMode === 'exclude' ? 'exclude' : 'include',
+            list(shelf.originalLanguages), shelf.originalLanguageMode === 'exclude' ? 'exclude' : 'include',
+            shelf.movieReleaseFilter || 'home',
+        ].join('|');
+    }
+
+    function getTopTenFilterSummary(shelf) {
+        const parts = [];
+        const describe = (codes, mode) => (mode === 'exclude' ? 'not ' : '') + codes.join(', ');
+        if (Array.isArray(shelf.originCountries) && shelf.originCountries.length) parts.push(describe(shelf.originCountries, shelf.originCountryMode));
+        if (Array.isArray(shelf.originalLanguages) && shelf.originalLanguages.length) parts.push(describe(shelf.originalLanguages.map(v => String(v).toLowerCase()), shelf.originalLanguageMode));
+        if (shelf.movieReleaseFilter === 'theatrical') parts.push('incl. in cinemas');
+        if (shelf.movieReleaseFilter === 'any') parts.push('any release');
+        return parts.join(' · ');
+    }
+
+    // When a profile's Top 10 shelf is edited, unset filters inherit the
+    // global shelf's (handlers/topten_filters.go topTenShelfConfig).
+    function inheritedTopTenShelf() {
+        if (editingHomeView !== 'all' || !selectedUserId || !userSettings || !perUserSections.includes('homeShelves.shelves')) return null;
+        return (currentSettings.homeShelves?.shelves || []).find(s => s.id === 'top-ten') || null;
+    }
+
+    function effectiveTopTenShelf(shelf) {
+        const global = inheritedTopTenShelf();
+        if (!global) return shelf;
+        const out = Object.assign({}, shelf);
+        if (!(shelf.originCountries || []).length) { out.originCountries = global.originCountries; out.originCountryMode = global.originCountryMode; }
+        if (!(shelf.originalLanguages || []).length) { out.originalLanguages = global.originalLanguages; out.originalLanguageMode = global.originalLanguageMode; }
+        if (!shelf.movieReleaseFilter) out.movieReleaseFilter = global.movieReleaseFilter;
+        return out;
+    }
+
+    function buildTopTenFilterFields(rawShelf) {
+        const shelf = effectiveTopTenShelf(rawShelf);
+        const inherited = inheritedTopTenShelf();
+        const inheritNote = inherited ? `<div style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Filters this profile does not change are inherited from the global Top 10 shelf${getTopTenFilterSummary(inherited) ? ' (' + escapeHtml(getTopTenFilterSummary(inherited)) + ')' : ''}.</div>` : '';
+        const codes = values => escapeHtml((Array.isArray(values) ? values : []).join(', '));
+        const modeSelect = (id, mode) => `<select id="${id}" class="form-input" style="max-width:130px;">
+                            <option value="include" ${mode !== 'exclude' ? 'selected' : ''}>Only</option>
+                            <option value="exclude" ${mode === 'exclude' ? 'selected' : ''}>Exclude</option>
+                        </select>`;
+        const release = shelf.movieReleaseFilter || 'home';
+        const hint = 'font-size:11px;color:var(--text-secondary);margin-top:4px;';
+        return inheritNote + `
+                    <div style="margin-bottom:12px;">
+                        <label class="form-label" for="editTopTenCountries" style="font-size:12px;margin-bottom:4px;display:block;">Country of origin</label>
+                        <div style="display:flex;gap:8px;">
+                            ${modeSelect('editTopTenCountryMode', shelf.originCountryMode)}
+                            <input type="text" id="editTopTenCountries" class="form-input" placeholder="All countries (e.g. US, GB, KR)" value="${codes(shelf.originCountries)}">
+                        </div>
+                        <div style="${hint}">ISO country codes, comma separated. Leave empty for all.</div>
+                    </div>
+                    <div style="margin-bottom:12px;">
+                        <label class="form-label" for="editTopTenLanguages" style="font-size:12px;margin-bottom:4px;display:block;">Original language</label>
+                        <div style="display:flex;gap:8px;">
+                            ${modeSelect('editTopTenLanguageMode', shelf.originalLanguageMode)}
+                            <input type="text" id="editTopTenLanguages" class="form-input" placeholder="All languages (e.g. en, ko, ja)" value="${codes((shelf.originalLanguages || []).map(v => String(v).toLowerCase()))}">
+                        </div>
+                        <div style="${hint}">ISO 639-1 language codes, comma separated. Leave empty for all.</div>
+                    </div>
+                    <div style="margin-bottom:12px;">
+                        <label class="form-label" for="editTopTenRelease" style="font-size:12px;margin-bottom:4px;display:block;">Movies shown</label>
+                        <select id="editTopTenRelease" class="form-input">
+                            <option value="home" ${release === 'home' ? 'selected' : ''}>Available at home (digital / physical)</option>
+                            <option value="theatrical" ${release === 'theatrical' ? 'selected' : ''}>Available at home or in cinemas</option>
+                            <option value="any" ${release === 'any' ? 'selected' : ''}>Any, including upcoming</option>
+                        </select>
+                        <div style="${hint}">The "Include unreleased movies/shows in lists" display settings still apply: when they hide unreleased titles, only "in cinemas" can add titles beyond home releases.</div>
+                    </div>
+        `;
+    }
+
+    function readTopTenFilterFields(shelf) {
+        const countries = parseTopTenCodes(document.getElementById('editTopTenCountries')?.value);
+        const languages = parseTopTenCodes(document.getElementById('editTopTenLanguages')?.value).map(v => v.toLowerCase());
+        const countryMode = document.getElementById('editTopTenCountryMode')?.value === 'exclude' ? 'exclude' : '';
+        const languageMode = document.getElementById('editTopTenLanguageMode')?.value === 'exclude' ? 'exclude' : '';
+        const release = document.getElementById('editTopTenRelease')?.value || 'home';
+        const assign = (key, value) => { if (value && (!Array.isArray(value) || value.length)) shelf[key] = value; else delete shelf[key]; };
+        assign('originCountries', countries);
+        assign('originCountryMode', countries.length ? countryMode : '');
+        assign('originalLanguages', languages);
+        assign('originalLanguageMode', languages.length ? languageMode : '');
+        assign('movieReleaseFilter', release === 'home' ? '' : release);
+        // Values that match the global shelf stay unset so they keep inheriting.
+        const global = inheritedTopTenShelf();
+        if (global) {
+            const sig = topTenFilterSignature(shelf).split('|');
+            const globalSig = topTenFilterSignature(global).split('|');
+            if (sig[0] === globalSig[0] && sig[1] === globalSig[1]) { delete shelf.originCountries; delete shelf.originCountryMode; }
+            if (sig[2] === globalSig[2] && sig[3] === globalSig[3]) { delete shelf.originalLanguages; delete shelf.originalLanguageMode; }
+            if (sig[4] === globalSig[4]) delete shelf.movieReleaseFilter;
+        }
+    }
+
     function editCustomShelf(shelfId) {
         const shelves = getEditableHomeShelves();
 
@@ -11294,6 +11412,7 @@ function safeProfileColor(c, fallback) {
         if (!shelf) return;
 
         const isMyUpcomingShelf = shelf.id === 'my-upcoming';
+        const isTopTenShelf = shelf.id === 'top-ten';
         const isRecentlyAiredShelf = shelf.id === 'my-recently-aired';
         const isStremioShelf = shelf.type === 'stremio';
         const isTMDBShelf = shelf.type === 'tmdb';
@@ -11376,6 +11495,8 @@ function safeProfileColor(c, fallback) {
                         </select>
                     </div>
         `;
+        } else if (isTopTenShelf) {
+            traktSourceFields = buildTopTenFilterFields(shelf);
         } else if (isRecentlyAiredShelf) {
             traktSourceFields = buildCalendarSourceFields(shelf, 'editShelfCalendar');
         } else if (isStremioShelf) {
@@ -11536,7 +11657,7 @@ function safeProfileColor(c, fallback) {
         `;
         }
 
-        const modalTitle = isMyUpcomingShelf ? 'Configure My Upcoming Shelf' : isRecentlyAiredShelf ? 'Configure Recently Aired Shelf' : 'Configure ' + homeShelfTypeLabel(shelf) + (isProfileCustomList ? ' Shelf' : ' List');
+        const modalTitle = isMyUpcomingShelf ? 'Configure My Upcoming Shelf' : isTopTenShelf ? 'Configure Top 10 Shelf' : isRecentlyAiredShelf ? 'Configure Recently Aired Shelf' : 'Configure ' + homeShelfTypeLabel(shelf) + (isProfileCustomList ? ' Shelf' : ' List');
 
         // Create modal HTML
         const modalHtml = `
@@ -11554,7 +11675,7 @@ function safeProfileColor(c, fallback) {
                             <input type="text" id="editShelfName" value="${shelf.name.replace(/"/g, '&quot;')}" class="form-input">
                         </div>
                         ${traktSourceFields}
-                        ${isRecentlyAiredShelf || isMyUpcomingShelf ? '' : `<div style="margin-bottom:12px;">
+                        ${isRecentlyAiredShelf || isMyUpcomingShelf || isTopTenShelf ? '' : `<div style="margin-bottom:12px;">
                             <label class="form-label" for="editShelfLimit" style="font-size:12px;margin-bottom:4px;display:block;">Item Limit <span style="color:var(--text-secondary);font-weight:normal;">(0 = unlimited)</span></label>
                             <input type="number" id="editShelfLimit" value="${shelf.limit || 0}" min="0" max="500" class="form-input">
                         </div>
@@ -11654,6 +11775,8 @@ function safeProfileColor(c, fallback) {
             shelf.sort = document.getElementById('editShelfSort')?.value || defaultMyUpcomingSort();
         } else if (shelf.id === 'my-recently-aired') {
             shelf.calendarSources = readCalendarSourceFields('editShelfCalendar');
+        } else if (shelf.id === 'top-ten') {
+            readTopTenFilterFields(shelf);
         } else {
             shelf.limit = limit;
             shelf.hideUnreleased = hideUnreleased;

@@ -3606,7 +3606,11 @@ func TestFilterReleasedDailyTrendingMoviesRequiresReleasedHomeWindow(t *testing.
 		{Title: models.Title{TMDBID: 3, Name: "Future Digital", MediaType: "movie"}},
 	}
 
-	released := svc.filterReleasedDailyTrendingMovies(context.Background(), items)
+	svc.enrichDailyTrendingMovies(context.Background(), items)
+	if items[1].Title.Status != models.MovieReleaseStatusTheatrical {
+		t.Fatalf("theatrical-only status = %q, want theatrical", items[1].Title.Status)
+	}
+	released := filterHomeReleasedMovies(items)
 	if len(released) != 1 || released[0].Title.Name != "Released Digital" || released[0].Title.Status != models.MovieReleaseStatusReleased {
 		t.Fatalf("released items = %#v, want only the completed digital release", released)
 	}
@@ -3630,6 +3634,10 @@ func TestGetTopTenUsesCachedTMDBDailyCandidates(t *testing.T) {
 		mediaType := "movie"
 		name := "Movie"
 		dateField := "release_date"
+		if !strings.HasSuffix(req.URL.Path, "/day") {
+			// Movie details for the origin-country lookup.
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"origin_country":["US"]}`)), Header: make(http.Header)}, nil
+		}
 		if strings.Contains(req.URL.Path, "/tv/") {
 			mediaType = "tv"
 			name = "Show"
@@ -3676,8 +3684,8 @@ func TestGetTopTenUsesCachedTMDBDailyCandidates(t *testing.T) {
 			}
 		}
 	}
-	if movieRequests.Load() != 1 || tvRequests.Load() != 1 {
-		t.Fatalf("TMDB requests = movies %d tv %d, want one request per chart after cache hit", movieRequests.Load(), tvRequests.Load())
+	if movieRequests.Load() != topTenCandidatePages || tvRequests.Load() != topTenCandidatePages {
+		t.Fatalf("TMDB requests = movies %d tv %d, want one fetch of each chart's pages, then cache hits", movieRequests.Load(), tvRequests.Load())
 	}
 	if imageRequests.Load() != 40 {
 		t.Fatalf("TMDB image requests = %d, want one per cached daily candidate", imageRequests.Load())

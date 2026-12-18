@@ -349,22 +349,23 @@ type tmdbSimilarResult struct {
 
 type tmdbDailyTrendingResponse struct {
 	Results []struct {
-		ID               int64   `json:"id"`
-		Name             string  `json:"name"`
-		Title            string  `json:"title"`
-		OriginalName     string  `json:"original_name"`
-		OriginalTitle    string  `json:"original_title"`
-		Overview         string  `json:"overview"`
-		OriginalLanguage string  `json:"original_language"`
-		PosterPath       string  `json:"poster_path"`
-		BackdropPath     string  `json:"backdrop_path"`
-		Popularity       float64 `json:"popularity"`
-		VoteCount        int     `json:"vote_count"`
-		FirstAirDate     string  `json:"first_air_date"`
-		ReleaseDate      string  `json:"release_date"`
-		GenreIDs         []int   `json:"genre_ids"`
-		Adult            bool    `json:"adult"`
-		Video            bool    `json:"video"`
+		ID               int64    `json:"id"`
+		Name             string   `json:"name"`
+		Title            string   `json:"title"`
+		OriginalName     string   `json:"original_name"`
+		OriginalTitle    string   `json:"original_title"`
+		Overview         string   `json:"overview"`
+		OriginalLanguage string   `json:"original_language"`
+		OriginCountry    []string `json:"origin_country"`
+		PosterPath       string   `json:"poster_path"`
+		BackdropPath     string   `json:"backdrop_path"`
+		Popularity       float64  `json:"popularity"`
+		VoteCount        int      `json:"vote_count"`
+		FirstAirDate     string   `json:"first_air_date"`
+		ReleaseDate      string   `json:"release_date"`
+		GenreIDs         []int    `json:"genre_ids"`
+		Adult            bool     `json:"adult"`
+		Video            bool     `json:"video"`
 	} `json:"results"`
 }
 
@@ -430,13 +431,19 @@ func (c *tmdbClient) trendingDailyPage(ctx context.Context, mediaType string, pa
 			Overview:     strings.TrimSpace(result.Overview),
 			Language:     strings.TrimSpace(result.OriginalLanguage),
 			MediaType:    resultMediaType,
-			TMDBID:       result.ID,
-			Popularity:   result.Popularity,
-			VoteCount:    result.VoteCount,
-			Genres:       resolveGenreIDs(result.GenreIDs, apiMediaType),
-			Adult:        result.Adult,
+			// Original language; origin country comes with TV results only
+			// (movies are filled in by enrichMovieOriginCountry).
+			OriginalLanguage: strings.TrimSpace(result.OriginalLanguage),
+			TMDBID:           result.ID,
+			Popularity:       result.Popularity,
+			VoteCount:        result.VoteCount,
+			Genres:           resolveGenreIDs(result.GenreIDs, apiMediaType),
+			Adult:            result.Adult,
 		}
 		title.Year = parseTMDBYear(result.ReleaseDate, result.FirstAirDate)
+		if len(result.OriginCountry) > 0 {
+			title.CountryCode = strings.ToUpper(strings.TrimSpace(result.OriginCountry[0]))
+		}
 		if apiMediaType == "movie" {
 			title.Status = models.MovieReleaseStatusFromReleaseDate(result.ReleaseDate)
 			title.ReleaseDate = models.NormalizeReleaseDate(result.ReleaseDate)

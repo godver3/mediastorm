@@ -2,6 +2,7 @@ package user_settings
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 
 	"novastream/config"
@@ -113,6 +114,7 @@ func shelfConfigsEqual(user []models.ShelfConfig, global []config.ShelfConfig) b
 			(us.AnimateLogoOnlyOnFocus != gs.AnimateLogoOnlyOnFocus) ||
 			(us.ShowCollectionTitles != gs.ShowCollectionTitles) ||
 			(us.ShowCollectionCounts != gs.ShowCollectionCounts) ||
+			!topTenFiltersEqual(us, gs) ||
 			(len(us.StreamingServices) > 0 && !reflect.DeepEqual(us.StreamingServices, config.CloneStreamingServices(gs.StreamingServices))) ||
 			(len(us.CollectionItems) > 0 && !reflect.DeepEqual(us.CollectionItems, config.CloneCollectionHubItems(gs.CollectionItems))) ||
 			!calendarSettingsEqual(us.CalendarSources, gs.CalendarSources) {
@@ -170,4 +172,12 @@ func explicitBoolPtrEqual(user, global *bool) bool {
 		return !*user
 	}
 	return *user == *global
+}
+
+// topTenFiltersEqual compares the Top 10 content controls the profile sets;
+// unset profile fields inherit the global value (handlers.topTenShelfConfig).
+func topTenFiltersEqual(us models.ShelfConfig, gs config.ShelfConfig) bool {
+	return (len(us.OriginCountries) == 0 || (slices.Equal(us.OriginCountries, gs.OriginCountries) && us.OriginCountryMode == gs.OriginCountryMode)) &&
+		(len(us.OriginalLanguages) == 0 || (slices.Equal(us.OriginalLanguages, gs.OriginalLanguages) && us.OriginalLanguageMode == gs.OriginalLanguageMode)) &&
+		(us.MovieReleaseFilter == "" || us.MovieReleaseFilter == gs.MovieReleaseFilter)
 }

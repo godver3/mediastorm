@@ -211,7 +211,7 @@ func topTenCacheKey(mediaType string, customListURLs []string, language string) 
 	}
 	sort.Strings(trimmed)
 
-	parts := []string{"topten", "tmdb-daily-v3", normalized, language}
+	parts := []string{"topten", "tmdb-daily-v4", normalized, language}
 	parts = append(parts, trimmed...)
 	return cacheKey(parts...)
 }

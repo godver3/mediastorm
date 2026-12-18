@@ -171,7 +171,7 @@ func (s *Service) GetTopTen(ctx context.Context, mediaType string, customListURL
 	if err != nil {
 		return nil, err
 	}
-	return selectDailyTopTen(items, mediaType), nil
+	return selectDailyTopTen(filterHomeReleasedMovies(items), mediaType), nil
 }
 
 // GetTopTenCandidates returns enough ordered daily-trending candidates for the
@@ -192,6 +192,12 @@ func (s *Service) GetTopTenDebug(ctx context.Context, mediaType string, customLi
 	return items, nil, err
 }
 
+// topTenCandidatePages is how many TMDB daily-trending pages back the Top 10
+// per media type. Per-profile filters (origin country, original language,
+// release status) run in the handler, so the shared candidate pool must be
+// deep enough to still fill ten slots when those filters are narrow.
+const topTenCandidatePages = 3
+
 func (s *Service) getDailyTopTenCandidates(ctx context.Context, mediaType string) ([]models.TrendingItem, error) {
 	normalized := normalizeTopTenMediaType(mediaType)
 	if s.tmdb == nil || !s.tmdb.isConfigured() {
@@ -199,10 +205,7 @@ func (s *Service) getDailyTopTenCandidates(ctx context.Context, mediaType string
 	}
 
 	if normalized == "movie" || normalized == "tv" {
-		if normalized == "movie" {
-			return s.releasedDailyTrendingMovies(ctx, 20)
-		}
-		return s.tmdb.trendingDaily(ctx, normalized)
+		return s.dailyTrendingCandidates(ctx, normalized)
 	}
 
 	type result struct {
@@ -214,13 +217,7 @@ func (s *Service) getDailyTopTenCandidates(ctx context.Context, mediaType string
 	for _, kind := range []string{"movie", "tv"} {
 		kind := kind
 		go func() {
-			var items []models.TrendingItem
-			var err error
-			if kind == "movie" {
-				items, err = s.releasedDailyTrendingMovies(ctx, 20)
-			} else {
-				items, err = s.tmdb.trendingDaily(ctx, kind)
-			}
+			items, err := s.dailyTrendingCandidates(ctx, kind)
 			results <- result{mediaType: kind, items: items, err: err}
 		}()
 	}
@@ -240,38 +237,40 @@ func (s *Service) getDailyTopTenCandidates(ctx context.Context, mediaType string
 	return interleaveDailyTrending(movies, shows, 0), nil
 }
 
-func (s *Service) releasedDailyTrendingMovies(ctx context.Context, target int) ([]models.TrendingItem, error) {
-	if target < 1 {
-		target = 10
-	}
-	const maxPages = 3
-	released := make([]models.TrendingItem, 0, target)
-	seen := make(map[int64]struct{}, target)
-	for page := 1; page <= maxPages && len(released) < target; page++ {
-		items, err := s.tmdb.trendingDailyPage(ctx, "movie", page)
+// dailyTrendingCandidates returns TMDB's daily chart for one media type in
+// source order, deduplicated. Movies keep every release status (annotated
+// from their full release windows) so the handler can apply the shelf's
+// release filter, and carry their origin country for country filters.
+func (s *Service) dailyTrendingCandidates(ctx context.Context, kind string) ([]models.TrendingItem, error) {
+	out := make([]models.TrendingItem, 0, 20*topTenCandidatePages)
+	seen := make(map[int64]struct{}, cap(out))
+	for page := 1; page <= topTenCandidatePages; page++ {
+		items, err := s.tmdb.trendingDailyPage(ctx, kind, page)
 		if err != nil {
 			if page == 1 {
 				return nil, err
 			}
-			log.Printf("[topten] daily movie backfill page %d skipped: %v", page, err)
+			log.Printf("[topten] daily %s backfill page %d skipped: %v", kind, page, err)
 			break
 		}
-		items = s.filterReleasedDailyTrendingMovies(ctx, items)
 		for _, item := range items {
 			if _, ok := seen[item.Title.TMDBID]; ok {
 				continue
 			}
 			seen[item.Title.TMDBID] = struct{}{}
-			released = append(released, item)
+			out = append(out, item)
 		}
 	}
-	for i := range released {
-		released[i].Rank = i + 1
+	if kind == "movie" {
+		s.enrichDailyTrendingMovies(ctx, out)
 	}
-	return released, nil
+	for i := range out {
+		out[i].Rank = i + 1
+	}
+	return out, nil
 }
 
-func (s *Service) filterReleasedDailyTrendingMovies(ctx context.Context, items []models.TrendingItem) []models.TrendingItem {
+func (s *Service) enrichDailyTrendingMovies(ctx context.Context, items []models.TrendingItem) {
 	const maxConcurrent = 5
 	sem := make(chan struct{}, maxConcurrent)
 	var wg sync.WaitGroup
@@ -284,20 +283,29 @@ func (s *Service) filterReleasedDailyTrendingMovies(ctx context.Context, items [
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			s.enrichMovieReleases(ctx, &items[index].Title, items[index].Title.TMDBID)
+			title := &items[index].Title
+			s.enrichMovieReleases(ctx, title, title.TMDBID)
+			s.enrichMovieOriginCountry(ctx, title)
 		}(i)
 	}
 	wg.Wait()
-
-	released := make([]models.TrendingItem, 0, len(items))
-	for _, item := range items {
-		status := models.MovieReleaseStatus(item.Title)
-		item.Title.Status = status
-		if status == models.MovieReleaseStatusReleased {
-			released = append(released, item)
-		}
+	for i := range items {
+		items[i].Title.Status = models.MovieReleaseStatus(items[i].Title)
 	}
-	return released
+}
+
+// filterHomeReleasedMovies drops movies without a home release, the Top 10's
+// default for callers that do not apply a shelf release filter themselves.
+func filterHomeReleasedMovies(items []models.TrendingItem) []models.TrendingItem {
+	out := make([]models.TrendingItem, 0, len(items))
+	for _, item := range items {
+		if strings.EqualFold(strings.TrimSpace(item.Title.MediaType), "movie") &&
+			item.Title.Status != models.MovieReleaseStatusReleased {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func normalizeTopTenMediaType(mediaType string) string {

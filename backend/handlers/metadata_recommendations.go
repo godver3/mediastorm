@@ -156,7 +156,7 @@ func (h *MetadataHandler) TopTen(w http.ResponseWriter, r *http.Request) {
 
 	userID := strings.TrimSpace(r.URL.Query().Get("userId"))
 	policy := resolveUnreleasedVisibilityPolicy(h.CfgManager, h.UserSettings, h.ClientSettings, userID, requestClientID(r), unreleasedVisibilityLists)
-	items = filterTrendingItemsByUnreleasedVisibility(items, policy)
+	items = filterTopTenCandidates(items, topTenShelfConfig(h.CfgManager, h.UserSettings, userID), policy)
 	items = h.filterTrendingByKids(r.Context(), userID, service, items)
 	items = selectTopTenResponseItems(items, mediaType)
 
