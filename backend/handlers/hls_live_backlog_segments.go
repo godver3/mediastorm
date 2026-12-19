@@ -312,7 +312,7 @@ func (m *HLSManager) runLiveBacklogJob(session *HLSSession, backlog *liveBacklog
 			return
 		}
 		defer os.Remove(audioFile)
-		audioInput = liveBacklogAudioInput{URL: audioFile, File: true, Offset: start}
+		audioInput = liveBacklogAudioInput{URL: audioFile, File: true, Offset: start, Format: packedAudioFormat(data)}
 	}
 	args := liveBacklogMuxArgsFor(videoURL, audioInput, backlog.headers, backlog.sourceURL, audio, tmp)
 	out, err := exec.CommandContext(ctx, m.ffmpegPath, args...).CombinedOutput()
@@ -363,11 +363,24 @@ func (m *HLSManager) liveBacklogAudio(ctx context.Context, backlog *liveBacklog,
 	if decided := current(); decided.decided {
 		return decided, nil
 	}
-	audioInput := videoURL
+	audioInput, format := videoURL, ""
+	var packedStart float64
 	if audioURL != "" {
 		audioInput = audioURL
+		if backlog.audioPacked {
+			// Packed audio's timeline is its ID3 timestamp, which ffprobe does not read, and its
+			// format is named: ffprobe's guess fails for some segments.
+			data, start, err := fetchPackedAudio(ctx, audioURL, liveHeadersFor(backlog.headers, backlog.sourceURL, audioURL))
+			if errors.Is(err, errPackedAudioNoTimestamp) {
+				return liveBacklogAudio{}, fmt.Errorf("%w (%v)", errLiveBacklogMisaligned, err)
+			}
+			if err != nil {
+				return liveBacklogAudio{}, err
+			}
+			packedStart, format = start, packedAudioFormat(data)
+		}
 	}
-	streams, err := m.probeLiveBacklogStreams(ctx, liveHeadersFor(backlog.headers, backlog.sourceURL, audioInput), audioInput)
+	streams, err := m.probeLiveBacklogStreams(ctx, liveHeadersFor(backlog.headers, backlog.sourceURL, audioInput), audioInput, format)
 	if err != nil {
 		return liveBacklogAudio{}, err
 	}
@@ -388,17 +401,9 @@ func (m *HLSManager) liveBacklogAudio(ctx context.Context, backlog *liveBacklog,
 	}
 	if audioURL != "" && best >= 0 {
 		if backlog.audioPacked {
-			// Packed audio's timeline is its ID3 timestamp, which ffprobe does not read.
-			_, start, err := fetchPackedAudio(ctx, audioURL, liveHeadersFor(backlog.headers, backlog.sourceURL, audioURL))
-			if errors.Is(err, errPackedAudioNoTimestamp) {
-				return liveBacklogAudio{}, fmt.Errorf("%w (%v)", errLiveBacklogMisaligned, err)
-			}
-			if err != nil {
-				return liveBacklogAudio{}, err
-			}
-			audioStart = start
+			audioStart = packedStart
 		}
-		videoStreams, err := m.probeLiveBacklogStreams(ctx, liveHeadersFor(backlog.headers, backlog.sourceURL, videoURL), videoURL)
+		videoStreams, err := m.probeLiveBacklogStreams(ctx, liveHeadersFor(backlog.headers, backlog.sourceURL, videoURL), videoURL, "")
 		if err != nil {
 			return liveBacklogAudio{}, err
 		}
@@ -425,10 +430,14 @@ type liveBacklogStream struct {
 	start     float64
 }
 
-func (m *HLSManager) probeLiveBacklogStreams(ctx context.Context, headers map[string]string, input string) ([]liveBacklogStream, error) {
+// probeLiveBacklogStreams lists a segment's streams; format names its demuxer ("" to guess).
+func (m *HLSManager) probeLiveBacklogStreams(ctx context.Context, headers map[string]string, input, format string) ([]liveBacklogStream, error) {
 	args := []string{"-v", "error", "-protocol_whitelist", liveBacklogProtocols, "-rw_timeout", liveBacklogReadTimeout, "-user_agent", liveStreamUserAgent}
 	if h := ffmpegHeadersArg(headers); h != "" {
 		args = append(args, "-headers", h)
+	}
+	if format != "" {
+		args = append(args, "-f", format)
 	}
 	args = append(args, "-show_entries", "stream=codec_type,codec_name,channels,start_time", "-of", "csv=p=0", input)
 	out, err := exec.CommandContext(ctx, m.ffprobePath, args...).Output()
