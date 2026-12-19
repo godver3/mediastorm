@@ -326,6 +326,7 @@ func addCachedWatchlistEpisodeTotals(
 	if !ok || idx == nil {
 		return
 	}
+	var pending []pendingEpisodeCount
 	for _, item := range items {
 		if mediaidentity.NormalizeMediaType(item.MediaType) != "series" {
 			continue
@@ -337,14 +338,19 @@ func addCachedWatchlistEpisodeTotals(
 		}
 		if warmMisses {
 			provider.WarmReleasedEpisodeCount(query)
+			id, ext := item.ID, item.ExternalIDs
+			pending = append(pending, pendingEpisodeCount{query: query, apply: func(episodes []models.ReleasedEpisode) {
+				idx.setSeriesReleasedEpisodes(id, ext, episodes)
+			}})
 		}
 	}
+	awaitWarmedEpisodeCounts(provider, pending)
 }
 
 // addCachedTrendingEpisodeTotals mirrors addCachedWatchlistEpisodeTotals for
 // metadata-backed shelves, whose watch-state fields live on TrendingItem.Title.
-// Provider misses remain asynchronous and opt-in so discovery requests do not
-// block on, or unconditionally multiply, upstream metadata calls.
+// Provider misses are fetched only when the client asks for counts, and the
+// request waits at most episodeCountWarmWait for them (awaitWarmedEpisodeCounts).
 func addCachedTrendingEpisodeTotals(
 	items []models.TrendingItem,
 	idx *watchStateIndex,
@@ -355,6 +361,7 @@ func addCachedTrendingEpisodeTotals(
 	if !ok || idx == nil {
 		return
 	}
+	var pending []pendingEpisodeCount
 	for i := range items {
 		title := items[i].Title
 		if mediaidentity.NormalizeMediaType(title.MediaType) != "series" {
@@ -379,8 +386,12 @@ func addCachedTrendingEpisodeTotals(
 		}
 		if warmMisses {
 			provider.WarmReleasedEpisodeCount(query)
+			pending = append(pending, pendingEpisodeCount{query: query, apply: func(episodes []models.ReleasedEpisode) {
+				idx.setSeriesReleasedEpisodes(itemID, externalIDs, episodes)
+			}})
 		}
 	}
+	awaitWarmedEpisodeCounts(provider, pending)
 }
 
 func enrichSearchResultsWithCachedEpisodeCounts(
