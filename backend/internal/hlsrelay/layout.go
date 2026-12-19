@@ -156,8 +156,11 @@ func (p *Relay) serveLayoutSegment(ctx context.Context, w http.ResponseWriter, r
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	if normalized, ok := p.layoutFor(e.layout).normalize(data, e.only, p.anchorFor(e.resource)); ok {
+	layout, anchor := p.layoutFor(e.layout), p.anchorFor(e.resource)
+	if normalized, ok := layout.normalize(data, e.only, anchor); ok {
 		data = normalized
+	} else if e.only == tsAudio {
+		layout.anchorPackedAudio(data, anchor)
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
