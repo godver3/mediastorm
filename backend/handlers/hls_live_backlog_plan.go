@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"novastream/internal/hlsrelay"
 	"novastream/internal/netproxy"
 	"novastream/internal/requestsecurity"
 )
@@ -247,7 +248,7 @@ func (m *HLSManager) prepareLiveBacklog(ctx context.Context, session *HLSSession
 	if !consistent {
 		// Segments are looked up by media sequence later: a source whose sequence does not
 		// follow its segments (it never advances) would serve other segments under it.
-		log.Printf("[hls] live session %s: no timeshift backlog (the source's media sequence does not follow its segments)", session.ID)
+		log.Printf("[hls] live session %s: no timeshift backlog (the source's media sequence does not follow its segments, or the seam lies outside the relay's window)", session.ID)
 		return 0, 0
 	}
 
@@ -291,7 +292,8 @@ func (m *HLSManager) prepareLiveBacklog(ctx context.Context, session *HLSSession
 
 // liveStartIndexAfter reads the source's video playlist as it is now and returns the
 // live_start_index (negative, from the end) of the segment after newest, 0 when it is not listed.
-// consistent is false when the playlist lists another segment under newest's media sequence.
+// consistent is false when the playlist lists another segment under newest's media sequence, or
+// when the segment after newest lies further back than a live input relay lists.
 func liveStartIndexAfter(ctx context.Context, client *http.Client, playlistURL, channelURL string, headers map[string]string, newest liveBacklogSegment) (index int, consistent bool) {
 	body, base, err := fetchHLSPlaylist(ctx, client, playlistURL, liveHeadersFor(headers, channelURL, playlistURL))
 	if err != nil {
@@ -305,6 +307,11 @@ func liveStartIndexAfter(ctx context.Context, client *http.Client, playlistURL, 
 		if seg.Sequence == newest.Sequence+1 {
 			index = i - len(now.Segments)
 		}
+	}
+	if index < -hlsrelay.LiveWindowSegments {
+		// A live input relay lists only its newest segments: FFmpeg would start at the first of
+		// them, not after the backlog.
+		return 0, false
 	}
 	return index, true
 }
