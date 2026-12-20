@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -36,13 +35,8 @@ func (s *Service) Delete(id string) error {
 		// A rule's airing that is still on (stopped early, then deleted)
 		// would be scheduled again by the rule: keep the row as the same
 		// tombstone as above, without its file.
-		if strings.TrimSpace(recording.OutputPath) != "" {
-			if err := os.Remove(recording.OutputPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("delete recording file: %w", err)
-			}
-			if err := removeEDL(recording.OutputPath); err != nil {
-				return err
-			}
+		if err := removeRecordingFiles(recording.OutputPath); err != nil {
+			return err
 		}
 		recording.Status = models.RecordingStatusCancelled
 		recording.OutputPath = ""
@@ -55,13 +49,8 @@ func (s *Service) Delete(id string) error {
 		recording.UpdatedAt = time.Now().UTC()
 		return s.repo.Update(context.Background(), recording)
 	}
-	if strings.TrimSpace(recording.OutputPath) != "" {
-		if err := os.Remove(recording.OutputPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("delete recording file: %w", err)
-		}
-		if err := removeEDL(recording.OutputPath); err != nil {
-			return err
-		}
+	if err := removeRecordingFiles(recording.OutputPath); err != nil {
+		return err
 	}
 	return s.repo.Delete(context.Background(), recording.ID)
 }
@@ -98,6 +87,11 @@ func (s *Service) CreateRule(rule models.RecordingRule) (models.RecordingRule, e
 	if rule.PaddingBeforeSeconds < 0 || rule.PaddingBeforeSeconds > 3600 || rule.PaddingAfterSeconds < 0 || rule.PaddingAfterSeconds > 3600 {
 		return models.RecordingRule{}, errors.New("recording buffers must be between 0 and 60 minutes")
 	}
+	keep, err := NormalizeKeep(rule.Keep)
+	if err != nil {
+		return models.RecordingRule{}, err
+	}
+	rule.Keep = keep
 	switch rule.MatchType {
 	case models.RecordingRuleMatchTitle:
 		if rule.TvgID == "" || rule.ChannelID == "" {
@@ -165,6 +159,15 @@ func (s *Service) UpdateRule(id string, update models.UpdateRecordingRuleRequest
 	}
 	wasEnabled := rule.Enabled
 	wasNewOnly := rule.NewOnly
+	keepChanged := false
+	if update.Keep != nil {
+		keep, err := NormalizeKeep(*update.Keep)
+		if err != nil {
+			return models.RecordingRule{}, err
+		}
+		keepChanged = keep != rule.Keep.RuleKeep()
+		rule.Keep = keep
+	}
 	if update.Enabled != nil {
 		rule.Enabled = *update.Enabled
 	}
@@ -196,6 +199,20 @@ func (s *Service) UpdateRule(id string, update models.UpdateRecordingRuleRequest
 			return models.RecordingRule{}, err
 		}
 	}
+	if update.Keep != nil && s.retention != nil {
+		// The rule's recordings take its keep (they carry a copy). Applied
+		// whenever a keep is given, also an unchanged one, so saving again
+		// repairs a save whose apply failed. Not under the recordings' row
+		// locks: a pass deleting one of them at this moment acts as if it
+		// had run just before the change.
+		applied, err := s.retention.ApplyRuleKeep(context.Background(), rule.ID, rule.Keep)
+		if err != nil {
+			return models.RecordingRule{}, err
+		}
+		if keepChanged || applied > 0 {
+			s.wakeRetention()
+		}
+	}
 	s.wakeRuleExpansionAfterCurrentPass()
 	return *rule, nil
 }
@@ -217,7 +234,23 @@ func (s *Service) DeleteRule(id string) error {
 	if err := s.rules.CancelPendingRuleRecordings(context.Background(), rule.ID, now); err != nil {
 		return err
 	}
-	return s.rules.DeleteRule(context.Background(), rule.ID)
+	// The recordings of a deleted rule keep what they kept then: one that
+	// followed the server's default keep no longer follows its changes.
+	follows := rule.Keep.RuleKeep().Mode == models.RecordingKeepDefault && s.retention != nil
+	if follows {
+		if _, err := s.retention.ApplyRuleKeep(context.Background(), rule.ID, rule.Keep.RuleKeep().Resolve(s.DefaultKeep())); err != nil {
+			return err
+		}
+	}
+	if err := s.rules.DeleteRule(context.Background(), rule.ID); err != nil {
+		if follows {
+			if _, undo := s.retention.ApplyRuleKeep(context.Background(), rule.ID, rule.Keep.RuleKeep()); undo != nil {
+				log.Printf("[recordings] rule %s: restoring its recordings' default keep failed: %v", rule.ID, undo)
+			}
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *Service) wakeRuleExpansion() {
@@ -344,6 +377,8 @@ func (s *Service) expandEnabledRules() {
 						EndAt:                program.Stop.UTC(),
 						PaddingBeforeSeconds: rule.PaddingBeforeSeconds,
 						PaddingAfterSeconds:  rule.PaddingAfterSeconds,
+						Keep:                 rule.Keep.RuleKeep(),
+						KeepGroup:            rule.ID,
 						CreatedAt:            now,
 						UpdatedAt:            now,
 					}

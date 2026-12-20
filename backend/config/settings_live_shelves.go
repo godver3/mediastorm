@@ -97,6 +97,28 @@ type LiveSettings struct {
 	EPG              EPGSettings          `json:"epg"`       // Electronic Program Guide settings
 	// Comskip finds commercial breaks in finished recordings (off by default).
 	Comskip ComskipSettings `json:"comskip"`
+	// RecordingStorage bounds the disk space recordings take (off by default).
+	RecordingStorage RecordingStorageSettings `json:"recordingStorage"`
+}
+
+// RecordingStorageSettings are server-wide limits for recordings, in GB
+// (0 = off). When recordings exceed MaxSizeGB, or the disk they are written
+// to has less than MinFreeGB free, the recordings their rules let go when
+// space is needed are deleted, watched ones first, then the oldest. Other
+// recordings are never deleted for space.
+type RecordingStorageSettings struct {
+	MaxSizeGB int `json:"maxSizeGb"`
+	MinFreeGB int `json:"minFreeGb"`
+	// DefaultKeep is the keep of recording rules (and their recordings) set
+	// to "default": changing it applies to them at once.
+	DefaultKeep RecordingKeepSetting `json:"defaultKeep"`
+}
+
+// RecordingKeepSetting is a recording keep (models.RecordingKeep): Mode all
+// (the default), latest, days, watched or space; N for latest and days.
+type RecordingKeepSetting struct {
+	Mode string `json:"mode"`
+	N    int    `json:"n"`
 }
 
 // ComskipSettings runs comskip (https://github.com/erikkaashoek/Comskip) on

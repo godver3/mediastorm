@@ -163,6 +163,10 @@ func (ld *settingsLoad) backfillDisplayAndPlayback() (done bool) {
 	ld.s.Playback.NormalizeAllowedTrackLanguages()
 	ld.s.Playback.NormalizePreroll()
 	ld.s.Sports.Normalize()
+	if strings.TrimSpace(ld.s.Live.RecordingStorage.DefaultKeep.Mode) == "" {
+		// Settings from before the default keep: keep all.
+		ld.s.Live.RecordingStorage.DefaultKeep = RecordingKeepSetting{Mode: "all"}
+	}
 
 	if !ld.s.Transmux.Enabled && strings.TrimSpace(ld.s.Transmux.FFmpegPath) == "" && strings.TrimSpace(ld.s.Transmux.FFprobePath) == "" {
 		ld.s.Transmux = TransmuxSettings{Enabled: true, FFmpegPath: "ffmpeg", FFprobePath: "ffprobe", HLSTempDirectory: "/tmp/novastream-hls", AvoidVideoTranscoding: ld.s.Transmux.AvoidVideoTranscoding}

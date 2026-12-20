@@ -13,6 +13,7 @@ import (
 	"novastream/config"
 	"novastream/handlers"
 	"novastream/internal/webdav"
+	"novastream/models"
 	"novastream/services/credits"
 	"novastream/services/debrid"
 	"novastream/services/epg"
@@ -20,8 +21,6 @@ import (
 	"novastream/services/recordings"
 	"novastream/services/streaming"
 )
-
-import ()
 
 func (app *serverApp) initPrequeueAndRecordings() {
 	app.calendarService.SetReleaseObserver(app.notificationService)
@@ -78,6 +77,33 @@ func (app *serverApp) initPrequeueAndRecordings() {
 	if app.store != nil {
 		app.recordingsService = recordings.NewService(app.store.Recordings(), app.settings.Transmux.FFmpegPath, filepath.Join(app.settings.Cache.Directory, "recordings"))
 		app.recordingsService.SetRuleRepository(app.store.RecordingRules())
+		// Retention: rules' keep and the storage limits (read on each pass).
+		app.recordingsService.SetRetentionRepository(app.store.RecordingRetention())
+		app.recordingsService.SetStorageLimits(func() recordings.StorageLimits {
+			current, err := app.cfgManager.Load()
+			if err != nil {
+				// Unknown limits delete nothing for space.
+				return recordings.StorageLimits{}
+			}
+			const gb = int64(1) << 30
+			storage := current.Live.RecordingStorage
+			return recordings.StorageLimits{MaxBytes: int64(storage.MaxSizeGB) * gb, MinFreeBytes: int64(storage.MinFreeGB) * gb}
+		})
+		// The default keep that rules and recordings keeping "default"
+		// follow; a settings save that changes it starts a pass.
+		app.recordingsService.SetDefaultKeep(func() models.RecordingKeep {
+			current, err := app.cfgManager.Load()
+			if err != nil {
+				// Unknown: keep all, which deletes nothing.
+				return models.RecordingKeep{Mode: models.RecordingKeepAll}
+			}
+			keep := current.Live.RecordingStorage.DefaultKeep
+			return models.RecordingKeep{Mode: models.RecordingKeepMode(keep.Mode), N: keep.N}
+		})
+		app.settingsHandler.SetRecordingDefaultKeepChanged(app.recordingsService.DefaultKeepChanged)
+		// Recording playback marks recordings watched (history sees the
+		// item ID before it rewrites it).
+		app.historyService.SetRecordingPlaybackObserver(app.recordingsService.NotePlayback)
 		var lastComskip atomic.Pointer[recordings.ComskipConfig] // kept when the settings cannot be read
 		app.recordingsService.SetComskip(func() recordings.ComskipConfig {
 			current, err := app.cfgManager.Load()

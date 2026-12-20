@@ -25,7 +25,7 @@ func TestRecordingsHandlerUpdatePadding(t *testing.T) {
 		strings.NewReader(`{"paddingAfterSeconds":900}`)).WithContext(ctx)
 	req = mux.SetURLVars(req, map[string]string{"recordingID": "rec-1"})
 	rec := httptest.NewRecorder()
-	handler.UpdatePadding(rec, req)
+	handler.UpdateRecording(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d %s", rec.Code, rec.Body.String())
 	}
@@ -45,7 +45,7 @@ func TestRecordingsHandlerUpdatePaddingRequiresAField(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/api/live/recordings/rec-1", strings.NewReader(`{}`)).WithContext(ctx)
 	req = mux.SetURLVars(req, map[string]string{"recordingID": "rec-1"})
 	rec := httptest.NewRecorder()
-	handler.UpdatePadding(rec, req)
+	handler.UpdateRecording(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}

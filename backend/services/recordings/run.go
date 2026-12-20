@@ -115,6 +115,7 @@ func (s *Service) startRecording(recording models.Recording) {
 	s.mu.Lock()
 	s.active[recording.ID] = cancel
 	s.mu.Unlock()
+	s.wakeRetention()
 	// A padding change moves the stop time while it records (padding.go).
 	stop := s.registerStop(recording.ID, stopAt)
 	defer s.forgetStop(recording.ID)
@@ -354,8 +355,11 @@ func (s *Service) startRecording(recording models.Recording) {
 		latest.ID, latest.Status, attempt, latest.OutputSizeBytes, latest.Error)
 	if err := s.repo.Update(context.Background(), latest); err != nil {
 		log.Printf("[recordings] finalize recording update failed: %v", err)
-	} else if latest.Status == models.RecordingStatusCompleted {
-		s.queueComskip(latest.ID)
+	} else {
+		if latest.Status == models.RecordingStatusCompleted {
+			s.queueComskip(latest.ID)
+		}
+		s.wakeRetention()
 	}
 }
 

@@ -2927,6 +2927,16 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
         if (isEmpty(currentSettings.metadata?.tmdbApiKey)) metadataErrors.fields.tmdbApiKey = 'TMDB API Key is required';
         if (Object.keys(metadataErrors.fields).length > 0) errors.metadata = metadataErrors;
 
+        // The recordings' default keep: latest and days need N from 1 to 1000.
+        const defaultKeep = currentSettings.live?.recordingStorage?.defaultKeep;
+        if (defaultKeep && (defaultKeep.mode === 'latest' || defaultKeep.mode === 'days')) {
+            const n = Number(defaultKeep.n);
+            if (!Number.isInteger(n) || n < 1 || n > 1000) {
+                errors.live = errors.live || { fields: {}, messages: [] };
+                errors.live.fields['recordingStorage.defaultKeep.n'] = 'Enter a whole number from 1 to 1000';
+            }
+        }
+
         return errors;
     }
 
@@ -5483,6 +5493,11 @@ button.ss-step:hover { color: var(--text-primary); border-color: var(--accent); 
             setValue('metadata.aiBaseUrl', '');
         }
         setValue(basePath ? basePath+'.'+fieldKey : fieldKey, value);
+        // The recordings' default keep: latest and days start with a count.
+        if (basePath === 'live' && fieldKey === 'recordingStorage.defaultKeep.mode' && (value === 'latest' || value === 'days')
+            && !(Number(getValue('live.recordingStorage.defaultKeep.n')) >= 1)) {
+            setValue('live.recordingStorage.defaultKeep.n', value === 'latest' ? 5 : 30);
+        }
         if (fieldKey === 'mode' && value === 'hdhomerun' && (basePath === 'live' || basePath === 'liveTV' || basePath?.startsWith('live.sources.') || basePath?.startsWith('liveTV.sources.'))) {
             setValue(basePath + '.epg.enabled', true);
         }
@@ -7833,6 +7848,62 @@ function safeProfileColor(c, fallback) {
     }
 
     // Save a specific section (still saves all, but used for UX)
+    // The server's default keep for recording rules, as saved or edited.
+    function recordingDefaultKeep(settings) {
+        const keep = settings?.live?.recordingStorage?.defaultKeep || {};
+        const mode = ['latest', 'days', 'watched', 'space'].includes(keep.mode) ? keep.mode : 'all';
+        return { mode, n: mode === 'latest' || mode === 'days' ? Number(keep.n) || 0 : 0 };
+    }
+
+    // Whether going from keep `from` to `to` may delete recordings `from`
+    // kept (as on the recordings page).
+    function recordingKeepIsStricter(from, to) {
+        if (to.mode === 'all') return false;
+        if (from.mode !== to.mode) return true;
+        return (to.mode === 'latest' || to.mode === 'days') && to.n < from.n;
+    }
+
+    function recordingKeepText(keep) {
+        switch (keep.mode) {
+            case 'latest': return `the latest ${keep.n}`;
+            case 'days': return `${keep.n} day${keep.n === 1 ? '' : 's'}`;
+            case 'watched': return 'until watched';
+            case 'space': return 'until space is needed';
+            default: return 'all';
+        }
+    }
+
+    // A stricter server default keep applies at once to the rules of every
+    // profile that follow it: confirm, with what it would delete now.
+    async function confirmRecordingDefaultKeepChange() {
+        const from = recordingDefaultKeep(originalSettings);
+        const to = recordingDefaultKeep(currentSettings);
+        if (!recordingKeepIsStricter(from, to)) return true;
+        let deletes = 'Recordings those rules no longer keep are deleted with their files soon after saving.';
+        try {
+            const response = await fetch(basePath + '/api/live/recording-storage/default-keep-preview?mode=' + encodeURIComponent(to.mode) + '&n=' + encodeURIComponent(to.n), { credentials: 'same-origin' });
+            if (response.ok) {
+                const preview = await response.json();
+                const count = Number(preview.recordings) || 0;
+                deletes = count > 0
+                    ? `This deletes ${count} recording${count === 1 ? '' : 's'} (${formatRecordingBytes(Number(preview.bytes) || 0)}) with their files soon after saving.`
+                    : 'No recording is deleted right now, but later ones go sooner.';
+            }
+        } catch (_) { /* the confirmation goes without the count */ }
+        return confirm(`The server default keep changes from ${recordingKeepText(from)} to ${recordingKeepText(to)} for every rule that follows it, in all profiles. ${deletes} Protected recordings stay. Continue?`);
+    }
+
+    function formatRecordingBytes(bytes) {
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        let value = bytes;
+        let unit = 0;
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit++;
+        }
+        return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+    }
+
     async function saveSection(sectionKey, event) {
         event.stopPropagation(); // Don't toggle section when clicking save
 
@@ -7900,6 +7971,11 @@ function safeProfileColor(c, fallback) {
                 }
             } else {
                 // Save global settings
+                if (!(await confirmRecordingDefaultKeepChange())) {
+                    btn.innerHTML = originalHtml;
+                    btn.disabled = false;
+                    return;
+                }
                 const changedGroups = changedPropagationGroupKeys(originalSettings, currentSettings);
                 normalizeSettingsForSave(currentSettings);
                 const response = await fetch(basePath + '/api/settings', {
@@ -14050,6 +14126,7 @@ function safeProfileColor(c, fallback) {
                 }
             } else {
                 // Save global settings
+                if (!(await confirmRecordingDefaultKeepChange())) return;
                 const changedGroups = changedPropagationGroupKeys(originalSettings, currentSettings);
                 normalizeSettingsForSave(currentSettings);
                 const response = await fetch(basePath + '/api/settings', {

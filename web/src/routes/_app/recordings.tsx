@@ -12,6 +12,8 @@ import {
   RECORDING_FILTERS,
   recordingKeys,
   recordingPlaybackParams,
+  setRecordingProtected,
+  setRecordingWatched,
   sortRecordings,
   type Recording,
   type RecordingFilter,
@@ -122,6 +124,25 @@ function RecordingsScreen({ profileId, profileName }: { profileId: string; profi
     onSettled: () => qc.invalidateQueries({ queryKey: recordingKeys.all(profileId) }),
   });
 
+  const keepFlag = useMutation({
+    mutationFn: ({ recording, flag }: { recording: Recording; flag: 'protected' | 'watched' }) =>
+      flag === 'protected'
+        ? setRecordingProtected(profileId, recording.id, !recording.protected)
+        : setRecordingWatched(profileId, recording.id, !recording.watchedAt),
+    onSuccess: (_r, { recording, flag }) =>
+      say(
+        flag === 'protected'
+          ? recording.protected
+            ? 'No longer protected.'
+            : 'Protected: it won’t be deleted automatically.'
+          : recording.watchedAt
+            ? 'Marked unwatched.'
+            : 'Marked watched.',
+      ),
+    onError: (e) => say(errorMessage(e), true),
+    onSettled: () => qc.invalidateQueries({ queryKey: recordingKeys.all(profileId) }),
+  });
+
   const counts = useMemo(() => {
     const out = {} as Record<RecordingFilter, number>;
     for (const f of RECORDING_FILTERS)
@@ -213,11 +234,16 @@ function RecordingsScreen({ profileId, profileName }: { profileId: string; profi
               key={r.id}
               recording={r}
               now={now}
-              busy={act.isPending && act.variables?.recording.id === r.id}
+              busy={
+                (act.isPending && act.variables?.recording.id === r.id) ||
+                (keepFlag.isPending && keepFlag.variables?.recording.id === r.id)
+              }
               onPlay={play}
               onCancel={(rec) => setConfirm({ kind: 'cancel', recording: rec })}
               onDelete={(rec) => setConfirm({ kind: 'delete', recording: rec })}
               onEditPadding={setPaddingFor}
+              onToggleProtected={(rec) => keepFlag.mutate({ recording: rec, flag: 'protected' })}
+              onToggleWatched={(rec) => keepFlag.mutate({ recording: rec, flag: 'watched' })}
             />
           ))}
         </ul>

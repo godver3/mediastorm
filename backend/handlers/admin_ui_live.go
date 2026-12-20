@@ -8,6 +8,11 @@ var liveVisibleFields = map[string]bool{
 	"comskip.enabled":  true,
 	"comskip.path":     true,
 	"comskip.iniPath":  true,
+
+	"recordingStorage.maxSizeGb":        true,
+	"recordingStorage.minFreeGb":        true,
+	"recordingStorage.defaultKeep.mode": true,
+	"recordingStorage.defaultKeep.n":    true,
 }
 
 func init() { hideLegacyLiveFields(SettingsSchema) }

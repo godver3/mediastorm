@@ -42,6 +42,8 @@ func (s *Service) UpdatePlaybackProgressContext(ctx context.Context, userID stri
 		return models.PlaybackProgress{}, fmt.Errorf("position cannot be negative")
 	}
 
+	// Before normalisation, which rewrites a recording's item ID.
+	s.notifyRecordingPlayback(userID, update)
 	update = normalizePlaybackProgressUpdate(update)
 	if !isAddressableEpisodeUpdate(update.MediaType, update.ItemID, update.EpisodeNumber, update.ExternalIDs) {
 		return models.PlaybackProgress{}, ErrEpisodeNotAddressable

@@ -1,7 +1,5 @@
 package handlers
 
-import ()
-
 // Server-wide Live TV playback. Providers are configured in live.sources; the rest of this
 // section's fields are the old single-source settings, hidden (see hideLegacyLiveFields).
 var settingsSchemaLive = map[string]interface{}{
@@ -48,6 +46,15 @@ var settingsSchemaLive = map[string]interface{}{
 		"epg.refreshIntervalHours": map[string]interface{}{"type": "number", "label": "EPG Refresh Interval (hours)", "description": "How often to refresh EPG data (default: 12)", "showWhen": map[string]interface{}{"field": "epg.enabled", "value": true}, "order": 15},
 		"epg.retentionDays":        map[string]interface{}{"type": "number", "label": "EPG Retention (days)", "description": "How many days of EPG data to keep (default: 7)", "showWhen": map[string]interface{}{"field": "epg.enabled", "value": true}, "order": 16},
 		"epg.timeOffsetMinutes":    map[string]interface{}{"type": "number", "label": "EPG Time Offset (minutes)", "description": "Shift EPG program times by this many minutes. Use positive values to move programs forward, negative to move them backward.", "showWhen": map[string]interface{}{"field": "epg.enabled", "value": true}, "order": 17},
+
+		// Recording storage limits (see recordings.StorageLimits).
+		"recordingStorage.maxSizeGb": map[string]interface{}{"type": "number", "label": "Max Recordings Size (GB)", "description": "When all recordings together take more than this, recordings whose rule keeps them until space is needed are deleted, watched ones first, then the oldest; so are watched recordings of rules that keep them until watched. Recordings of other rules, single recordings and protected recordings are never deleted for space. 0 (the default) turns the limit off.", "placeholder": "0", "min": 0, "step": 1, "order": 10.9, "group": "recordingStorage", "groupLabel": "Recording Storage"},
+		"recordingStorage.minFreeGb": map[string]interface{}{"type": "number", "label": "Keep Free on Disk (GB)", "description": "When the disk recordings are written to has less free space than this, the same recordings are deleted until it has enough. Where the system does not report free space, only the size limit applies. 0 (the default) turns it off.", "placeholder": "0", "min": 0, "step": 1, "order": 10.95, "group": "recordingStorage", "groupLabel": "Recording Storage"},
+
+		// The default keep, for recording rules set to the server default
+		// (models.RecordingKeepDefault).
+		"recordingStorage.defaultKeep.mode": map[string]interface{}{"type": "select", "label": "Default Keep", "description": "Which recordings a recording rule keeps when it is set to the server default (new rules are, unless given their own keep). A change applies at once to the recordings of those rules. Protected recordings and single recordings are always kept.", "options": []map[string]string{{"value": "all", "label": "All recordings"}, {"value": "latest", "label": "Only the latest"}, {"value": "days", "label": "For a number of days"}, {"value": "watched", "label": "Until watched"}, {"value": "space", "label": "Until space is needed"}}, "order": 10.85, "group": "recordingStorage", "groupLabel": "Recording Storage"},
+		"recordingStorage.defaultKeep.n":    map[string]interface{}{"type": "number", "label": "Default Keep: Recordings or Days", "description": "How many recordings (only the latest) or days (for a number of days) the default keep keeps, from 1 to 1000.", "min": 1, "max": 1000, "step": 1, "order": 10.86, "group": "recordingStorage", "groupLabel": "Recording Storage", "showWhen": map[string]interface{}{"operator": "or", "conditions": []map[string]interface{}{{"field": "recordingStorage.defaultKeep.mode", "value": "latest"}, {"field": "recordingStorage.defaultKeep.mode", "value": "days"}}}},
 	},
 }
 

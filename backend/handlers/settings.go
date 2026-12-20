@@ -14,10 +14,12 @@ import (
 	"novastream/config"
 	"novastream/internal/auth"
 	"novastream/internal/pool"
+	"novastream/models"
 	"novastream/services/debrid"
 	"novastream/services/epg"
 	"novastream/services/mdblist"
 	"novastream/services/metadata"
+	"novastream/services/recordings"
 	user_settings "novastream/services/user_settings"
 )
 
@@ -66,6 +68,9 @@ type SettingsHandler struct {
 	ClientSettingsBatch user_settings.ClientSettingsBatch
 	PrequeueStore       PrequeueClearer
 	SearchCache         SearchCacheClearer
+	// RecordingDefaultKeepChanged is told when a save changed the default
+	// keep of recordings (it applies to recordings at once).
+	RecordingDefaultKeepChanged func()
 }
 
 func NewSettingsHandler(m *config.Manager) *SettingsHandler {
@@ -124,6 +129,22 @@ func (h *SettingsHandler) SetClientSettingsBatch(cs user_settings.ClientSettings
 // SetPrequeueStore sets the prequeue store for clearing cache when display settings change
 func (h *SettingsHandler) SetPrequeueStore(ps PrequeueClearer) {
 	h.PrequeueStore = ps
+}
+
+// SetRecordingDefaultKeepChanged sets what a change of the recordings'
+// default keep tells (the recordings service, to apply it).
+func (h *SettingsHandler) SetRecordingDefaultKeepChanged(changed func()) {
+	h.RecordingDefaultKeepChanged = changed
+}
+
+// normalizeRecordingDefaultKeep checks the recordings' default keep setting
+// and puts it in its stored form (an empty mode is keep all).
+func normalizeRecordingDefaultKeep(setting config.RecordingKeepSetting) (config.RecordingKeepSetting, error) {
+	keep, err := recordings.NormalizeDefaultKeep(models.RecordingKeep{Mode: models.RecordingKeepMode(setting.Mode), N: setting.N})
+	if err != nil {
+		return config.RecordingKeepSetting{}, err
+	}
+	return config.RecordingKeepSetting{Mode: string(keep.Mode), N: keep.N}, nil
 }
 
 // SetSearchCacheClearer sets the search cache invalidator for ranking/filtering changes.

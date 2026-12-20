@@ -184,6 +184,9 @@ type Service struct {
 	watchEventObserver   WatchEventObserver
 	playbackProgressGate chan struct{}
 	playbackProgressOnce sync.Once
+
+	// recordingPlayback is told of every progress report (changeMu).
+	recordingPlayback func(userID, itemID string, position, percent float64)
 }
 
 type continueWatchingRevisionStats struct {
@@ -298,6 +301,31 @@ func (s *Service) SetWatchStateChangedHook(fn func(userID string)) {
 	s.changeMu.Lock()
 	defer s.changeMu.Unlock()
 	s.watchStateChanged = fn
+}
+
+// SetRecordingPlaybackObserver registers a callback told of every playback
+// progress report with the item ID as the client sent it (normalisation
+// rewrites the IDs that name a Live TV recording), the position in seconds
+// and how far it was played in percent. Recording retention uses it to know
+// which recordings were watched; it must return quickly.
+func (s *Service) SetRecordingPlaybackObserver(fn func(userID, itemID string, position, percent float64)) {
+	s.changeMu.Lock()
+	defer s.changeMu.Unlock()
+	s.recordingPlayback = fn
+}
+
+func (s *Service) notifyRecordingPlayback(userID string, update models.PlaybackProgressUpdate) {
+	s.changeMu.RLock()
+	fn := s.recordingPlayback
+	s.changeMu.RUnlock()
+	if fn == nil {
+		return
+	}
+	percent := update.PercentWatched
+	if update.Duration > 0 {
+		percent = update.Position / update.Duration * 100
+	}
+	fn(userID, update.ItemID, update.Position, percent)
 }
 
 func (s *Service) invalidateContinueWatchingLocked(userID string) {

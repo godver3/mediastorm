@@ -46,6 +46,21 @@ type recordingRuleService interface {
 	DeleteRule(id string) error
 }
 
+// recordingRetentionService protects recordings, marks them watched and
+// reports the space they take (retention).
+type recordingRetentionService interface {
+	SetProtected(id string, protected bool) error
+	SetWatched(userID, id string, watched bool) error
+	StorageUsage(profileID string) (models.RecordingStorage, error)
+	// NoteStreamAccess notes a read of the recording's file (a play).
+	NoteStreamAccess(recordingID string)
+	// DefaultKeep is the server's default keep, what the keep "default"
+	// stands for.
+	DefaultKeep() models.RecordingKeep
+	// PreviewDefaultKeep is what making keep the default would delete now.
+	PreviewDefaultKeep(ctx context.Context, keep models.RecordingKeep) (models.RecordingKeepPreview, error)
+}
+
 type recordingUserSettingsService interface {
 	Get(userID string) (*models.UserSettings, error)
 	UpdateRecordings(userID string, recordings models.RecordingSettings) error
@@ -56,6 +71,7 @@ type RecordingsHandler struct {
 	rules        recordingRuleService
 	users        recordingUsersProvider
 	userSettings recordingUserSettingsService
+	retention    recordingRetentionService
 	cfgManager   *config.Manager
 	liveChannels LiveChannelProvider
 
@@ -72,6 +88,48 @@ func NewRecordingsHandler(service recordingService, users recordingUsersProvider
 }
 
 func (h *RecordingsHandler) SetRuleService(service recordingRuleService) { h.rules = service }
+
+// SetRetentionService enables protecting recordings, marking them watched and
+// the storage report.
+func (h *RecordingsHandler) SetRetentionService(service recordingRetentionService) {
+	h.retention = service
+}
+
+// defaultKeep is the server's default keep (keep all without retention).
+func (h *RecordingsHandler) defaultKeep() models.RecordingKeep {
+	if h.retention == nil {
+		return models.RecordingKeep{Mode: models.RecordingKeepAll}
+	}
+	return h.retention.DefaultKeep()
+}
+
+// withEffectiveKeep gives recordings their keep with "default" resolved.
+func withEffectiveKeep(recs []models.Recording, serverDefault models.RecordingKeep) []models.Recording {
+	for i := range recs {
+		keep := recs[i].Keep.Resolve(serverDefault)
+		recs[i].EffectiveKeep = &keep
+	}
+	return recs
+}
+
+// recordingResponse is a recording as the API returns it.
+func (h *RecordingsHandler) recordingResponse(rec models.Recording) models.Recording {
+	return withEffectiveKeep([]models.Recording{rec}, h.defaultKeep())[0]
+}
+
+// rulesWithEffectiveKeep gives rules their keep with "default" resolved.
+func rulesWithEffectiveKeep(rules []models.RecordingRule, serverDefault models.RecordingKeep) []models.RecordingRule {
+	for i := range rules {
+		keep := rules[i].Keep.RuleKeep().Resolve(serverDefault)
+		rules[i].EffectiveKeep = &keep
+	}
+	return rules
+}
+
+// ruleResponse is a rule as the API returns it.
+func (h *RecordingsHandler) ruleResponse(rule models.RecordingRule) models.RecordingRule {
+	return rulesWithEffectiveKeep([]models.RecordingRule{rule}, h.defaultKeep())[0]
+}
 
 // SetLiveAccessProvider binds new recording jobs to account-visible channels.
 func (h *RecordingsHandler) SetLiveAccessProvider(manager *config.Manager, channels LiveChannelProvider) {
@@ -131,7 +189,7 @@ func (h *RecordingsHandler) List(w http.ResponseWriter, r *http.Request) {
 		recordingsList = []models.Recording{}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"recordings": recordingsList})
+	_ = json.NewEncoder(w).Encode(map[string]any{"recordings": withEffectiveKeep(recordingsList, h.defaultKeep())})
 }
 
 func (h *RecordingsHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +213,7 @@ func (h *RecordingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(recording)
+	_ = json.NewEncoder(w).Encode(h.recordingResponse(*recording))
 }
 
 func (h *RecordingsHandler) CreateEPG(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +259,7 @@ func (h *RecordingsHandler) CreateEPG(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(recording)
+	_ = json.NewEncoder(w).Encode(h.recordingResponse(recording))
 }
 
 func (h *RecordingsHandler) CreateTimeBlock(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +305,7 @@ func (h *RecordingsHandler) CreateTimeBlock(w http.ResponseWriter, r *http.Reque
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(recording)
+	_ = json.NewEncoder(w).Encode(h.recordingResponse(recording))
 }
 
 func (h *RecordingsHandler) Cancel(w http.ResponseWriter, r *http.Request) {
@@ -275,57 +333,6 @@ func (h *RecordingsHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-type updateRecordingPaddingPayload struct {
-	PaddingBeforeSeconds *int `json:"paddingBeforeSeconds,omitempty"`
-	PaddingAfterSeconds  *int `json:"paddingAfterSeconds,omitempty"`
-}
-
-// UpdatePadding changes a scheduled (or, padding after only, running) recording's padding.
-func (h *RecordingsHandler) UpdatePadding(w http.ResponseWriter, r *http.Request) {
-	if h.service == nil {
-		http.Error(w, "recordings service unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	var payload updateRecordingPaddingPayload
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
-		return
-	}
-	if payload.PaddingBeforeSeconds == nil && payload.PaddingAfterSeconds == nil {
-		http.Error(w, "paddingBeforeSeconds or paddingAfterSeconds is required", http.StatusBadRequest)
-		return
-	}
-	recordingID := strings.TrimSpace(mux.Vars(r)["recordingID"])
-	recording, err := h.service.Get(recordingID)
-	if err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, recordings.ErrRecordingNotFound) {
-			status = http.StatusNotFound
-		}
-		http.Error(w, err.Error(), status)
-		return
-	}
-	if !auth.IsMaster(r) {
-		if _, ok := h.requireProfileOwnership(w, r, recording.UserID); !ok {
-			return
-		}
-	}
-	updated, err := h.service.UpdatePadding(recordingID, payload.PaddingBeforeSeconds, payload.PaddingAfterSeconds)
-	if err != nil {
-		status := http.StatusBadRequest
-		switch {
-		case errors.Is(err, recordings.ErrRecordingNotFound):
-			status = http.StatusNotFound
-		case errors.Is(err, recordings.ErrRecordingFinished), errors.Is(err, recordings.ErrRecordingStarted):
-			status = http.StatusConflict
-		}
-		http.Error(w, err.Error(), status)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(updated)
 }
 
 func (h *RecordingsHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -398,6 +405,9 @@ func (h *RecordingsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	var trackedWriter http.ResponseWriter = w
 	streamRequest := r
 	if r.Method == http.MethodGet {
+		if h.retention != nil {
+			h.retention.NoteStreamAccess(recording.ID)
+		}
 		tracker := GetStreamTracker()
 		accountID := h.accountIDForProfile(recording.UserID)
 		streamCtx, cancelStream := context.WithCancel(r.Context())

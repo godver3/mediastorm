@@ -12,6 +12,7 @@ import (
 
 	"novastream/internal/auth"
 	"novastream/models"
+	"novastream/services/recordings"
 
 	"github.com/gorilla/mux"
 )
@@ -190,7 +191,7 @@ func (h *RecordingsHandler) ListRules(w http.ResponseWriter, r *http.Request) {
 		rules = []models.RecordingRule{}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"rules": rules})
+	_ = json.NewEncoder(w).Encode(map[string]any{"rules": rulesWithEffectiveKeep(rules, h.defaultKeep())})
 }
 
 func (h *RecordingsHandler) CreateRule(w http.ResponseWriter, r *http.Request) {
@@ -214,10 +215,20 @@ func (h *RecordingsHandler) CreateRule(w http.ResponseWriter, r *http.Request) {
 	if payload.PaddingAfterSeconds != nil {
 		after = *payload.PaddingAfterSeconds
 	}
+	// A rule given no keep follows the server's default keep.
+	keep := models.RecordingKeep{Mode: models.RecordingKeepDefault}
+	if payload.Keep != nil {
+		var err error
+		if keep, err = recordings.NormalizeKeep(*payload.Keep); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 	rule, err := h.rules.CreateRule(models.RecordingRule{
 		UserID: profileID, MatchType: payload.MatchType, Pattern: payload.Pattern,
 		ChannelID: payload.ChannelID, TvgID: payload.TvgID, ChannelName: payload.ChannelName,
 		AllChannels: payload.AllChannels, NewOnly: payload.NewOnly, PaddingBeforeSeconds: before, PaddingAfterSeconds: after,
+		Keep: keep,
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -225,7 +236,7 @@ func (h *RecordingsHandler) CreateRule(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(rule)
+	_ = json.NewEncoder(w).Encode(h.ruleResponse(rule))
 }
 
 func (h *RecordingsHandler) UpdateRule(w http.ResponseWriter, r *http.Request) {
@@ -246,13 +257,21 @@ func (h *RecordingsHandler) UpdateRule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "recording rule profile does not match", http.StatusBadRequest)
 		return
 	}
+	if update.Keep != nil {
+		keep, err := recordings.NormalizeKeep(*update.Keep)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		update.Keep = &keep
+	}
 	updated, err := h.rules.UpdateRule(rule.ID, update)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(updated)
+	_ = json.NewEncoder(w).Encode(h.ruleResponse(updated))
 }
 
 func (h *RecordingsHandler) DeleteRule(w http.ResponseWriter, r *http.Request) {

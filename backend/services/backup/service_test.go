@@ -763,12 +763,14 @@ func TestDatabaseExportSectionsCoverDurableTables(t *testing.T) {
 		LibraryAccessPolicies: map[string]models.LibraryAccessPolicy{
 			"lib1": {LibraryID: "lib1", AccessMode: models.LibraryAccessModeAll},
 		},
-		RecordingRules: []models.RecordingRule{{ID: "rr1", UserID: "default", MatchType: models.RecordingRuleMatchTitle, Pattern: "x", CreatedAt: now, UpdatedAt: now}},
+		RecordingRules: []models.RecordingRule{{ID: "rr1", UserID: "default", MatchType: models.RecordingRuleMatchTitle, Pattern: "x",
+			Keep: models.RecordingKeep{Mode: models.RecordingKeepLatest, N: 3}, CreatedAt: now, UpdatedAt: now}},
 		Recordings: []models.Recording{{
-			ID: "rec1", UserID: "default", Type: models.RecordingTypeEPG,
+			ID: "rec1", UserID: "default", RuleID: "rr1", Type: models.RecordingTypeEPG,
 			Status: models.RecordingStatusPending, ChannelID: "ch", ChannelName: "Ch",
 			Title: "Show", SourceURL: "http://example.invalid", StartAt: now, EndAt: now.Add(time.Hour),
 			CreatedAt: now, UpdatedAt: now,
+			Keep: models.RecordingKeep{Mode: models.RecordingKeepLatest, N: 3}, KeepGroup: "rr1", Protected: true, WatchedAt: &now, LastPlayedAt: &now,
 		}},
 		QualityPresets:      []*qualityprofiles.Preset{{ID: "qp1", App: "sonarr", Name: "German HD", CreatedAt: now, UpdatedAt: now}},
 		TitleQualityPresets: []qualityprofiles.TitlePresetRecord{{UserID: "default", ClientID: "tv", ContentID: "tmdb:tv:1", PresetID: "qp1", UpdatedAt: now}},
@@ -812,6 +814,88 @@ func TestDatabaseExportSectionsCoverDurableTables(t *testing.T) {
 	}
 	if len(decoded.LocalMediaItems) != 1 || decoded.LocalMediaItems[0].FilePath != "/media/a.mkv" {
 		t.Errorf("local media file path not preserved: %+v", decoded.LocalMediaItems)
+	}
+	// Retention survives a backup.
+	if len(decoded.RecordingRules) != 1 || decoded.RecordingRules[0].Keep != (models.RecordingKeep{Mode: models.RecordingKeepLatest, N: 3}) {
+		t.Errorf("recording rule keep not preserved: %+v", decoded.RecordingRules)
+	}
+	if len(decoded.Recordings) != 1 {
+		t.Fatalf("recordings = %+v", decoded.Recordings)
+	}
+	if got := decoded.Recordings[0]; got.Keep.N != 3 || got.KeepGroup != "rr1" || !got.Protected || got.WatchedAt == nil || got.LastPlayedAt == nil {
+		t.Errorf("recording retention not preserved: %+v", got)
+	}
+}
+
+func TestRecordingKeepDefaultSurvivesBackup(t *testing.T) {
+	keepDefault := models.RecordingKeep{Mode: models.RecordingKeepDefault}
+	raw, err := json.Marshal(databaseExport{
+		RecordingRules: []models.RecordingRule{{ID: "rr1", UserID: "default", MatchType: models.RecordingRuleMatchTitle, Pattern: "x", Keep: keepDefault}},
+		Recordings:     []models.Recording{{ID: "rec1", UserID: "default", RuleID: "rr1", KeepGroup: "rr1", Keep: keepDefault}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded databaseExport
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.RecordingRules[0].Keep != keepDefault || decoded.Recordings[0].Keep != keepDefault {
+		t.Fatalf("default keep not preserved: %s", raw)
+	}
+	if got := restoredRecording(decoded.Recordings[0], map[string]bool{"rr1": true}); got.Keep != keepDefault || got.KeepGroup != "rr1" || got.RuleID != "rr1" {
+		t.Fatalf("restored = %+v", got)
+	}
+}
+
+func TestRestoredRecordingFromBeforeRetention(t *testing.T) {
+	// A backup from before retention has no keep: a rule's recording follows
+	// its rule (restored with the default keep), a single one keeps all.
+	var old databaseExport
+	if err := json.Unmarshal([]byte(`{"version":"2.1","recordingRules":[{"id":"rr1","userId":"p1","matchType":"title","pattern":"x"}],
+		"recordings":[{"id":"a","userId":"p1","ruleId":"rr1"},{"id":"b","userId":"p1","ruleId":"gone"},{"id":"c","userId":"p1"}]}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.RecordingRules[0].Keep.RuleKeep() != (models.RecordingKeep{Mode: models.RecordingKeepDefault}) {
+		t.Fatalf("old rule keep = %+v", old.RecordingRules[0].Keep)
+	}
+	rules := map[string]bool{"rr1": true}
+	if got := restoredRecording(old.Recordings[0], rules); got.Keep.Mode != models.RecordingKeepDefault || got.KeepGroup != "rr1" || got.RuleID != "rr1" {
+		t.Fatalf("rule recording = %+v", got)
+	}
+	if got := restoredRecording(old.Recordings[1], rules); got.Keep.Mode != models.RecordingKeepAll || got.KeepGroup != "gone" || got.RuleID != "" {
+		// Without its rule it does not follow the default.
+		t.Fatalf("recording of a rule missing from the backup = %+v", got)
+	}
+	if got := restoredRecording(old.Recordings[2], rules); got.Keep.Mode != "" || got.KeepGroup != "" {
+		// An empty keep is stored as keep all.
+		t.Fatalf("single recording = %+v", got)
+	}
+	// A recording with its own keep keeps it.
+	latest := models.RecordingKeep{Mode: models.RecordingKeepLatest, N: 2}
+	if got := restoredRecording(models.Recording{ID: "d", RuleID: "rr1", KeepGroup: "rr1", Keep: latest}, rules); got.Keep != latest {
+		t.Fatalf("explicit keep = %+v", got.Keep)
+	}
+}
+
+func TestRestoredRecordingFollowsDefaultOnlyWithItsRule(t *testing.T) {
+	rules := map[string]bool{"rr1": true}
+	keepDefault := models.RecordingKeep{Mode: models.RecordingKeepDefault}
+	latest := models.RecordingKeep{Mode: models.RecordingKeepLatest, N: 3}
+	for _, tc := range []struct {
+		name string
+		rec  models.Recording
+		want models.RecordingKeep
+	}{
+		{"its rule restored", models.Recording{RuleID: "rr1", KeepGroup: "rr1", Keep: keepDefault}, keepDefault},
+		{"its rule deleted", models.Recording{KeepGroup: "gone", Keep: keepDefault}, models.RecordingKeep{Mode: models.RecordingKeepAll}},
+		{"its rule deleted, keep known", models.Recording{KeepGroup: "gone", Keep: keepDefault, EffectiveKeep: &latest}, latest},
+		{"its rule missing", models.Recording{RuleID: "gone", KeepGroup: "gone", Keep: keepDefault}, models.RecordingKeep{Mode: models.RecordingKeepAll}},
+		{"single", models.Recording{Keep: keepDefault}, models.RecordingKeep{Mode: models.RecordingKeepAll}},
+	} {
+		if got := restoredRecording(tc.rec, rules); got.Keep != tc.want || got.EffectiveKeep != nil {
+			t.Errorf("%s: keep %+v effective %v, want %+v", tc.name, got.Keep, got.EffectiveKeep, tc.want)
+		}
 	}
 }
 

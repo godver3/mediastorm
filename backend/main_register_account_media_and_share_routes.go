@@ -18,8 +18,6 @@ import (
 	"novastream/services/trackselect"
 )
 
-import ()
-
 func (app *serverApp) registerAccountMediaAndShareRoutes() {
 	app.r.HandleFunc("/account/api/history/continue", app.adminUIHandler.RequireAuth(app.adminUIHandler.GetContinueWatching)).Methods(http.MethodGet)
 
@@ -155,6 +153,8 @@ func (app *serverApp) registerAccountMediaAndShareRoutes() {
 			SelectTracks: func(profileID, clientID, titleID string, audio []models.AudioStreamInfo, subtitles []models.SubtitleStreamInfo) *models.TrackSelection {
 				return trackselect.Select(audio, subtitles, app.playbackHandler.TrackPreferences.Resolve(profileID, clientID, titleID))
 			},
+			RecordingPlayback: bridgeRecordingPlayback(app.recordingsService),
+			RecordingWatched:  bridgeRecordingWatched(app.recordingsService),
 			QualityPresetsInUse: func() bool {
 				if !app.qualityPresetService.InUse(context.Background()) {
 					return false
@@ -268,6 +268,7 @@ func (app *serverApp) registerAccountMediaAndShareRoutes() {
 				RecordingRuleDelete: bridgeRecordings(app.recordingsService, app.recordingsHandler.DeleteRule),
 				RecordingRuleUpdate: bridgeRecordings(app.recordingsService, app.recordingsHandler.UpdateRule),
 				RecordingSettings:   bridgeRecordings(app.recordingsService, app.recordingsHandler.GetSettings),
+				RecordingStorage:    bridgeRecordings(app.recordingsService, app.recordingsHandler.Storage),
 				RecordingStream:     bridgeRecordings(app.recordingsService, app.recordingsHandler.Stream),
 				QualityPresets:      app.qualityPresetsHandler.ClientList,
 			},

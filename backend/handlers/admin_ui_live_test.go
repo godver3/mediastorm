@@ -18,7 +18,8 @@ func TestLiveSectionShowsOnlyServerWideFields(t *testing.T) {
 		}
 	}
 	sort.Strings(visible)
-	want := []string{"comskip.enabled", "comskip.iniPath", "comskip.path", "timeshiftMinutes"}
+	want := []string{"comskip.enabled", "comskip.iniPath", "comskip.path", "recordingStorage.defaultKeep.mode", "recordingStorage.defaultKeep.n",
+		"recordingStorage.maxSizeGb", "recordingStorage.minFreeGb", "timeshiftMinutes"}
 	if len(visible) != len(want) {
 		t.Fatalf("visible live fields = %v, want %v", visible, want)
 	}

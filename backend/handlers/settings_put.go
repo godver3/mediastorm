@@ -299,6 +299,18 @@ func (h *SettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
+	// A client that omits the recordings' default keep keeps the saved one.
+	if strings.TrimSpace(s.Live.RecordingStorage.DefaultKeep.Mode) == "" {
+		s.Live.RecordingStorage.DefaultKeep = oldSettings.Live.RecordingStorage.DefaultKeep
+	}
+	defaultKeep, err := normalizeRecordingDefaultKeep(s.Live.RecordingStorage.DefaultKeep)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "live.recordingStorage.defaultKeep: " + err.Error()})
+		return
+	}
+	s.Live.RecordingStorage.DefaultKeep = defaultKeep
 
 	if err := expandProwlarrSources(r.Context(), &s); err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -346,6 +358,13 @@ func (h *SettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 		if h.SearchCache != nil {
 			log.Printf("[settings] ranking/filtering-related settings changed, clearing search results cache")
 			h.SearchCache.ClearSearchCache()
+		}
+	}
+
+	// Recordings that follow the default keep follow a change at once.
+	if h.RecordingDefaultKeepChanged != nil {
+		if previous, _ := normalizeRecordingDefaultKeep(oldSettings.Live.RecordingStorage.DefaultKeep); previous != s.Live.RecordingStorage.DefaultKeep {
+			h.RecordingDefaultKeepChanged()
 		}
 	}
 

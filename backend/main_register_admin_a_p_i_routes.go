@@ -6,8 +6,6 @@ import (
 	"novastream/internal/apiusage"
 )
 
-import ()
-
 func (app *serverApp) registerAdminAPIRoutes() {
 	app.r.HandleFunc("/admin/api/share/links", app.adminUIHandler.RequireAuth(app.shareHandler.Delete)).Methods(http.MethodDelete)
 	app.r.HandleFunc("/admin/tools/share-links", app.adminUIHandler.RequireAuth(app.adminUIHandler.ShareLinksPage)).Methods(http.MethodGet)
@@ -99,11 +97,13 @@ func (app *serverApp) registerAdminAPIRoutes() {
 	app.r.HandleFunc("/admin/api/live/recording-rules/{ruleID}", app.adminUIHandler.RequireAuth(app.recordingsHandler.DeleteRule)).Methods(http.MethodDelete)
 	app.r.HandleFunc("/admin/api/live/recording-settings", app.adminUIHandler.RequireAuth(app.recordingsHandler.GetSettings)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/live/recording-settings", app.adminUIHandler.RequireAuth(app.recordingsHandler.UpdateSettings)).Methods(http.MethodPut)
+	app.r.HandleFunc("/admin/api/live/recording-storage", app.adminUIHandler.RequireAuth(app.recordingsHandler.Storage)).Methods(http.MethodGet)
+	app.r.HandleFunc("/admin/api/live/recording-storage/default-keep-preview", app.adminUIHandler.RequireMasterAuth(app.recordingsHandler.PreviewDefaultKeep)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/live/recordings/epg", app.adminUIHandler.RequireAuth(app.recordingsHandler.CreateEPG)).Methods(http.MethodPost)
 	app.r.HandleFunc("/admin/api/live/recordings/time-block", app.adminUIHandler.RequireAuth(app.recordingsHandler.CreateTimeBlock)).Methods(http.MethodPost)
 	app.r.HandleFunc("/admin/api/live/recordings/{recordingID}", app.adminUIHandler.RequireAuth(app.recordingsHandler.Get)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/live/recordings/{recordingID}", app.adminUIHandler.RequireAuth(app.recordingsHandler.Delete)).Methods(http.MethodDelete)
-	app.r.HandleFunc("/admin/api/live/recordings/{recordingID}", app.adminUIHandler.RequireAuth(app.recordingsHandler.UpdatePadding)).Methods(http.MethodPatch)
+	app.r.HandleFunc("/admin/api/live/recordings/{recordingID}", app.adminUIHandler.RequireAuth(app.recordingsHandler.UpdateRecording)).Methods(http.MethodPatch)
 	app.r.HandleFunc("/admin/api/live/recordings/{recordingID}/stream", app.adminUIHandler.RequireAuth(app.recordingsHandler.Stream)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/live/recordings/{recordingID}/cancel", app.adminUIHandler.RequireAuth(app.recordingsHandler.Cancel)).Methods(http.MethodPost)
 

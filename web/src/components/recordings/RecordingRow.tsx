@@ -3,6 +3,7 @@ import {
   canCancel,
   canDelete,
   canEditPadding,
+  canKeepManually,
   canPlay,
   displayTitle,
   durationText,
@@ -59,6 +60,10 @@ export interface RecordingRowProps {
   onDelete: (r: Recording) => void;
   /** Edit the padding of a scheduled or in-progress recording. */
   onEditPadding?: (r: Recording) => void;
+  /** Protect it from automatic deletion, or lift that. */
+  onToggleProtected?: (r: Recording) => void;
+  /** Mark it watched or unwatched. */
+  onToggleWatched?: (r: Recording) => void;
 }
 
 export function RecordingRow({
@@ -69,9 +74,12 @@ export function RecordingRow({
   onCancel,
   onDelete,
   onEditPadding,
+  onToggleProtected,
+  onToggleWatched,
 }: RecordingRowProps) {
   const title = displayTitle(r);
   const playable = canPlay(r);
+  const keepable = canKeepManually(r);
   const err = visibleError(r);
   const s = startMs(r);
   const e = endMs(r);
@@ -146,6 +154,21 @@ export function RecordingRow({
               <Icon name="repeat" size={14} />
             </span>
           )}
+          {r.protected && (
+            <span
+              title="Never deleted automatically"
+              className="inline-flex items-center gap-1 rounded-full bg-surface-strong px-2 py-0.5 text-xs text-muted"
+            >
+              <Icon name="lock" size={12} />
+              Protected
+            </span>
+          )}
+          {r.watchedAt && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-surface-strong px-2 py-0.5 text-xs text-muted">
+              <Icon name="eyeCheck" size={12} />
+              Watched
+            </span>
+          )}
         </div>
         <p className="mt-0.5 truncate text-sm text-muted">
           {r.channelName}
@@ -170,6 +193,32 @@ export function RecordingRow({
             leftIcon={<Icon name="clock" size={15} />}
           >
             Padding
+          </Button>
+        )}
+        {onToggleWatched && keepable && r.status !== 'running' && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            aria-label={`${r.watchedAt ? 'Mark unwatched' : 'Mark watched'}: ${title}`}
+            aria-pressed={!!r.watchedAt}
+            onClick={() => onToggleWatched(r)}
+            leftIcon={<Icon name={r.watchedAt ? 'eyeOff' : 'eyeCheck'} size={15} />}
+          >
+            <span className="sm:sr-only">{r.watchedAt ? 'Unwatched' : 'Watched'}</span>
+          </Button>
+        )}
+        {onToggleProtected && keepable && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            aria-label={`${r.protected ? 'Unprotect' : 'Protect'} ${title}`}
+            aria-pressed={!!r.protected}
+            onClick={() => onToggleProtected(r)}
+            leftIcon={<Icon name="lock" size={15} />}
+          >
+            <span className="sm:sr-only">{r.protected ? 'Unprotect' : 'Protect'}</span>
           </Button>
         )}
         {canCancel(r) && (
