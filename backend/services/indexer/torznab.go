@@ -34,9 +34,16 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 	}
 
 	// Stealth caps handshake: occasionally fetch the indexer's capabilities
-	// through the proxy, like a real Prowlarr. Detached and throttled; never
-	// affects this search.
+	// through the proxy, like a real Prowlarr. Detached and throttled; it only
+	// affects this search when auto-categories wait for the indexer's first
+	// caps (bounded, see stealthAutoCategories).
 	s.maybeStealthCapsHandshake(idx)
+	// Auto-categories are resolved before the search timeout starts, so waiting
+	// for the indexer's first caps does not use up the search's own budget.
+	autoCategories, capsPending := "", false
+	if strings.TrimSpace(idx.Categories) == "" && len(opts.Categories) == 0 && idx.StealthAutoCategoriesEnabled() {
+		autoCategories, capsPending = s.stealthAutoCategories(ctx, idx, opts.MediaType)
+	}
 
 	apiCallNum := s.usenetAPICallCount.Add(1)
 	log.Printf("[search-stats] usenet API call #%d to indexer=%q (query=%q)", apiCallNum, idx.Name, opts.Query)
@@ -113,18 +120,17 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 		params.Set("ep", episode)
 	}
 	// Categories: indexer-specific if configured, else the caller's, else — for a
-	// stealth indexer with auto-categories on — the standard Newznab parent for
-	// the media type, since Radarr/Sonarr always scope by category and an
-	// uncategorised search is a mediastorm tell.
+	// stealth indexer with auto-categories on — the indexer's top-level
+	// categories for the media type (from its caps, else the standard Newznab
+	// parent), since Radarr/Sonarr always scope by category and an uncategorised
+	// search is a mediastorm tell.
 	if cats := strings.TrimSpace(idx.Categories); cats != "" {
 		params.Set("cat", cats)
 		log.Printf("[indexer/newznab] using configured categories for %s: %s", idx.Name, cats)
 	} else if len(opts.Categories) > 0 {
 		params.Set("cat", strings.Join(opts.Categories, ","))
-	} else if idx.StealthAutoCategoriesEnabled() {
-		if def := defaultNewznabCategory(opts.MediaType); def != "" {
-			params.Set("cat", def)
-		}
+	} else if autoCategories != "" {
+		params.Set("cat", autoCategories)
 	}
 
 	searchURL := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: path.Join(u.Path, "")}
@@ -231,6 +237,11 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 			ServiceType: svcType,
 		}
 		results = append(results, result)
+	}
+	if capsPending {
+		// Searched with the standard parent because the indexer's first caps
+		// were not in yet: cached only briefly, so the next search uses them.
+		markSearchIncomplete(results)
 	}
 
 	if len(results) == 0 && opts.EpisodeReleased && !opts.disableSeasonFallback {

@@ -105,7 +105,7 @@ func (s *Service) searchTorznab(ctx context.Context, idx config.IndexerConfig, o
 		callCtx, cancel := sharedCallContext(ctx)
 		defer cancel()
 		results, err := s.fetchTorznab(callCtx, idx, opts)
-		if err == nil {
+		if err == nil && !searchResultsIncomplete(results) {
 			s.indexerCalls.remember(key, results, time.Now())
 		}
 		return results, err
