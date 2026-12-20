@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,14 +27,15 @@ import (
 // slot immediately.
 
 const (
-	liveUpstreamReadChunk          = 32 * 1024
-	liveUpstreamPrimeBytes         = 4 * 1024 * 1024 // a few seconds a late joiner can start from at once
-	liveUpstreamSubscriberLag      = 1024            // chunks queued per subscriber before it is dropped
-	liveUpstreamReadTimeout        = 20 * time.Second
-	liveUpstreamMaxReconnects      = 3
-	liveUpstreamHealthyAfter       = 10 * time.Second // a connection that lasted this long resets the reconnect budget
-	mpegTSPacketSize               = 188
-	mpegTSSyncByte            byte = 0x47
+	liveUpstreamReadChunk            = 32 * 1024
+	liveUpstreamPrimeBytes           = 4 * 1024 * 1024  // a few seconds a late joiner can start from at once
+	liveUpstreamSubscriberLag        = 32 * 1024 * 1024 // bytes queued per subscriber before it is dropped
+	liveUpstreamSubscriberSlots      = 16384            // queue slots; reads can be tiny, so the byte budget is the real limit
+	liveUpstreamReadTimeout          = 20 * time.Second
+	liveUpstreamMaxReconnects        = 3
+	liveUpstreamHealthyAfter         = 10 * time.Second // a connection that lasted this long resets the reconnect budget
+	mpegTSPacketSize                 = 188
+	mpegTSSyncByte              byte = 0x47
 )
 
 var (
@@ -156,6 +158,7 @@ type liveUpstreamSubscriber struct {
 	chunks   chan []byte
 	done     chan struct{}
 	pending  []byte
+	queued   atomic.Int64 // bytes in chunks not yet taken by Read
 
 	mu        sync.Mutex
 	err       error

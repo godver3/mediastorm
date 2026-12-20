@@ -466,3 +466,30 @@ func TestLiveUpstreamJoinChannelFindsConnectionThroughAlias(t *testing.T) {
 		t.Fatal("another channel's alias joined this connection")
 	}
 }
+
+// A provider burst of many tiny reads must not drop a subscriber whose FFmpeg is still starting:
+// the lag limit is a byte budget, not a chunk count.
+func TestLiveUpstreamBurstOfSmallReadsDoesNotDropSubscriber(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	u := &liveUpstream{hub: newTestLiveUpstreamHub(), ctx: ctx, cancel: cancel, subscribers: map[*liveUpstreamSubscriber]struct{}{}}
+	sub := u.newSubscriber()
+	for i := 0; i < 4000; i++ { // ~750 KB in 188-byte reads, far past the old 1024-chunk limit
+		u.broadcast(tsPacket(byte(i)))
+	}
+	if u.subscriberCount() != 1 {
+		t.Fatalf("subscriber dropped after a small-read burst")
+	}
+	readAtLeast(t, sub, 4000*mpegTSPacketSize)
+	if got := sub.queued.Load(); got != 0 {
+		t.Fatalf("queued bytes = %d after draining, want 0", got)
+	}
+
+	big := make([]byte, liveUpstreamReadChunk)
+	for i := 0; i <= liveUpstreamSubscriberLag/len(big); i++ {
+		u.broadcast(big)
+	}
+	if u.subscriberCount() != 0 {
+		t.Fatalf("subscriber over the byte budget was not dropped")
+	}
+}

@@ -18,7 +18,7 @@ import (
 func (u *liveUpstream) newSubscriber() *liveUpstreamSubscriber {
 	sub := &liveUpstreamSubscriber{
 		upstream: u,
-		chunks:   make(chan []byte, liveUpstreamSubscriberLag),
+		chunks:   make(chan []byte, liveUpstreamSubscriberSlots),
 		done:     make(chan struct{}),
 	}
 	u.mu.Lock()
@@ -37,7 +37,7 @@ func (u *liveUpstream) attach() *liveUpstreamSubscriber {
 	}
 	sub := &liveUpstreamSubscriber{
 		upstream: u,
-		chunks:   make(chan []byte, liveUpstreamSubscriberLag+len(u.prime)),
+		chunks:   make(chan []byte, liveUpstreamSubscriberSlots+len(u.prime)),
 		done:     make(chan struct{}),
 	}
 	for i, chunk := range u.prime {
@@ -45,6 +45,7 @@ func (u *liveUpstream) attach() *liveUpstreamSubscriber {
 			chunk = alignToTransportStream(chunk)
 		}
 		if len(chunk) > 0 {
+			sub.queued.Add(int64(len(chunk)))
 			sub.chunks <- chunk
 		}
 	}
@@ -153,9 +154,16 @@ func (u *liveUpstream) broadcast(chunk []byte) {
 	}
 	lagged := false
 	for sub := range u.subscribers {
-		select {
-		case sub.chunks <- chunk:
-		default:
+		if sub.queued.Load()+int64(len(chunk)) <= liveUpstreamSubscriberLag {
+			sub.queued.Add(int64(len(chunk)))
+			select {
+			case sub.chunks <- chunk:
+				continue
+			default:
+				sub.queued.Add(-int64(len(chunk)))
+			}
+		}
+		{
 			lagged = true
 			// A reader that cannot keep up with realtime would otherwise stall everyone else.
 			// Dropping it ends that FFmpeg; its supervisor restarts and re-subscribes.
@@ -243,6 +251,7 @@ func (s *liveUpstreamSubscriber) Read(p []byte) (int, error) {
 	if len(s.pending) == 0 {
 		select {
 		case chunk := <-s.chunks:
+			s.queued.Add(-int64(len(chunk)))
 			s.pending = chunk
 		case <-s.done:
 			// Deliver what was queued before the end, then the reason.
