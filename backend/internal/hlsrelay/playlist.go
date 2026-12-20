@@ -16,7 +16,7 @@ func (p *Relay) rewritePlaylist(body string, base *url.URL) (string, error) {
 
 // rewritePlaylistFor rewrites a playlist whose segments keep only `only` (layout mode).
 func (p *Relay) rewritePlaylistFor(body string, base *url.URL, only tsKind) (string, error) {
-	lines := strings.Split(body, "\n")
+	lines := trimLivePlaylist(strings.Split(body, "\n"))
 	if p.layout && layoutPlaylistEligible(lines) {
 		return p.rewriteLayoutPlaylist(lines, base, only)
 	}
