@@ -164,6 +164,35 @@ func packedAudioTimestamp(data []byte) (float64, bool) {
 	return 0, false
 }
 
+// packedAudioFormat names the FFmpeg demuxer for a packed audio segment's payload, after its ID3
+// tags: "" when it is none of HLS's packed audio formats. FFmpeg's probe skips only the first ID3
+// tag; ARD sends two, which leaves the ADTS frames a weak score that other formats sometimes tie
+// ("Invalid data found when processing input" for some of its segments).
+func packedAudioFormat(data []byte) string {
+	for len(data) >= 10 && string(data[:3]) == "ID3" {
+		size := 10 + syncsafe(data[6:10])
+		if data[5]&0x10 != 0 { // a footer
+			size += 10
+		}
+		if size > len(data) {
+			return ""
+		}
+		data = data[size:]
+	}
+	switch {
+	case len(data) >= 2 && data[0] == 0xff && data[1]&0xf6 == 0xf0: // ADTS: sync, layer 0
+		return "aac"
+	case len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 && data[1]&0x06 != 0: // MPEG audio layers 1-3
+		return "mp3"
+	case len(data) >= 6 && data[0] == 0x0b && data[1] == 0x77:
+		if data[5]>>3 > 10 { // bsid: E-AC-3 above 10
+			return "eac3"
+		}
+		return "ac3"
+	}
+	return ""
+}
+
 // syncsafe decodes an ID3v2 syncsafe integer (7 bits per byte).
 func syncsafe(b []byte) int {
 	n := 0

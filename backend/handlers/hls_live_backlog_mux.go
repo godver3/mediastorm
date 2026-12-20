@@ -30,11 +30,12 @@ func liveBacklogMuxArgs(videoURL, audioURL string, headers map[string]string, au
 }
 
 // liveBacklogAudioInput is a backlog segment's separate audio: a URL, or a local file of packed
-// audio with its ID3 timestamp as Offset (seconds).
+// audio with its ID3 timestamp as Offset (seconds) and its demuxer as Format (packedAudioFormat).
 type liveBacklogAudioInput struct {
 	URL    string // "" when the video segment carries the audio
 	File   bool
 	Offset float64
+	Format string
 }
 
 func liveBacklogMuxArgsFor(videoURL string, audioIn liveBacklogAudioInput, headers map[string]string, channelURL string, audio liveBacklogAudio, output string) []string {
@@ -53,7 +54,11 @@ func liveBacklogMuxArgsFor(videoURL string, audioIn liveBacklogAudioInput, heade
 	case audioIn.File:
 		// Packed audio starts at 0 for FFmpeg's raw demuxers: its ID3 timestamp moves it onto the
 		// video's timeline (-copyts keeps both).
-		args = append(args, "-protocol_whitelist", "file", "-itsoffset", strconv.FormatFloat(audioIn.Offset, 'f', 6, 64), "-i", audioIn.URL)
+		args = append(args, "-protocol_whitelist", "file", "-itsoffset", strconv.FormatFloat(audioIn.Offset, 'f', 6, 64))
+		if audioIn.Format != "" {
+			args = append(args, "-f", audioIn.Format)
+		}
+		args = append(args, "-i", audioIn.URL)
 		audioInput = "1"
 	case audioIn.URL != "":
 		args = append(args, input(audioIn.URL)...)

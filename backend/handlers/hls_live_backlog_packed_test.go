@@ -1,8 +1,13 @@
 package handlers
 
 import (
+	"context"
 	"encoding/binary"
 	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -97,11 +102,11 @@ func TestSegmentKindFromHead(t *testing.T) {
 }
 
 func TestLiveBacklogMuxArgsPackedAudio(t *testing.T) {
-	args := strings.Join(liveBacklogMuxArgsFor("https://cdn/v1.ts", liveBacklogAudioInput{URL: "/out/segment1.ts.7.audio", File: true, Offset: 79309.290089},
+	args := strings.Join(liveBacklogMuxArgsFor("https://cdn/v1.ts", liveBacklogAudioInput{URL: "/out/segment1.ts.7.audio", File: true, Offset: 79309.290089, Format: "aac"},
 		map[string]string{"Referer": "https://tv"}, "https://tv/live.m3u8", liveBacklogAudio{decided: true, copy: true}, "/out/segment1.ts.tmp"), " ")
 	for _, want := range []string{
 		"-i https://cdn/v1.ts",
-		"-protocol_whitelist file -itsoffset 79309.290089 -i /out/segment1.ts.7.audio",
+		"-protocol_whitelist file -itsoffset 79309.290089 -f aac -i /out/segment1.ts.7.audio",
 		"-map 0:v:0? -map 1:a:0",
 		"-c:a copy",
 		"-copyts",
@@ -113,6 +118,31 @@ func TestLiveBacklogMuxArgsPackedAudio(t *testing.T) {
 	// The local file is not opened with the network inputs' options.
 	if strings.Count(args, "-headers") != 1 {
 		t.Errorf("headers passed to the local file too: %s", args)
+	}
+}
+
+// ARD's packed audio has a second ID3 tag before its ADTS frames, which FFmpeg's probe does not
+// skip: the format is named after all of them.
+func TestPackedAudioFormat(t *testing.T) {
+	second := []byte("ID3\x04\x00\x00\x00\x00\x00\x05abcde")
+	footer := []byte("ID3\x04\x00\x10\x00\x00\x00\x02ab3DI\x04\x00\x10\x00\x00\x00\x02")
+	for _, tc := range []struct {
+		name, want string
+		data       []byte
+	}{
+		{"ADTS", "aac", append(packedAudioID3(4, 1), 0xff, 0xf1, 0x4c, 0x80)},
+		{"ADTS after a second tag", "aac", append(append(packedAudioID3(4, 1), second...), 0xff, 0xf9, 0x4c, 0x80)},
+		{"ADTS after a tag with a footer", "aac", append(footer, 0xff, 0xf1)},
+		{"MP3", "mp3", append(packedAudioID3(3, 1), 0xff, 0xfb, 0x90, 0x64)},
+		{"AC-3", "ac3", append(packedAudioID3(4, 1), 0x0b, 0x77, 0, 0, 0, 8<<3)},
+		{"E-AC-3", "eac3", append(packedAudioID3(4, 1), 0x0b, 0x77, 0, 0, 0, 16<<3)},
+		{"something else", "", append(packedAudioID3(4, 1), 'x', 'y')},
+		{"a cut tag", "", []byte("ID3\x04\x00\x00\x00\x00\x01\x00ab")},
+		{"nothing", "", nil},
+	} {
+		if got := packedAudioFormat(tc.data); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -129,5 +159,40 @@ func TestMpegTSTimeApartAcrossTheWrap(t *testing.T) {
 		if got := mpegTSTimeApart(tc.video, tc.audio); math.Abs(got-tc.want) > 1e-6 {
 			t.Errorf("apart(%v, %v) = %v, want %v", tc.video, tc.audio, got, tc.want)
 		}
+	}
+}
+
+// The probe that picks the audio stream is told the packed audio's format
+// too, before its input.
+func TestLiveBacklogProbeNamesTheFormat(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake ffprobe shell script is POSIX-only")
+	}
+	dir := t.TempDir()
+	argsFile := filepath.Join(dir, "args")
+	script := filepath.Join(dir, "ffprobe")
+	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + argsFile + "\necho 'aac,audio,2,79309.29'\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := &HLSManager{ffprobePath: script}
+	streams, err := m.probeLiveBacklogStreams(context.Background(), nil, "/out/segment1.ts.7.audio", "aac")
+	if err != nil || len(streams) != 1 {
+		t.Fatalf("probe: %v %+v", err, streams)
+	}
+	raw, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	format, input := slices.Index(args, "-f"), slices.Index(args, "/out/segment1.ts.7.audio")
+	if format < 0 || format+1 >= len(args) || args[format+1] != "aac" || input < format {
+		t.Fatalf("ffprobe args: %q", args)
+	}
+	if _, err := m.probeLiveBacklogStreams(context.Background(), nil, "https://cdn/a1.ts", ""); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(argsFile); strings.Contains(string(raw), "-f\n") {
+		t.Errorf("a format named without packed audio: %s", raw)
 	}
 }
