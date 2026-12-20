@@ -231,6 +231,7 @@ func (h *LiveHandler) StreamChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		if stremioHLS {
 			args = append(args, "-allowed_extensions", "ALL", "-allowed_segment_extensions", "ALL", "-extension_picky", "0")
+			args = append(args, "-seg_max_retry", liveHLSSegmentMaxRetry)
 		}
 	}
 

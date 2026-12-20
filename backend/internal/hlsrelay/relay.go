@@ -169,7 +169,7 @@ func (p *Relay) serve(w http.ResponseWriter, r *http.Request) {
 	if value := r.Header.Get("Range"); value != "" && value != "bytes=0-" {
 		req.Header.Set("Range", value)
 	}
-	resp, err := p.client.Do(req)
+	resp, err := doWithRetry(ctx, p.client, req)
 	if err != nil {
 		http.Error(w, "upstream HLS request failed", http.StatusBadGateway)
 		return

@@ -253,3 +253,65 @@ func TestRelayRetainsPlaylistsWhileExpiringOldSegments(t *testing.T) {
 		t.Error("master playlist expired during live playback")
 	}
 }
+
+func TestRelayRetriesTransientUpstreamFailures(t *testing.T) {
+	saved := upstreamRetryDelays
+	upstreamRetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { upstreamRetryDelays = saved })
+	segment := tsFixture()
+	var playlistHits, segmentHits int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/live.m3u8":
+			playlistHits++
+			if playlistHits == 1 {
+				http.Error(w, `{"reason":"upstream-capacity"}`, http.StatusServiceUnavailable)
+				return
+			}
+			io.WriteString(w, "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\n/s/1.ts\n")
+		case "/s/1.ts":
+			segmentHits++
+			if segmentHits <= 2 {
+				http.Error(w, "bad gateway", http.StatusBadGateway)
+				return
+			}
+			w.Write(segment)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	p := startTestRelay(t, upstream.URL+"/live.m3u8", nil)
+	playlist, _ := readURL(t, p.URL)
+	var segURL string
+	for _, line := range strings.Split(string(playlist), "\n") {
+		if strings.HasPrefix(line, "http") {
+			segURL = line
+		}
+	}
+	got, _ := readURL(t, segURL)
+	if !bytes.Equal(got, segment) {
+		t.Fatalf("segment mismatch after retries")
+	}
+	if playlistHits != 2 || segmentHits != 3 {
+		t.Fatalf("hits playlist=%d segment=%d", playlistHits, segmentHits)
+	}
+}
+
+func TestRelayDoesNotRetryClientErrors(t *testing.T) {
+	var hits int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Error(w, `{"reason":"expired"}`, http.StatusGone)
+	}))
+	defer upstream.Close()
+	p := startTestRelay(t, upstream.URL+"/live.m3u8", nil)
+	resp, err := http.Get(p.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusGone || hits != 1 {
+		t.Fatalf("status=%d hits=%d", resp.StatusCode, hits)
+	}
+}

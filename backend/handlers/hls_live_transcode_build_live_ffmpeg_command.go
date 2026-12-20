@@ -125,6 +125,7 @@ func (run *liveTranscodeRun) buildLiveFFmpegCommand() (done bool) {
 				"-allowed_extensions", "ALL",
 				"-allowed_segment_extensions", "ALL",
 				"-extension_picky", "0",
+				"-seg_max_retry", liveHLSSegmentMaxRetry,
 			)
 		}
 	}

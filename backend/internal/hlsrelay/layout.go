@@ -205,7 +205,7 @@ func (p *Relay) segmentKey(ctx context.Context, keyURL string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header = p.headers.Clone()
-	resp, err := p.client.Do(req)
+	resp, err := doWithRetry(ctx, p.client, req)
 	if err != nil {
 		return nil, err
 	}
