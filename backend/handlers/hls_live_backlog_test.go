@@ -647,6 +647,7 @@ func TestStartLiveTranscodingWithoutTimeshiftBacklog(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	stubHLSDemuxerOptions(t, script)
 	for _, noBacklog := range []bool{true, false} {
 		session := &HLSSession{
 			ID: fmt.Sprintf("nobacklog-%v", noBacklog), Path: srv.URL + "/master.m3u8", LiveProvider: "m3u", IsLive: true,

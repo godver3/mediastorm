@@ -107,6 +107,7 @@ func TestSuperviseLiveTranscodingRebuildsLayoutChangesWithoutFailureBudget(t *te
 		OutputDir: filepath.Join(dir, "output"), PlaybackTarget: "native", IsLive: true,
 		LastSegmentRequest: time.Now(), SegmentRequestCount: 1,
 	}
+	stubHLSDemuxerOptions(t, script)
 	m := &HLSManager{ffmpegPath: script}
 	var finished atomic.Bool
 	go func() {
@@ -186,6 +187,7 @@ func TestSuperviseLiveTranscodingRebuildsWebSwitchToEncodeAtOnce(t *testing.T) {
 		// Decided as on a first run that found browser-safe H.264.
 		webVideoCopy: true, webVideoCopyDecided: true,
 	}
+	stubHLSDemuxerOptions(t, script)
 	m := &HLSManager{ffmpegPath: script, sessions: map[string]*HLSSession{session.ID: session}}
 	go func() { _ = m.superviseLiveTranscoding(ctx, session) }()
 
