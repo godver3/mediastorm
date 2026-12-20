@@ -55,12 +55,18 @@ func (s *Server) routes(r *mux.Router) {
 	h("/users/configuration", auth(s.handleSetUserConfiguration), post)
 	h("/sessions", auth(s.handleSessions), get)
 	h("/sessions/logout", auth(s.handleLogout), post)
-	h("/sessions/capabilities", auth(noContent), post)
-	h("/sessions/capabilities/full", auth(noContent), post)
+	h("/sessions/capabilities", auth(s.handleCapabilities(false)), post)
+	h("/sessions/capabilities/full", auth(s.handleCapabilities(true)), post)
 	h("/sessions/playing", auth(s.handlePlaybackReport("start")), post)
 	h("/sessions/playing/progress", auth(s.handlePlaybackReport("progress")), post)
 	h("/sessions/playing/stopped", auth(s.handlePlaybackReport("stopped")), post)
 	h("/sessions/playing/ping", auth(s.handlePlaybackPing), post)
+	// Legacy playback reports (path and query only).
+	for _, prefix := range []string{"", "/users/{uid}"} {
+		h(prefix+"/playingitems/{itemid}", auth(s.handleLegacyPlaying("start")), post)
+		h(prefix+"/playingitems/{itemid}/progress", auth(s.handleLegacyPlaying("progress")), post)
+		h(prefix+"/playingitems/{itemid}", auth(s.handleLegacyPlaying("stopped")), del)
+	}
 	h("/displaypreferences/{id}", auth(s.handleGetDisplayPrefs), get)
 	h("/displaypreferences/{id}", auth(s.handleSetDisplayPrefs), post)
 

@@ -397,6 +397,7 @@ type MediaStream struct {
 	IsDefault              bool     `json:"IsDefault"`
 	IsForced               bool     `json:"IsForced"`
 	IsHearingImpaired      bool     `json:"IsHearingImpaired"`
+	AudioSpatialFormat     string   `json:"AudioSpatialFormat,omitempty"` // DolbyAtmos | DTSX
 	IsExternal             bool     `json:"IsExternal"`
 	IsTextSubtitleStream   bool     `json:"IsTextSubtitleStream"`
 	SupportsExternalStream bool     `json:"SupportsExternalStream"`

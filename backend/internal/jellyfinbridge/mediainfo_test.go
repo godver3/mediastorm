@@ -53,7 +53,7 @@ func TestPlaybackInfoCarriesProbedStreamDetails(t *testing.T) {
 		t.Fatalf("video stream = %+v", video)
 	}
 	if audio == nil || audio.Channels == nil || *audio.Channels != 6 || audio.SampleRate == nil || *audio.SampleRate != 48000 ||
-		audio.BitRate == nil || *audio.BitRate != 384000 || audio.DisplayTitle != "ENG - AAC 5.1" {
+		audio.BitRate == nil || *audio.BitRate != 384000 || audio.DisplayTitle != "English - AAC - 5.1" {
 		t.Fatalf("audio stream = %+v", audio)
 	}
 

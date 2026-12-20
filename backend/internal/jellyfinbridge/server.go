@@ -81,6 +81,9 @@ type Server struct {
 	// device and item (migrate.go).
 	migrationMu sync.Mutex
 	migrations  map[string]*migration
+	// streamFailures remembers, per profile, device and item, the last error
+	// seen on a play session's stream (failedStreamRetry).
+	streamFailures sync.Map
 
 	// presetChoices caches the presets offered in version pickers.
 	presetChoices presetChoiceCache
@@ -95,6 +98,9 @@ type Server struct {
 	seriesCounts sync.Map // profile|series GUID -> seriesCount
 	states       userStateCache
 	proxies      []*net.IPNet
+	// capabilities holds what each token's client reported with
+	// Sessions/Capabilities (sessioncompat.go).
+	capabilities capabilityStore
 
 	// userConfigs holds the user configuration Jellyfin clients saved per
 	// profile (see userconfig.go).

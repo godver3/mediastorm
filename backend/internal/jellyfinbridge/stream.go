@@ -58,7 +58,7 @@ func (s *Server) handleMasterPlaylist(w http.ResponseWriter, r *http.Request) {
 	if sess.Live {
 		hlsID, playlist, err = s.ensureLiveHLS(r.Context(), p, sess)
 	} else {
-		hlsID, playlist, err = s.ensureVODHLS(r.Context(), p, sess, audio)
+		hlsID, playlist, err = s.ensureVODHLS(r.Context(), p, sess, audio, hlsOptionsFrom(r))
 	}
 	if err != nil {
 		log.Printf("[jellyfin-bridge] HLS for %s: %v", sess.ItemID, err)
@@ -90,7 +90,7 @@ func (s *Server) handleMasterPlaylist(w http.ResponseWriter, r *http.Request) {
 // playlist always covers the whole title from 0: Jellyfin clients resume by
 // seeking inside it (StartTimeTicks only positions the player), so the
 // session must not be offset to the resume point.
-func (s *Server) ensureVODHLS(ctx context.Context, p *principal, sess *playSession, audio int) (string, string, error) {
+func (s *Server) ensureVODHLS(ctx context.Context, p *principal, sess *playSession, audio int, opts hlsOptions) (string, string, error) {
 	sess.mu.Lock()
 	owner := sess.owner
 	sess.mu.Unlock()
@@ -102,7 +102,8 @@ func (s *Server) ensureVODHLS(ctx context.Context, p *principal, sess *playSessi
 		return "", "", fmt.Errorf("stream still resolving")
 	}
 	s.startThumbnails(p, sess, status)
-	key := fmt.Sprintf("a%d", audio)
+	opts = s.copyLimits(ctx, p, sess, status, audio, opts)
+	key := opts.key(audio)
 	// One creation at a time per play session: clients fire duplicate
 	// playlist requests, and each would otherwise start its own FFmpeg.
 	sess.createMu.Lock()
@@ -133,7 +134,7 @@ func (s *Server) ensureVODHLS(ctx context.Context, p *principal, sess *playSessi
 	// copies browser-compatible H.264 (cutting at the source keyframes) and
 	// only re-encodes what a browser cannot play (HEVC, AV1, 10-bit, HDR/DV).
 	q.Set("target", "web-stable")
-	if caps := s.clientCapsParam(sess, status, audio); caps != "" {
+	if caps := s.clientCapsFor(sess, status, audio, opts); caps != "" {
 		q.Set("clientCaps", caps)
 	}
 	q.Set("profileId", p.Profile.ID)
@@ -157,11 +158,16 @@ func (s *Server) ensureVODHLS(ctx context.Context, p *principal, sess *playSessi
 	if sess.hlsCreated == nil {
 		sess.hlsCreated = map[string]time.Time{}
 	}
-	sess.hlsCreated[resp.SessionID] = time.Now()
+	created := time.Now()
+	sess.hlsCreated[resp.SessionID] = created
 	if resp.Duration > 0 {
 		sess.duration = resp.Duration
 	}
 	sess.mu.Unlock()
+	// One stream per play session, as on Jellyfin: the new one (another
+	// audio track, the copy fallback, another bitrate) replaces the
+	// earlier ones, which would otherwise encode on until they idle out.
+	s.stopHLSCreatedBefore(context.WithoutCancel(ctx), p, sess, created)
 	return resp.SessionID, resp.PlaylistURL, nil
 }
 

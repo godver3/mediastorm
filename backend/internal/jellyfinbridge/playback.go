@@ -63,6 +63,9 @@ type playSession struct {
 	// PlaybackInfo handed out; only picks are remembered per series.
 	audioPick    pickState
 	subtitlePick pickState
+	// profile is the DeviceProfile the session was last handed out with: the
+	// copy restrictions are worked out from it when an HLS stream starts.
+	profile json.RawMessage
 
 	// Release switching (migrate.go): when each HLS session was created, the
 	// running direct streams (cut when switching), and the segment stalls
@@ -226,7 +229,15 @@ type playbackInfoRequest struct {
 	EnableDirectStream  *bool           `json:"EnableDirectStream"`
 	EnableTranscoding   *bool           `json:"EnableTranscoding"`
 	AllowVideoCopy      *bool           `json:"AllowVideoStreamCopy"`
+	AllowAudioCopy      *bool           `json:"AllowAudioStreamCopy"`
+	IsPlayback          *bool           `json:"IsPlayback"`
 	DeviceProfile       json.RawMessage `json:"DeviceProfile"`
+	// subtitleQuoted: SubtitleStreamIndex came as a string (jellyfin-web's
+	// item details page sends its select value that way).
+	subtitleQuoted bool
+	// readOnly: an informational PlaybackInfo describes the session's source
+	// without changing what the session learned (caps, picks, profile).
+	readOnly bool
 }
 
 func (s *Server) handlePlaybackInfo(w http.ResponseWriter, r *http.Request) {
@@ -259,8 +270,16 @@ func (s *Server) handlePlaybackInfo(w http.ResponseWriter, r *http.Request) {
 	if req.MediaSourceID == "" {
 		req.MediaSourceID = queryValue(r, "MediaSourceId")
 	}
+	applyPlaybackInfoQuery(r, &req)
+	if len(req.DeviceProfile) == 0 {
+		req.DeviceProfile = s.capabilities.deviceProfile(capabilityKey(p))
+	}
 
 	itemID := normalizeID(pathVar(r, "id"))
+	req.dropQuotedSubtitleOff()
+	if req.informational() && s.informationalPlaybackInfo(w, r, p, itemID, req) {
+		return
+	}
 	s.clearStopped(p.Profile.ID, itemID) // started again after a stop
 	if v := requestedVersion(r); v != "" && req.MediaSourceID == "" {
 		// PlaybackInfo for a version item: the release on its item.
@@ -334,7 +353,11 @@ func (s *Server) vodPlaybackInfo(w http.ResponseWriter, r *http.Request, p *prin
 	var sess *playSession
 	var handoverWait time.Duration
 	if !isRelease {
+		s.failedStreamRetry(p, itemID, &req)
 		sess, handoverWait = s.migrateOnPlaybackInfo(r.Context(), p, itemID, ref, autoSourceID, preset.ID, &req)
+	}
+	if s.sourceTroubleRetry(p, itemID) {
+		req.ignoreCopyFallback()
 	}
 	// Reuse a resolved stream for the same item (clients call PlaybackInfo
 	// again when switching audio/subtitle tracks or after a seek).

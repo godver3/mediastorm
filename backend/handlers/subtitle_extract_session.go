@@ -343,6 +343,12 @@ func (m *SubtitleExtractManager) startExtraction(session *SubtitleExtractSession
 			"-f", "ass",
 			session.OutputPath,
 		)
+	case "sup":
+		args = append(args,
+			"-c:s", "copy",
+			"-f", "sup",
+			session.OutputPath,
+		)
 	default:
 		args = append(args,
 			"-c:s", "webvtt",

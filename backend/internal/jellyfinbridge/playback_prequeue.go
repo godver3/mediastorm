@@ -228,8 +228,11 @@ func (s *Server) awaitPrequeue(ctx context.Context, p *principal, sess *playSess
 func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession, status *playback.PrequeueStatusResponse, req playbackInfoRequest) dto.MediaSourceInfo {
 	streams := mediaStreamsFromStatus(status)
 	probe := s.probeMedia(r.Context(), p, sess, status)
-	s.applyClientCaps(p, sess, req)
+	if !req.readOnly {
+		s.applyClientCaps(p, sess, req)
+	}
 	applyProbe(streams, probe)
+	describeStreams(streams, status, probe)
 	var runtime *int64
 	if status != nil && status.Duration > 0 {
 		runtime = int64Ptr(secondsToTicks(status.Duration))
@@ -267,10 +270,12 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 	// Without the stream's tracks the defaults above are placeholders: the
 	// stream starts on mediastorm's own pick, which the first report reveals.
 	tracksKnown := status != nil && len(status.AudioTracks) > 0
-	sess.mu.Lock()
-	sess.audioPick.handedOut(audio, fallbackAudio, audioFrom == "request", tracksKnown)
-	sess.subtitlePick.handedOut(subtitle, fallbackSubtitle, subtitleFrom == "request", tracksKnown)
-	sess.mu.Unlock()
+	if !req.readOnly {
+		sess.mu.Lock()
+		sess.audioPick.handedOut(audio, fallbackAudio, audioFrom == "request", tracksKnown)
+		sess.subtitlePick.handedOut(subtitle, fallbackSubtitle, subtitleFrom == "request", tracksKnown)
+		sess.mu.Unlock()
+	}
 	if trackLogs {
 		log.Printf("[jellyfin-bridge] tracks %s (%s): default audio=%s (%s) subtitle=%s (%s); available %s",
 			sess.ItemID, p.Client.Client, describeTrack(status, audio, true), audioFrom, describeTrack(status, subtitle, false), subtitleFrom, describeTracks(status))
@@ -292,6 +297,30 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 	if p.Client.DeviceID != "" {
 		q.Set("DeviceId", p.Client.DeviceID)
 	}
+	// What keeps the client from playing the file as it is, and what the
+	// HLS stream may copy (see hlsOptions).
+	profile := parseClientProfile(req.DeviceProfile)
+	if profile != nil && !req.readOnly {
+		sess.mu.Lock()
+		sess.profile = req.DeviceProfile
+		sess.mu.Unlock()
+	}
+	container := streamContainer(status, probe)
+	facts := factsFromStreams(streams, container, audio)
+	facts.estimateVideoBitrate(streams, sourceBitrate(status, probe))
+	reasons := profile.directPlayReasons(facts)
+	limit := req.bitrateLimit(profile)
+	if limit > 0 && limitedBitrate(status, probe) > limit {
+		reasons = append(reasons, "ContainerBitrateExceedsLimit")
+	}
+	opts := hlsOptions{
+		noVideoCopy: req.AllowVideoCopy != nil && !*req.AllowVideoCopy,
+		noAudioCopy: req.AllowAudioCopy != nil && !*req.AllowAudioCopy,
+		maxBitrate:  limit,
+		reasons:     reasons,
+	}
+	opts.encode(q)
+	directPlay := len(reasons) == 0 && s.directPlayAllowed(r, status, req, probe.videoCodec(), audio)
 
 	for i := range streams {
 		st := &streams[i]
@@ -300,9 +329,30 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 			st.IsDefault = st.Index == audio
 		case "Subtitle":
 			st.IsDefault = st.Index == subtitle
-			if st.IsTextSubtitleStream {
+			sq := url.Values{"ApiKey": {p.Session.Token}, "PlaySessionId": {sess.ID}}
+			codec := strings.ToLower(st.Codec)
+			switch {
+			case directPlay && profile.subtitleMethod(codec, "Embed", container):
+				// The player has the file and reads the track from it, as
+				// on the server: nothing to extract and wait for.
+				st.DeliveryMethod = "Embed"
+			case !st.IsTextSubtitleStream:
+				// mediastorm cannot burn subtitles in. A picture track goes
+				// to a player that takes it embedded (direct play, above),
+				// PGS also as a .sup file to one that renders it (jellyfin-web
+				// draws it on a canvas); for anything else it is dropped
+				// rather than promised as Encode, which makes Android TV
+				// restart playback for nothing.
+				if (codec == "hdmv_pgs_subtitle" || codec == "pgssub") && profile.subtitleMethod(codec, "External", "") {
+					st.Codec = "pgssub"
+					st.DeliveryMethod = "External"
+					st.DeliveryURL = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.sup?%s", sess.ItemID, sess.MediaSourceID, st.Index, sq.Encode())
+					st.SupportsExternalStream = true
+				} else {
+					st.DeliveryMethod = "Drop"
+				}
+			default:
 				st.DeliveryMethod = "External"
-				sq := url.Values{"ApiKey": {p.Session.Token}, "PlaySessionId": {sess.ID}}
 				// As on the server, the URL's extension names the delivered
 				// format: ASS/SSA go out as ASS to clients that render it
 				// (jellyfin-web picks libass from the codec), every other text
@@ -323,8 +373,6 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 				st.DeliveryURL = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.%s?%s", sess.ItemID, sess.MediaSourceID, st.Index, ext, sq.Encode())
 				st.SupportsExternalStream = true
 				st.IsExternal = false
-			} else {
-				st.DeliveryMethod = "Encode"
 			}
 		}
 	}
@@ -337,7 +385,7 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 		Protocol:               "File",
 		ID:                     sess.MediaSourceID,
 		Type:                   "Default",
-		Container:              containerFromPath(status),
+		Container:              firstNonEmpty(container, "mkv"), // unknown: Jellyfin's usual
 		Name:                   name,
 		IsRemote:               false,
 		RunTimeTicks:           runtime,
@@ -370,87 +418,15 @@ func (s *Server) vodMediaSource(r *http.Request, p *principal, sess *playSession
 		source.DefaultSubtitleStreamIndex = intPtr(subtitle)
 	}
 	source.HasSegments = mightHaveSegments(sess, probe)
-	if s.directPlayAllowed(r, status, req, probe.videoCodec(), audio) {
+	if directPlay {
 		source.SupportsDirectPlay = true
-		source.SupportsDirectStream = true
+		// As on the server, a client that disallows direct streams or
+		// video stream copy gets neither.
+		source.SupportsDirectStream = (req.EnableDirectStream == nil || *req.EnableDirectStream) && !opts.noVideoCopy
+	}
+	if req.EnableTranscoding != nil && !*req.EnableTranscoding {
+		source.SupportsTranscoding = false
+		source.TranscodingURL, source.TranscodingSubProtocol, source.TranscodingContainer = "", "", ""
 	}
 	return source
-}
-
-func containerFromPath(status *playback.PrequeueStatusResponse) string {
-	if status == nil {
-		return "mkv"
-	}
-	path := strings.ToLower(firstNonEmpty(status.DisplayName, status.StreamPath))
-	if i := strings.Index(path, "?"); i >= 0 {
-		path = path[:i]
-	}
-	for _, ext := range []string{"mkv", "mp4", "m4v", "avi", "ts", "webm", "mov"} {
-		if strings.HasSuffix(path, "."+ext) {
-			return ext
-		}
-	}
-	return "mkv"
-}
-
-// mediaStreamsFromStatus maps prequeue track info to Jellyfin MediaStreams.
-// Indexes are container (ffprobe) stream numbers, which is what both
-// Jellyfin clients and mediastorm's HLS audioTrack/subtitleTrack use.
-func mediaStreamsFromStatus(status *playback.PrequeueStatusResponse) []dto.MediaStream {
-	streams := []dto.MediaStream{}
-	if status == nil {
-		return streams
-	}
-	video := dto.MediaStream{Type: "Video", Index: 0, Codec: "h264", DisplayTitle: "Video", IsDefault: true}
-	switch {
-	case status.HasDolbyVision:
-		video.VideoRange, video.VideoRangeType, video.DisplayTitle = "HDR", dvRangeType(status), "Dolby Vision"
-	case status.HasHDR10:
-		video.VideoRange, video.VideoRangeType, video.DisplayTitle = "HDR", "HDR10", "HDR10"
-	default:
-		video.VideoRange, video.VideoRangeType = "SDR", "SDR"
-	}
-	streams = append(streams, video)
-	for _, a := range status.AudioTracks {
-		streams = append(streams, dto.MediaStream{
-			Type:         "Audio",
-			Index:        a.Index,
-			Codec:        a.Codec,
-			Language:     a.Language,
-			Title:        a.Title,
-			DisplayTitle: trackTitle(a.Language, a.Title, strings.ToUpper(a.Codec)),
-			Profile:      a.Profile,
-		})
-	}
-	for _, sub := range status.SubtitleTracks {
-		idx := subtitleTrackIndex(sub)
-		streams = append(streams, dto.MediaStream{
-			Type:                 "Subtitle",
-			Index:                idx,
-			Codec:                sub.Codec,
-			Language:             sub.Language,
-			Title:                sub.Title,
-			DisplayTitle:         trackTitle(sub.Language, sub.Title, strings.ToUpper(sub.Codec)),
-			IsForced:             sub.Forced,
-			IsTextSubtitleStream: !sub.IsBitmap,
-		})
-	}
-	return streams
-}
-
-func trackTitle(lang, title, codec string) string {
-	parts := []string{}
-	if lang != "" && lang != "und" {
-		parts = append(parts, strings.ToUpper(lang))
-	}
-	if title != "" {
-		parts = append(parts, title)
-	}
-	if codec != "" {
-		parts = append(parts, codec)
-	}
-	if len(parts) == 0 {
-		return "Unknown"
-	}
-	return strings.Join(parts, " - ")
 }

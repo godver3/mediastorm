@@ -420,6 +420,9 @@ func (s *Server) resumeItems(_ context.Context, p *principal, parentID string) [
 		if row.HiddenFromContinueWatching || row.Position <= 0 || row.PercentWatched >= 90 {
 			continue
 		}
+		if belowResumeFloor(row.Position, row.PercentWatched) {
+			continue
+		}
 		switch progressMediaType(row.MediaType) {
 		case "movie":
 			if !wantMovies {

@@ -89,6 +89,10 @@ func (tr *transcodeRun) buildBaseArgs() {
 		if tr.session.ProbeData != nil {
 			sourceTransfer = tr.session.ProbeData.ColorTransfer
 		}
+		// A client with a streaming limit (Jellyfin bridge) gets an encode
+		// within it.
+		maxVideoBitrate := tr.session.ClientCaps.maxVideoBitrate()
+		castMaxWidth, castMaxHeight = fitBitrateBox(castMaxWidth, castMaxHeight, maxVideoBitrate)
 		tr.webEncodePlan = buildVideoEncodePlanWithLimits(
 			caps,
 			tonemapNeeded,
@@ -97,6 +101,10 @@ func (tr *transcodeRun) buildBaseArgs() {
 			castMaxFPS,
 			sourceTransfer,
 		)
+		tr.webEncodePlan.EncoderArgs = capEncoderBitrate(tr.webEncodePlan.EncoderArgs, maxVideoBitrate)
+		if maxVideoBitrate > 0 {
+			log.Printf("[hls] session %s: video bitrate capped at %d bit/s (box %dx%d)", tr.session.ID, maxVideoBitrate, castMaxWidth, castMaxHeight)
+		}
 		if len(tr.webEncodePlan.GlobalArgs) > 0 {
 			tr.args = append(tr.args, tr.webEncodePlan.GlobalArgs...)
 		}

@@ -192,6 +192,17 @@ func TestStableCopyAudioNeedsAAC(t *testing.T) {
 	if stableCopyAudioNeedsAAC(audioStreamInfo{Codec: "aac", Channels: 6}, bridge) || stableCopyAudioNeedsAAC(audioStreamInfo{Codec: "aac"}, bridge) {
 		t.Error("AAC converted for a non-web-player client")
 	}
+	// A client that disallowed audio stream copy gets AAC converted too.
+	noCopy := &HLSSession{ClientCaps: &HLSClientCaps{TSAudio: []string{"aac", "ac3"}, NoAudioCopy: true}}
+	if !stableCopyAudioNeedsAAC(audioStreamInfo{Codec: "aac", Channels: 2}, noCopy) || !stableCopyAudioNeedsAAC(audioStreamInfo{Codec: "ac3", Channels: 6}, noCopy) {
+		t.Error("audio copied although the client disallowed audio copy")
+	}
+	if !noCopy.clientDisallowsAudioCopy() {
+		t.Error("clientDisallowsAudioCopy = false with NoAudioCopy")
+	}
+	if (&HLSSession{ClientCaps: &HLSClientCaps{NoAudioCopy: true, ForceAudioCopy: true}}).clientDisallowsAudioCopy() {
+		t.Error("audio transcoding disabled must win over NoAudioCopy")
+	}
 	// Audio transcoding disabled keeps everything.
 	forced := &HLSSession{ClientCaps: &HLSClientCaps{ForceAudioCopy: true, MaxAudioChannels: 2}}
 	if stableCopyAudioNeedsAAC(audioStreamInfo{Codec: "aac", Channels: 6}, forced) {

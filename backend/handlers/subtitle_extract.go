@@ -367,12 +367,18 @@ func normalizeSubtitleExtractFormat(format string) string {
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "ass", "ssa":
 		return "ass"
+	case "sup":
+		// A PGS track copied out as it is (the Jellyfin bridge's Stream.sup).
+		return "sup"
 	default:
 		return "vtt"
 	}
 }
 
 func subtitleExtractOutputFileName(format string) string {
+	if normalizeSubtitleExtractFormat(format) == "sup" {
+		return "subtitles.sup"
+	}
 	if normalizeSubtitleExtractFormat(format) == "ass" {
 		return "subtitles.ass"
 	}
@@ -380,6 +386,9 @@ func subtitleExtractOutputFileName(format string) string {
 }
 
 func subtitleExtractContentType(format string) string {
+	if normalizeSubtitleExtractFormat(format) == "sup" {
+		return "application/octet-stream"
+	}
 	if normalizeSubtitleExtractFormat(format) == "ass" {
 		return "text/x-ssa; charset=utf-8"
 	}
@@ -387,6 +396,9 @@ func subtitleExtractContentType(format string) string {
 }
 
 func emptySubtitleExtractContent(format string) string {
+	if normalizeSubtitleExtractFormat(format) == "sup" {
+		return ""
+	}
 	if normalizeSubtitleExtractFormat(format) == "ass" {
 		return "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
 	}

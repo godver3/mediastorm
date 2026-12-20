@@ -377,6 +377,7 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if p := principalFrom(r); p != nil {
 		_ = s.deps.Sessions.Revoke(p.Session.Token)
+		s.capabilities.drop(capabilityKey(p))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -407,6 +408,7 @@ func (s *Server) sessionInfo(r *http.Request, p *principal) dto.SessionInfoDto {
 		NowPlayingQueueFullItems: []any{},
 		PlayState:                dto.PlayerStateInfo{RepeatMode: "RepeatNone", PlaybackOrder: "Default"},
 	}
+	s.capabilities.apply(capabilityKey(p), &info)
 	s.fillNowPlaying(r.Context(), p, &info)
 	return info
 }
