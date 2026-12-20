@@ -296,7 +296,8 @@ func buildVideoEncodePlanWithLimits(
 	case HWVAAPI:
 		plan.HardwareEncode = true
 		plan.GlobalArgs = append(plan.GlobalArgs, "-vaapi_device", caps.EncodeDevice)
-		filters = append(filters, "format=nv12", "hwupload")
+		plan.Upload = "format=nv12,hwupload"
+		filters = append(filters, plan.Upload)
 		plan.EncoderArgs = []string{
 			"-c:v", "h264_vaapi",
 			"-rc_mode", "CQP",
@@ -306,7 +307,8 @@ func buildVideoEncodePlanWithLimits(
 	case HWQSV:
 		plan.HardwareEncode = true
 		plan.GlobalArgs = append(plan.GlobalArgs, "-init_hw_device", qsvDeviceInitArg(caps.EncodeDevice), "-filter_hw_device", "hw")
-		filters = append(filters, "format=nv12", "hwupload=extra_hw_frames=64", "format=qsv")
+		plan.Upload = "format=nv12,hwupload=extra_hw_frames=64,format=qsv"
+		filters = append(filters, plan.Upload)
 		plan.EncoderArgs = []string{
 			"-c:v", "h264_qsv",
 			"-preset", "veryfast",

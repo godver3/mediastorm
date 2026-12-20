@@ -72,6 +72,9 @@ type videoEncodePlan struct {
 	Kind HWAccelKind
 	// Tonemap is the selected tone-mapping implementation, if any.
 	Tonemap string
+	// Upload is the end of Filter that hands the frames to a hardware encoder
+	// (VAAPI, QSV), "" for encoders taking frames from system memory.
+	Upload string
 }
 
 const hwAccelFailureRetryDelay = 5 * time.Minute
@@ -419,4 +422,12 @@ func vulkanProbeUsesSoftwareRenderer(output string) bool {
 		}
 	}
 	return false
+}
+
+// pictureFilter is Filter without the upload to a hardware encoder.
+func (p videoEncodePlan) pictureFilter() string {
+	if p.Upload == "" {
+		return p.Filter
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(p.Filter, p.Upload), ",")
 }

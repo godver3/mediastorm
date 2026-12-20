@@ -42,6 +42,10 @@ type HLSClientCaps struct {
 	// MaxVideoBitrate caps the video bitrate (bit/s) of the session's
 	// encode: the client's streaming limit. A copy is not affected.
 	MaxVideoBitrate int64 `json:"maxVideoBitrate,omitempty"`
+	// BurnSubtitle is the picture subtitle (ffprobe stream index) to draw into
+	// the video, 0 for none (stream 0 is a video stream in practice). It takes
+	// an encode; a text subtitle is never drawn.
+	BurnSubtitle int `json:"burnSubtitle,omitempty"`
 }
 
 func (c *HLSClientCaps) forceVideoCopy() bool { return c != nil && c.ForceVideoCopy }

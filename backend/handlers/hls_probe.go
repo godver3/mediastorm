@@ -36,6 +36,10 @@ type subtitleStreamInfo struct {
 	IsForced  bool
 	IsDefault bool
 	IsBitmap  bool // True for PGS, HDMV, DVD subtitles (can't extract to VTT, but native player can render)
+	// Map is the -map specifier (by PID in MPEG-TS, "" for the index); Width
+	// and Height are a picture subtitle's canvas, 0 when the file does not say.
+	Map           string
+	Width, Height int
 }
 
 // isHLSCommentaryTrack checks if an audio track is a commentary track based on its title

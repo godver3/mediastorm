@@ -59,6 +59,11 @@ func (tr *transcodeRun) buildVideoArgs() {
 		tr.needsVideoTranscode = true
 		log.Printf("[hls] session %s: web subtitle seek/resume requires video transcode for accurate subtitle sync", tr.session.ID)
 	}
+	if tr.burn.input != "" {
+		// The video is mapped from the graph drawing the subtitle: it is
+		// encoded with the plan made before the input.
+		tr.needsVideoTranscode = true
+	}
 	// setpts requires decode; force a web re-encode on mid-file starts even for copy-compatible
 	// H.264 so we can reset the A/V clock after input -ss (skipped when same-pass VTT is active).
 	if applyWebSeekPTSFilters && !tr.needsVideoTranscode {
@@ -86,7 +91,13 @@ func (tr *transcodeRun) buildVideoArgs() {
 			if applyWebSeekPTSFilters {
 				vf = withWebSeekVideoPTSReset(vf)
 			}
-			if vf != "" {
+			if tr.burn.input != "" {
+				after := tr.webEncodePlan.Upload
+				if applyWebSeekPTSFilters {
+					after = withWebSeekVideoPTSReset(after) // after the overlay: the subtitle keeps the input clock
+				}
+				tr.args = append(tr.args, "-filter_complex", burnSubtitleFilter(tr.session.ProbeData, tr.burn, tr.webEncodePlan.pictureFilter(), after))
+			} else if vf != "" {
 				tr.args = append(tr.args, "-vf", vf)
 			}
 			tr.args = append(tr.args, tr.webEncodePlan.EncoderArgs...)

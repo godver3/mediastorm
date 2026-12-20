@@ -45,20 +45,26 @@ func (s *Server) handleMasterPlaylist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audio := parseIntDefault(queryValue(r, "AudioStreamIndex"), -1)
+	opts := hlsOptionsFrom(r)
 	sess.mu.Lock()
 	if sess.swaps > 0 && sess.status != nil && sess.status.Status == playback.PrequeueStatusReady {
 		// The client's track indexes describe the release it was handed;
-		// another release plays with its own default pick.
+		// another release plays with its own default pick, and without a
+		// subtitle drawn into it.
 		audio = sess.status.SelectedAudioTrack
+		opts.burn = 0
 	}
 	sess.mu.Unlock()
 
 	var hlsID, playlist string
 	var err error
+	if sess.Live && opts.burn > 0 {
+		log.Printf("[jellyfin-bridge] %s: subtitle %d is not drawn into a live channel", sess.ItemID, opts.burn)
+	}
 	if sess.Live {
 		hlsID, playlist, err = s.ensureLiveHLS(r.Context(), p, sess)
 	} else {
-		hlsID, playlist, err = s.ensureVODHLS(r.Context(), p, sess, audio, hlsOptionsFrom(r))
+		hlsID, playlist, err = s.ensureVODHLS(r.Context(), p, sess, audio, opts)
 	}
 	if err != nil {
 		log.Printf("[jellyfin-bridge] HLS for %s: %v", sess.ItemID, err)

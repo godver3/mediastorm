@@ -67,6 +67,7 @@ func (tr *transcodeRun) buildBaseArgs() {
 	// detected and working, and tone maps HDR/DV down to SDR for web and Cast.
 
 	tr.useWebEncodePlan = videoWillTranscode && (tr.session.PlaybackTarget == "web" || tr.stableCastMode)
+	tr.burn = burnPlan{}
 	if tr.useWebEncodePlan {
 		tr.session.mu.RLock()
 		forceSoftwareEncode := tr.session.forceSoftwareEncode
@@ -93,6 +94,7 @@ func (tr *transcodeRun) buildBaseArgs() {
 		// within it.
 		maxVideoBitrate := tr.session.ClientCaps.maxVideoBitrate()
 		castMaxWidth, castMaxHeight = fitBitrateBox(castMaxWidth, castMaxHeight, maxVideoBitrate)
+		tr.burn = burnSubtitlePlan(tr.session.ProbeData, tr.session.ClientCaps, castMaxWidth, castMaxHeight)
 		tr.webEncodePlan = buildVideoEncodePlanWithLimits(
 			caps,
 			tonemapNeeded,
@@ -165,6 +167,17 @@ func (tr *transcodeRun) buildBaseArgs() {
 		tr.args = append(tr.args, growingFollowInputArgs()...)
 	}
 
+	if tr.burn.canvas != "" {
+		tr.args = append(tr.args, "-canvas_size", tr.burn.canvas) // the picture subtitle's
+	}
+	if caps := tr.session.ClientCaps; caps != nil && caps.BurnSubtitle > 0 && tr.burn.input == "" {
+		why := "the video is not encoded"
+		if tr.useWebEncodePlan {
+			why = "it is no picture subtitle of the file"
+		}
+		log.Printf("[hls] session %s: subtitle %d not drawn into the video: %s", tr.session.ID, caps.BurnSubtitle, why)
+	}
+
 	// Add input source - use proxy URL or local direct path if available, otherwise use pipe.
 	if tr.proxyURL != "" {
 		tr.args = append(tr.args, "-i", tr.proxyURL)
@@ -234,9 +247,13 @@ func (tr *transcodeRun) buildBaseArgs() {
 		tr.args = append(tr.args, "-output_ts_offset", fmt.Sprintf("%.3f", float64(tr.castSegmentStartNumber)*hlsSegmentDuration))
 	}
 
-	tr.args = append(tr.args,
-		"-map", tr.session.ProbeData.videoMapSpec(), // Map primary video stream
-	)
+	if tr.burn.input != "" {
+		tr.args = append(tr.args, "-map", "[vburned]") // drawn with the video arguments
+	} else {
+		tr.args = append(tr.args,
+			"-map", tr.session.ProbeData.videoMapSpec(), // Map primary video stream
+		)
+	}
 
 	// Audio track selection
 	tr.mappedSpecificAudio = false

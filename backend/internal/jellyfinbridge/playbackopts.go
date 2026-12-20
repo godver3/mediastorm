@@ -117,6 +117,7 @@ type hlsOptions struct {
 	noAudioCopy bool
 	maxBitrate  int64
 	reasons     []string
+	burn        int // stream index of a picture subtitle to draw into the video, 0: none
 }
 
 // encode adds the options to a TranscodingUrl query.
@@ -146,6 +147,9 @@ func hlsOptionsFrom(r *http.Request) hlsOptions {
 	o.noAudioCopy = strings.EqualFold(queryValue(r, "AllowAudioStreamCopy"), "false")
 	if n, err := strconv.ParseInt(queryValue(r, "MaxStreamingBitrate"), 10, 64); err == nil && n > 0 {
 		o.maxBitrate = n
+	}
+	if n := parseIntDefault(queryValue(r, "BurnSubtitle"), 0); n > 0 {
+		o.burn, o.noVideoCopy = n, true
 	}
 	return o
 }
@@ -184,6 +188,9 @@ func (o hlsOptions) key(audio int) string {
 	}
 	if o.maxBitrate > 0 {
 		key += "-b" + strconv.FormatInt(bitrateStep(o.maxBitrate), 10)
+	}
+	if o.burn > 0 {
+		key += "-s" + strconv.Itoa(o.burn)
 	}
 	return key
 }
