@@ -125,18 +125,19 @@ func (app *serverApp) registerAccountMediaAndShareRoutes() {
 	// enabled (admin Integrations page), which starts and stops it live.
 	{
 		app.jellyfinBridge.Configure(jellyfinbridge.Deps{
-			CacheDir:     app.settings.Cache.Directory,
-			Accounts:     app.accountsService,
-			Users:        app.userService,
-			Sessions:     app.sessionsService,
-			Metadata:     app.metadataService,
-			History:      app.historyService,
-			Watchlist:    app.watchlistService,
-			CustomLists:  app.customListsService,
-			WatchRooms:   bridgeWatchRooms(app.watchRoomsService),
-			EPG:          app.epgService,
-			Calendar:     app.calendarService,
-			SubtitleDone: app.videoHandler.SubtitleExtractionDone,
+			CacheDir:      app.settings.Cache.Directory,
+			Accounts:      app.accountsService,
+			Users:         app.userService,
+			Sessions:      app.sessionsService,
+			Metadata:      app.metadataService,
+			History:       app.historyService,
+			Watchlist:     app.watchlistService,
+			CustomLists:   app.customListsService,
+			WatchRooms:    bridgeWatchRooms(app.watchRoomsService),
+			EPG:           app.epgService,
+			Calendar:      app.calendarService,
+			SubtitleDone:  app.videoHandler.SubtitleExtractionDone,
+			SubtitleFiles: app.localMediaService.SubtitleFiles,
 			Settings: func() (config.JellyfinBridgeSettings, error) {
 				current, err := app.cfgManager.Load()
 				bridge := current.JellyfinBridge

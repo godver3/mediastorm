@@ -71,6 +71,7 @@ func (s *Server) localPlaybackInfo(w http.ResponseWriter, r *http.Request, p *pr
 		s.startThumbnails(p, sess, status)
 	}
 	source := s.vodMediaSource(r, p, sess, status, req)
+	s.addSubtitleFiles(r, p, sess, resp.StreamPath, req.DeviceProfile, &source)
 	writeJSON(w, http.StatusOK, dto.PlaybackInfoResponse{MediaSources: []dto.MediaSourceInfo{source}, PlaySessionID: sess.ID})
 }
 
@@ -87,6 +88,9 @@ func (s *Server) describeLocalSession(w http.ResponseWriter, r *http.Request, p 
 	sess.mu.Unlock()
 	req.readOnly = true
 	source := s.vodMediaSource(r, p, sess, status, req)
+	if status != nil {
+		s.addSubtitleFiles(r, p, sess, status.StreamPath, req.DeviceProfile, &source)
+	}
 	writeJSON(w, http.StatusOK, dto.PlaybackInfoResponse{MediaSources: []dto.MediaSourceInfo{source}, PlaySessionID: sess.ID})
 	return true
 }

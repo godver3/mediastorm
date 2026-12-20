@@ -7,6 +7,7 @@ import (
 
 	"novastream/config"
 	"novastream/models"
+	"novastream/services/localmedia"
 )
 
 // The bridge depends on narrow slices of mediastorm's services so tests can
@@ -145,6 +146,8 @@ type Deps struct {
 	// ProfilePinsEnforced reports the security.enforceProfilePins setting;
 	// when on, PIN-locked profiles need their PIN to sign in.
 	ProfilePinsEnforced func() bool
+	// SubtitleFiles lists the subtitle files next to a local video.
+	SubtitleFiles func(ctx context.Context, streamPath string) []localmedia.SubtitleFile
 	// SubtitleDone reports whether a subtitle extraction session has finished.
 	SubtitleDone func(sessionID string) bool
 	// Settings returns the current bridge settings, so changes in the admin

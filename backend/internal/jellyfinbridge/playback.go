@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"novastream/internal/jellyfinbridge/dto"
+	"novastream/services/localmedia"
 	"novastream/services/playback"
 )
 
@@ -41,10 +42,11 @@ type playSession struct {
 	status            *playback.PrequeueStatusResponse
 	liveURL           string
 	live              *liveChannel
-	owner             *principal        // principal that created the session; authorizes token-less media requests
-	hls               map[string]string // option key -> mediastorm HLS session ID
-	hlsFiles          map[string]string // HLS session ID -> playlist file (stream/master)
-	hlsOwners         map[string]bool   // HLS session IDs created for this play session
+	owner             *principal                      // principal that created the session; authorizes token-less media requests
+	hls               map[string]string               // option key -> mediastorm HLS session ID
+	hlsFiles          map[string]string               // HLS session ID -> playlist file (stream/master)
+	hlsOwners         map[string]bool                 // HLS session IDs created for this play session
+	subtitleFiles     map[int]localmedia.SubtitleFile // by stream index
 	lastSeen          time.Time
 	created           time.Time
 	duration          float64
