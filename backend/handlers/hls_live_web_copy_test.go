@@ -253,6 +253,7 @@ func TestLiveWebVideoCopyAnswers(t *testing.T) {
 		if err := os.WriteFile(path, []byte("#!/bin/sh\ntouch "+marker+"\n"+body+"\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		stubHLSDemuxerOptions(t, path)
 		return &HLSManager{ffprobePath: path}
 	}
 	for _, tc := range []struct {

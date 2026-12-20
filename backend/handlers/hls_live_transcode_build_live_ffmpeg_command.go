@@ -121,12 +121,7 @@ func (run *liveTranscodeRun) buildLiveFFmpegCommand() (done bool) {
 		// for a direct MPEG-TS (.ts) input the mpegts demuxer is selected and these
 		// options abort the command ("Option ... not found").
 		if run.hlsInput {
-			args = append(args,
-				"-allowed_extensions", "ALL",
-				"-allowed_segment_extensions", "ALL",
-				"-extension_picky", "0",
-				"-seg_max_retry", liveHLSSegmentMaxRetry,
-			)
+			args = append(args, liveHLSInputArgs(run.m.ffmpegPath)...)
 		}
 	}
 

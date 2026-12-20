@@ -146,7 +146,7 @@ func (m *HLSManager) liveWebVideoCopy(ctx context.Context, sessionID, masterURL 
 	if h := ffmpegHeadersArg(inputHeaders); h != "" {
 		args = append(args, "-headers", h)
 	}
-	args = append(args, "-allowed_extensions", "ALL", "-allowed_segment_extensions", "ALL", "-extension_picky", "0")
+	args = append(args, supportedHLSDemuxerArgs(m.ffprobePath, "-allowed_extensions", "ALL", "-allowed_segment_extensions", "ALL", "-extension_picky", "0")...)
 	args = append(args, "-select_streams", "v", "-show_entries", "stream=codec_name,profile,pix_fmt,field_order", "-of", "csv=p=0", inputArg)
 	cmd := exec.CommandContext(ctx, m.ffprobePath, args...)
 	cmd.Stderr = io.Discard

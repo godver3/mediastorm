@@ -36,11 +36,6 @@ const (
 	// connection lacking a User-Agent, so this must always be set.
 	liveStreamUserAgent = "VLC/3.0.20 LibVLC/3.0.20"
 
-	// liveHLSSegmentMaxRetry is FFmpeg's HLS-demuxer -seg_max_retry for live HLS inputs. The
-	// default (0) skips a segment on its first failed fetch; providers that answer the odd
-	// segment with 502/503 under load then never get past startup.
-	liveHLSSegmentMaxRetry = "3"
-
 	// liveBrowserUserAgent is a fallback for the Xtream metadata API. Some
 	// providers whitelist only real browser User-Agents and stall every other
 	// request (including VLC) until it times out. When the primary UA fails we
