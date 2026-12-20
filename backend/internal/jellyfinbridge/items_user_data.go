@@ -114,6 +114,22 @@ func (s *Server) handlePlayed(played bool) http.HandlerFunc {
 	}
 }
 
+// markAlsoHeld marks the later episodes of a file listed once, numbered 5-6,
+// as the first: the watch history keeps every episode on its own. fileID
+// names the file that played; "" counts every file of the episode.
+func (s *Server) markAlsoHeld(ctx context.Context, p *principal, ref itemRef, fileID string, played bool) {
+	for _, n := range s.localEpisodesAlsoHeld(ctx, p, ref, fileID) {
+		later := ref
+		later.Ctx.Episode, later.Ctx.Name = n, ""
+		if mediaType, id, ok := localProgressIdentity(later); ok {
+			_, _ = s.deps.History.UpdateWatchHistory(p.Profile.ID, models.WatchHistoryUpdate{
+				MediaType: mediaType, ItemID: id, Watched: &played, ExternalIDs: ref.Ctx.ExternalIDs,
+				SeasonNumber: ref.Ctx.Season, EpisodeNumber: n, SeriesName: ref.Ctx.SeriesName,
+			})
+		}
+	}
+}
+
 func (s *Server) markPlayed(ctx context.Context, p *principal, ref itemRef, played bool) {
 	update := func(u models.WatchHistoryUpdate) {
 		u.Watched = &played
@@ -130,6 +146,7 @@ func (s *Server) markPlayed(ctx context.Context, p *principal, ref itemRef, play
 				u.SeasonNumber, u.EpisodeNumber, u.SeriesName = ref.Ctx.Season, ref.Ctx.Episode, ref.Ctx.SeriesName
 			}
 			update(u)
+			s.markAlsoHeld(ctx, p, ref, "", played)
 		}
 	case refEpisode:
 		series := seriesInfoFromSeasonRef(ref)
@@ -137,6 +154,18 @@ func (s *Server) markPlayed(ctx context.Context, p *principal, ref itemRef, play
 			MediaType: "episode", ItemID: ref.Source, Name: ref.Ctx.Name, ExternalIDs: sourceExternalIDs(series),
 			SeasonNumber: ref.Ctx.Season, EpisodeNumber: ref.Ctx.Episode, SeriesID: series.source(), SeriesName: series.Name,
 		})
+	case refLocalSeries, refLocalSeason:
+		season := -1
+		if ref.Kind == refLocalSeason {
+			season = ref.Ctx.Season
+		}
+		if g, ok := s.findLocalGroup(ctx, p, ref.Ctx.Extra, ref.Ctx.ViewKey); ok {
+			for _, item := range s.localEpisodeItems(nil, ref.Ctx.Extra, g, season) {
+				if eref, ok := s.ids.get(item.ID); ok {
+					s.markPlayed(ctx, p, eref, played)
+				}
+			}
+		}
 	case refSeason, refSeries:
 		var series titleInfo
 		season := -1

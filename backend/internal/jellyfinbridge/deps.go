@@ -168,6 +168,9 @@ type Deps struct {
 	// RecordingFrame returns a JPEG still from a recording's file (nil: no
 	// stills; recordings without a guide image show the channel logo).
 	RecordingFrame func(ctx context.Context, recordingID string, width int) ([]byte, error)
+	// SelectTracks is mediastorm's choice of audio and subtitles for a file
+	// that plays without a prequeue (nil: the first audio track).
+	SelectTracks func(profileID, clientID, titleID string, audio []models.AudioStreamInfo, subtitles []models.SubtitleStreamInfo) *models.TrackSelection
 	// QualityPresetsInUse reports whether quality presets exist and are
 	// offered in version pickers; otherwise items skip the preset lookup and
 	// keep the plain Auto version.

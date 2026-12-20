@@ -187,6 +187,9 @@ func (s *Server) titleItem(u *userState, t titleInfo) dto.BaseItemDto {
 		item.Type = dto.KindSeries
 		item.IsFolder = boolPtr(true)
 		item.ChildCount = intPtr(1) // unknown until details load; Android TV hides Play at 0
+		if tally, ok := s.seasons.Load(id); ok {
+			item.ChildCount = intPtr(tally.(int))
+		}
 		item.MediaType = dto.MediaTypeUnknown
 		if t.Status != "" {
 			item.Status = seriesStatus(t.Status)

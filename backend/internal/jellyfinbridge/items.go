@@ -449,6 +449,7 @@ func (s *Server) seriesSeasons(ctx context.Context, u *userState, series seriesR
 	if err != nil || details == nil {
 		return nil
 	}
+	s.noteSeasons(series, details)
 	series = s.refreshSeries(series, details.Title)
 	var out []dto.BaseItemDto
 	for _, season := range details.Seasons {

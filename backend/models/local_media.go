@@ -101,6 +101,7 @@ type LocalMediaItem struct {
 	DetectedYear     int                    `json:"detectedYear,omitempty"`
 	SeasonNumber     int                    `json:"seasonNumber,omitempty"`
 	EpisodeNumber    int                    `json:"episodeNumber,omitempty"`
+	EpisodeNumberEnd int                    `json:"episodeNumberEnd,omitempty"` // last episode of a file holding several ("S01E05-E06"), from its name
 	Confidence       float64                `json:"confidence"`
 	MatchStatus      LocalMediaMatchStatus  `json:"matchStatus"`
 	MatchedTitleID   string                 `json:"matchedTitleId,omitempty"`

@@ -334,6 +334,7 @@ func (s *Service) enrichEpisodeMetadata(ctx context.Context, items []models.Loca
 		if item.LibraryType != models.LocalMediaLibraryTypeShow || item.SeasonNumber <= 0 || item.EpisodeNumber <= 0 {
 			continue
 		}
+		item.EpisodeNumberEnd = episodeNumberEnd(*item) // from the name, with or without details
 		keyID := localMediaResolvedTitleID(*item)
 		if keyID == "" && item.Metadata == nil && strings.TrimSpace(item.MatchedName) == "" && strings.TrimSpace(item.DetectedTitle) == "" {
 			continue

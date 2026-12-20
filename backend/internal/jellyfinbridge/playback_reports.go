@@ -236,6 +236,18 @@ func (s *Server) recordProgress(ctx context.Context, p *principal, itemID string
 	if _, err := s.deps.History.UpdatePlaybackProgressContext(ctx, p.Profile.ID, update); err != nil {
 		log.Printf("[jellyfin-bridge] progress for %s: %v", ref.Source, err)
 	}
+	if ref.Kind == refLocal && update.PercentWatched >= 90 { // as watched as the history counts it
+		fileID, first := ref.Source, true
+		if sess != nil {
+			sess.mu.Lock()
+			fileID = firstNonEmpty(sess.localFile, fileID)
+			first, sess.alsoHeldMarked = !sess.alsoHeldMarked, true
+			sess.mu.Unlock()
+		}
+		if first {
+			s.markAlsoHeld(ctx, p, ref, fileID, true)
+		}
+	}
 	s.invalidateUserState(p.Profile.ID)
 }
 

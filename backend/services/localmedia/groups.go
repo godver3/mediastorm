@@ -292,6 +292,7 @@ func buildLocalMediaGroups(items []models.LocalMediaItem) []models.LocalMediaIte
 		}
 		updateLocalMediaGroupSummary(&entry.group, item)
 		if item.LibraryType == models.LocalMediaLibraryTypeShow {
+			item.EpisodeNumberEnd = episodeNumberEnd(item)
 			seasonNumber := item.SeasonNumber
 			seasonEntry, ok := entry.seasons[seasonNumber]
 			if !ok {

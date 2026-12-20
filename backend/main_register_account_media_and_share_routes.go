@@ -14,6 +14,8 @@ import (
 	"novastream/handlers"
 	"novastream/internal/importer"
 	"novastream/internal/jellyfinbridge"
+	"novastream/models"
+	"novastream/services/trackselect"
 )
 
 import ()
@@ -149,6 +151,9 @@ func (app *serverApp) registerAccountMediaAndShareRoutes() {
 			RankingGeneration:    app.prequeueHandler.GetStore().Generation,
 			RecordingFrame:       bridgeRecordingFrame(app.recordingsService),
 			RecordingCommercials: bridgeRecordingCommercials(app.recordingsService),
+			SelectTracks: func(profileID, clientID, titleID string, audio []models.AudioStreamInfo, subtitles []models.SubtitleStreamInfo) *models.TrackSelection {
+				return trackselect.Select(audio, subtitles, app.playbackHandler.TrackPreferences.Resolve(profileID, clientID, titleID))
+			},
 			QualityPresetsInUse: func() bool {
 				if !app.qualityPresetService.InUse(context.Background()) {
 					return false
