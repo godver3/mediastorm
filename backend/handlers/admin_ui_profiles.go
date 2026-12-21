@@ -38,7 +38,17 @@ func (h *AdminUIHandler) CreateProfile(w http.ResponseWriter, r *http.Request) {
 		targetAccountID = accountID
 	}
 
+	req.CopyFrom = strings.TrimSpace(req.CopyFrom)
+	if !h.checkProfileCopySource(w, r, req) {
+		return
+	}
+
 	if !h.requireParentAuthorization(w, r) {
+		return
+	}
+
+	if req.CopyFrom != "" {
+		h.createProfileCopy(w, req, targetAccountID)
 		return
 	}
 

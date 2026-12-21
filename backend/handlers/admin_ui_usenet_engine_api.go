@@ -404,4 +404,8 @@ type CreateProfileRequest struct {
 	Color         string `json:"color,omitempty"`
 	AccountId     string `json:"accountId,omitempty"`
 	IsKidsProfile bool   `json:"isKidsProfile,omitempty"`
+	// CopyFrom is the ID of an existing person to start the new one from.
+	CopyFrom string `json:"copyFrom,omitempty"`
+	// CopyWatchData also copies watch history, progress, lists and hidden titles.
+	CopyWatchData bool `json:"copyWatchData,omitempty"`
 }

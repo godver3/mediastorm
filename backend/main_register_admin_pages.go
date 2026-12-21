@@ -54,6 +54,10 @@ func (app *serverApp) registerAdminPages() {
 	app.adminUIHandler.SetWatchlistService(app.watchlistService)
 	app.adminUIHandler.SetDatabaseMaintenanceServices(app.historyService, app.watchlistService)
 	app.adminUIHandler.SetHiddenItemsService(app.hiddenItemsService)
+	app.adminUIHandler.SetProfileCopyServices(handlers.ProfileCopyServices{
+		History: app.historyService, Watchlist: app.watchlistService,
+		CustomLists: app.customListsService, HiddenItems: app.hiddenItemsService,
+	})
 	app.adminUIHandler.SetLogsHandler(app.logsHandler)
 	app.adminUIHandler.SetResolvedNZBService(app.nzbSystem.ImporterService())
 	app.adminUIHandler.SetAccountsService(app.accountsService)

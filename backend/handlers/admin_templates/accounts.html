@@ -234,6 +234,7 @@
 {{end}}
 
 {{define "scripts"}}
+<script src="{{.ServerBasePath}}/api/static/admin-profile-copy-v1.js?v={{staticAssetVersion "admin-profile-copy-v1.js"}}"></script>
 <script>
 let accounts = [];
 let profiles = [];
@@ -474,6 +475,8 @@ function renderPersonRow(profile, forceShowStale = false) {
                     menuLink('Stream limit', `${basePath}/settings?profileId=${encodeURIComponent(profile.id)}&category=playback`),
                     menuLink('Notifications', `${basePath}/notifications?profileId=${encodeURIComponent(profile.id)}`),
                     menuLink('Automations', `${basePath}/tasks?profileId=${encodeURIComponent(profile.id)}`),
+                    menuButton('Duplicate person…', `showCreateProfileModal(${jsArg(profile.accountId)}, ${jsArg(profile.id)})`),
+                    profiles.length > 1 ? menuButton('Copy settings from…', `showCopySettingsModal(${jsArg(profile.id)})`) : '',
                     isAdmin ? menuButton('Move to household…', `showReassignModal('${profile.id}')`) : '',
                     menuButton('Delete person', `deleteProfile('${profile.id}', ${jsArg(profile.name)})`, true),
                 ])}
@@ -772,7 +775,7 @@ document.getElementById('modal-overlay').addEventListener('click', e => {
 });
 
 // Profile functions
-function showCreateProfileModal(defaultAccountId) {
+function showCreateProfileModal(defaultAccountId, copyFromId = '') {
     const accountOptions = isAdmin ? accounts.map(a =>
         `<option value="${a.id}" ${a.id === (defaultAccountId || 'master') ? 'selected' : ''}>${escapeHtml(a.username)}</option>`
     ).join('') : '';
@@ -785,6 +788,7 @@ function showCreateProfileModal(defaultAccountId) {
         <div class="card-header"><h2>${isAdmin ? 'Add Person' : 'Create Profile'}</h2></div>
         <div class="card-body">
             <form onsubmit="createProfile(event)">
+                ${startFromField(copyFromId)}
                 <div class="form-group">
                     <label class="form-label">${isAdmin ? 'Person Name' : 'Profile Name'}</label>
                     <input type="text" name="name" class="form-input" required autofocus>
@@ -793,6 +797,7 @@ function showCreateProfileModal(defaultAccountId) {
                     <label class="form-label">Household</label>
                     <select name="accountId" class="form-select">${accountOptions}</select>
                 </div>` : ''}
+                ${startFromDetails()}
                 <div class="form-group">
                     <label class="form-label">${isAdmin ? 'Person' : 'Profile'} Icon URL <span style="color: var(--text-muted); font-size: 0.75rem;">(optional)</span></label>
                     <input type="url" name="iconUrl" class="form-input" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" placeholder="https://example.com/icon.png" onchange="toggleCreateColorPicker(this.value)">
@@ -804,7 +809,7 @@ function showCreateProfileModal(defaultAccountId) {
                 </div>
                 <div class="form-group">
                     <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                        <input type="checkbox" name="isKids"> Kids ${isAdmin ? 'Person' : 'Profile'}
+                        <input type="checkbox" name="isKids" onchange="updateCopyWatchData(this.form)"> Kids ${isAdmin ? 'Person' : 'Profile'}
                     </label>
                     <p style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.25rem; margin-left: 1.5rem;">Customize content restrictions after creation</p>
                 </div>
@@ -816,6 +821,7 @@ function showCreateProfileModal(defaultAccountId) {
         </div>
     `);
     setupColorPicker();
+    if (copyFromId) onStartFromChange(document.getElementById('profileStartFrom').form);
 }
 
 function toggleCreateColorPicker(iconUrl) {
@@ -867,8 +873,11 @@ async function createProfile(e) {
         name: form.name.value,
         accountId: isAdmin ? form.accountId.value : accountId, // Non-admin: auto-assign to their account
         color: getSelectedProfileColor(form),
-        isKidsProfile: form.isKids.checked
+        isKidsProfile: form.isKids.checked,
+        ...startFromRequest(form)
     };
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
     try {
         const res = await fetch(basePath + '/api/profiles', {
             method: 'POST',
@@ -898,8 +907,9 @@ async function createProfile(e) {
 
         hideModal();
         showToast('Profile created');
-        loadData();
+        await showCreatedProfile(newProfile, data.copyFrom);
     } catch (err) {
+        submit.disabled = false;
         showToast('Error: ' + err.message, 'error');
     }
 }

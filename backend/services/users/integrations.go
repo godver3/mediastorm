@@ -420,25 +420,27 @@ func (s *Service) ensureDefaultUser() error {
 }
 
 func (s *Service) createLocked(accountID, name string) (models.User, error) {
-	id := uuid.NewString()
-
-	if _, exists := s.users[id]; exists {
-		return models.User{}, fmt.Errorf("generated duplicate user id")
-	}
-
-	now := time.Now().UTC()
-	user := models.User{
-		ID:              id,
+	return s.createUserLocked(models.User{
 		AccountID:       accountID,
 		Name:            name,
 		ActivityPrivacy: models.ActivityPrivacySharedAnonymous,
-		CreatedAt:       now,
-		UpdatedAt:       now,
+	})
+}
+
+// createUserLocked gives user a new ID and creation time and saves it.
+func (s *Service) createUserLocked(user models.User) (models.User, error) {
+	user.ID = uuid.NewString()
+
+	if _, exists := s.users[user.ID]; exists {
+		return models.User{}, fmt.Errorf("generated duplicate user id")
 	}
 
+	user.CreatedAt = time.Now().UTC()
+	user.UpdatedAt = user.CreatedAt
 	s.users[user.ID] = user
 
 	if err := s.saveLocked(); err != nil {
+		delete(s.users, user.ID)
 		return models.User{}, err
 	}
 

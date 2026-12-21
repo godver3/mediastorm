@@ -24,6 +24,8 @@ type Service struct {
 	path     string
 	store    *datastore.DataStore
 	settings map[string]models.UserSettings
+	// copyUndos holds the last undoable copy into each person's settings.
+	copyUndos map[string]copyUndo
 }
 
 // useDB returns true when the service is backed by PostgreSQL.

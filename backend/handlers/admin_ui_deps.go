@@ -32,6 +32,7 @@ import (
 // AdminUIHandler serves the admin dashboard UI
 type AdminUIHandler struct {
 	GuideChanged          func()
+	profileCopies         ProfileCopyServices
 	usenetSpeed           usenetSpeedSampler
 	settingsTemplate      *template.Template
 	sportsTemplate        *template.Template
