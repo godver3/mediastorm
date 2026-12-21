@@ -199,15 +199,13 @@ func (h *VideoHandler) probeLiveQuality(ctx context.Context, streamURL, proxy st
 		merged[http.CanonicalHeaderKey(key)] = value
 	}
 	headers = merged
+	if strings.TrimSpace(proxy) != "" {
+		// Fetch through the same Go proxy client playback uses: it speaks socks5/socks5h
+		// (the admin UI's suggested proxy form) which ffprobe's -http_proxy cannot.
+		return h.probeLiveQualityViaProxy(ctx, streamURL, proxy, headers, hlsInput)
+	}
 	args := []string{"-v", "error", "-probesize", "5000000", "-analyzeduration", "5000000", "-rw_timeout", "10000000",
 		"-protocol_whitelist", "http,https,tcp,tls,crypto", "-print_format", "json", "-show_streams", "-show_format"}
-	if proxy != "" {
-		parsed, err := url.Parse(proxy)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-			return liveQualityResult{}, errors.New("unsupported probe proxy")
-		}
-	}
-	args = append(args, ffmpegHTTPProxyArgs(proxy)...)
 	if !hasRequestHeader(headers, "User-Agent") {
 		args = append(args, "-user_agent", liveStreamUserAgent)
 	}

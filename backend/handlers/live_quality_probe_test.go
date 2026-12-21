@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"novastream/config"
 	"novastream/internal/streamheaders"
 	"os"
@@ -119,6 +120,22 @@ func TestLiveQualityIPTVAddonAndAdaptiveMedia(t *testing.T) {
 			}
 		})
 	}
+	t.Run("configured-socks5-proxy", func(t *testing.T) {
+		upstream, _ := url.Parse(server.URL)
+		socks := startTestSOCKS5(t, upstream.Host)
+		for _, tc := range []struct {
+			path     string
+			hls      bool
+			adaptive bool
+		}{{"/720.ts", false, false}, {"/master.m3u8", true, true}} {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			result, err := h.probeLiveQuality(ctx, "http://provider.invalid"+tc.path, "socks5h://"+socks, nil, tc.hls)
+			cancel()
+			if err != nil || result.Height != 720 || result.Adaptive != tc.adaptive {
+				t.Fatalf("socks5 %s result: %+v %v", tc.path, result, err)
+			}
+		}
+	})
 	t.Run("configured-http-proxy", func(t *testing.T) {
 		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Hostname() != "provider.invalid" || r.UserAgent() != liveStreamUserAgent {
