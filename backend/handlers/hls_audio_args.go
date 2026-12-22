@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -396,6 +397,7 @@ type HLSManager struct {
 	ffprobePath        string
 	streamer           streaming.Provider
 	cleanupDone        chan struct{}
+	liveRestartWait    func(ctx context.Context, delay time.Duration) // tests: replaces the pause after a live failure
 	localAccessMu      sync.RWMutex
 	localWebDAVBaseURL string
 	localWebDAVPrefix  string

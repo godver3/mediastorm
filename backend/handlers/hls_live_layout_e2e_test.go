@@ -86,6 +86,18 @@ func TestLiveTranscodingRestartsWhenInputStreamLayoutChanges(t *testing.T) {
 	}
 }
 
+// localMediaPlaylist is a channel URL that answers at once. Every live run reads its URL before it
+// starts FFmpeg; a made-up host name would have it wait for the machine's DNS, for seconds on some.
+func localMediaPlaylist(t *testing.T) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nsegment.ts\n")
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + "/live.m3u8"
+}
+
 // A layout-change restart is not an upstream failure: the supervisor rebuilds at once and does not
 // spend liveMaxRestarts, so a long ad break of differently muxed clips cannot end the session.
 func TestSuperviseLiveTranscodingRebuildsLayoutChangesWithoutFailureBudget(t *testing.T) {
@@ -103,7 +115,7 @@ func TestSuperviseLiveTranscodingRebuildsLayoutChangesWithoutFailureBudget(t *te
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	session := &HLSSession{
-		ID: "layout-supervisor", Path: "http://provider.invalid/live.m3u8", LiveProvider: "m3u",
+		ID: "layout-supervisor", Path: localMediaPlaylist(t), LiveProvider: "m3u",
 		OutputDir: filepath.Join(dir, "output"), PlaybackTarget: "native", IsLive: true,
 		LastSegmentRequest: time.Now(), SegmentRequestCount: 1,
 	}
@@ -180,7 +192,7 @@ func TestSuperviseLiveTranscodingRebuildsWebSwitchToEncodeAtOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	session := &HLSSession{
-		ID: "web-switch", Path: "http://provider.invalid/live.m3u8", LiveProvider: "m3u",
+		ID: "web-switch", Path: localMediaPlaylist(t), LiveProvider: "m3u",
 		OutputDir: filepath.Join(dir, "output"), PlaybackTarget: "web", IsLive: true,
 		LastSegmentRequest: time.Now(), SegmentRequestCount: 1,
 		LiveTuning: LiveTuningSettings{WebVideoCopy: true},
@@ -188,7 +200,16 @@ func TestSuperviseLiveTranscodingRebuildsWebSwitchToEncodeAtOnce(t *testing.T) {
 		webVideoCopy: true, webVideoCopyDecided: true,
 	}
 	stubHLSDemuxerOptions(t, script)
-	m := &HLSManager{ffmpegPath: script, sessions: map[string]*HLSSession{session.ID: session}}
+	// The pause before the rebuild after a failure: it lasts until the test ends it.
+	pauses, resume := make(chan time.Duration, 1), make(chan struct{})
+	m := &HLSManager{ffmpegPath: script, sessions: map[string]*HLSSession{session.ID: session},
+		liveRestartWait: func(ctx context.Context, delay time.Duration) {
+			pauses <- delay
+			select {
+			case <-resume:
+			case <-ctx.Done():
+			}
+		}}
 	go func() { _ = m.superviseLiveTranscoding(ctx, session) }()
 
 	if first := waitRuns(1, 20*time.Second)[0]; !strings.Contains(first, "-c:v copy") || strings.Contains(first, "libx264") {
@@ -208,14 +229,13 @@ func TestSuperviseLiveTranscodingRebuildsWebSwitchToEncodeAtOnce(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	switchedAt := time.Now()
 	if switched, _, err := m.ForceLiveVideoEncode(session.ID); err != nil || !switched {
 		t.Fatalf("switch: %v %v", switched, err)
 	}
-	// A failure would wait at least a second before the rebuild (and spend the budget).
+	// A failure would pause before the rebuild (and spend the budget): this comes without one.
 	second := waitRuns(2, 20*time.Second)[1]
-	if elapsed := time.Since(switchedAt); elapsed >= 900*time.Millisecond {
-		t.Errorf("rebuild after %v, want at once", elapsed)
+	if len(pauses) != 0 {
+		t.Error("the rebuild waited like one after a failure, want it at once")
 	}
 	if !strings.Contains(second, "libx264") || strings.Contains(second, "-c:v copy") {
 		t.Fatalf("rebuild does not encode the video: %s", second)
@@ -226,14 +246,22 @@ func TestSuperviseLiveTranscodingRebuildsWebSwitchToEncodeAtOnce(t *testing.T) {
 	if pending || from != 0 {
 		t.Fatalf("after the encoding run started: pending=%v liveEncodedFrom=%d, want false 0", pending, from)
 	}
-	// The encoding run ending is an ordinary failure again: it waits before the next run.
+	// The encoding run ending is an ordinary failure again: it pauses before the next run.
 	session.mu.RLock()
 	cmd := session.FFmpegCmd
 	session.mu.RUnlock()
 	_ = cmd.Process.Kill()
-	time.Sleep(600 * time.Millisecond)
-	if n := len(readRuns()); n != 2 {
-		t.Fatalf("%d runs 600ms after the encoding run failed, want the failure delay first", n)
+	select {
+	case delay := <-pauses:
+		if delay < time.Second {
+			t.Errorf("pause of %v after the encoding run failed, want at least a second", delay)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("no pause after the encoding run failed")
 	}
+	if n := len(readRuns()); n != 2 {
+		t.Fatalf("%d runs while pausing after the encoding run failed, want 2", n)
+	}
+	close(resume)
 	waitRuns(3, 10*time.Second)
 }

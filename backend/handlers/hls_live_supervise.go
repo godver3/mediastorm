@@ -91,10 +91,16 @@ func (m *HLSManager) superviseLiveTranscoding(ctx context.Context, session *HLSS
 		}
 		log.Printf("[hls] live session %s: rebuilding after upstream failure (attempt %d, in %v): %v",
 			session.ID, restarts, delay, err)
-		select {
-		case <-ctx.Done():
+		if m.liveRestartWait != nil {
+			m.liveRestartWait(ctx, delay)
+		} else {
+			select {
+			case <-ctx.Done():
+			case <-time.After(delay):
+			}
+		}
+		if ctx.Err() != nil {
 			return nil
-		case <-time.After(delay):
 		}
 	}
 }
