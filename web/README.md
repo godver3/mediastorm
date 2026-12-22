@@ -19,6 +19,8 @@ npm run test
 npm run build      # -> dist/, served by the backend (handlers.ResolveWebAppDir: STRMR_WEB_APP_DIR, web/dist, ../web/dist)
 ```
 
+Building needs Node 20.19 or 22.12 and later; the tests (jsdom) need 22.22.2, 24.15 or 26 and later.
+
 `WEB_BACKEND=http://host:7777 npm run dev` points the proxy at another server.
 
 Base path: the app path is `APP_PATH` (`/watch`) in `src/lib/appPath.ts`. Builds use relative

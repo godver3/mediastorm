@@ -10,6 +10,11 @@ export default defineConfig(({ command }) => ({
   // Relative in builds (see base.config.ts / index.html), absolute for the dev server.
   base: command === 'build' ? './' : DEV_BASE,
   plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), tailwindcss()],
+  build: {
+    // Vite 7's default. Vite 8's starts at Safari 16.4 and Chrome 111, whose
+    // syntax older iPads and TV browsers can't parse.
+    target: ['chrome107', 'edge107', 'firefox104', 'safari16'],
+  },
   resolve: {
     alias: { '@': new URL('./src', import.meta.url).pathname },
   },
