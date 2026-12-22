@@ -2,7 +2,10 @@ package apiusage
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
+	"novastream/internal/requestsecurity"
 	"novastream/internal/urlredact"
 	"os"
 	"path/filepath"
@@ -155,7 +158,28 @@ func Do(client *http.Client, provider, operation string, req *http.Request) (*ht
 		}
 	}
 	GetTracker().RecordOutbound(provider, operation, method, rawURL, status, time.Since(startedAt))
-	return resp, urlredact.Error(err)
+	return resp, redactRequestError(err)
+}
+
+// redactRequestError keeps credentials in the request URL out of the error.
+// net/http repeats the full URL in its errors, and Stremio addons carry their
+// config or auth token in the path, so only the scheme and host are kept. The
+// cause stays wrapped, so errors.Is/As and timeout checks still work.
+func redactRequestError(err error) error {
+	var requestErr *url.Error
+	if !errors.As(err, &requestErr) {
+		return urlredact.Error(err)
+	}
+	redacted := *requestErr
+	redacted.URL = requestsecurity.URLForLog(requestErr.URL)
+	redacted.Err = urlredact.Error(requestErr.Err)
+	if redacted.Err != nil {
+		// A bad redirect quotes its target, which can repeat the same path.
+		if msg := redacted.Err.Error(); requestsecurity.TextForLog(msg) != msg {
+			redacted.Err = errors.New(requestsecurity.TextForLog(msg))
+		}
+	}
+	return &redacted
 }
 
 func (w *statusRecorder) WriteHeader(status int) {
