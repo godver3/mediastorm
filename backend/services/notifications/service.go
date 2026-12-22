@@ -121,6 +121,7 @@ type Service struct {
 	profileIsMaster func(profileID string) bool
 	repo            datastore.NotificationRepository
 	httpClient      *http.Client
+	postTimeout     time.Duration
 	deliveries      chan delivery
 	stop            chan struct{}
 
@@ -141,9 +142,9 @@ func New(repo datastore.NotificationRepository, options ...Option) *Service {
 	s := &Service{
 		repo: repo,
 		httpClient: &http.Client{
-			Timeout:       10 * time.Second,
 			CheckRedirect: sameHostRedirect,
 		},
+		postTimeout:       defaultPostTimeout,
 		deliveries:        make(chan delivery, 256),
 		stop:              make(chan struct{}),
 		sessions:          make(map[string]playbackSession),

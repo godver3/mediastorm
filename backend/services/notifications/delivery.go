@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -25,11 +24,16 @@ func (s *Service) run() {
 	for {
 		select {
 		case item := <-s.deliveries:
-			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), deliveryTimeout)
 			var err error
 			for attempt := 0; attempt < 3; attempt++ {
 				err = s.deliverQueued(ctx, item)
 				if err == nil {
+					break
+				}
+				log.Printf("[notifications] delivery attempt %d failed channel=%s action=%s event=%s: %v",
+					attempt+1, item.channel.ID, item.action, item.event.Type, err)
+				if errors.Is(err, errPostMayHaveLanded) {
 					break
 				}
 				if attempt < 2 {
@@ -191,21 +195,8 @@ func (s *Service) deliver(ctx context.Context, channel models.NotificationChanne
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, channel.URL, bytes.NewReader(bodyJSON))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "mediastorm-notifications/1.0")
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("destination returned HTTP %d", resp.StatusCode)
-	}
-	return nil
+	_, err = s.postWebhook(ctx, channel.URL, bodyJSON)
+	return err
 }
 
 func discordPayload(channel models.NotificationChannel, event models.NotificationEvent) map[string]any {
@@ -271,7 +262,9 @@ func (s *Service) upsertDiscordProgress(ctx context.Context, item delivery, comp
 		return err
 	}
 	if messageID != "" {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPatch,
+		patchCtx, cancel := context.WithTimeout(ctx, idempotentRequestTimeout)
+		defer cancel()
+		req, err := http.NewRequestWithContext(patchCtx, http.MethodPatch,
 			discordWebhookMessageURL(item.channel.URL, messageID, false), bytes.NewReader(bodyJSON))
 		if err != nil {
 			return err
@@ -280,7 +273,7 @@ func (s *Service) upsertDiscordProgress(ctx context.Context, item delivery, comp
 		req.Header.Set("User-Agent", "mediastorm-notifications/1.0")
 		resp, err := s.httpClient.Do(req)
 		if err != nil {
-			return err
+			return withoutRequestURL(err)
 		}
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusNotFound {
@@ -305,32 +298,25 @@ func (s *Service) upsertDiscordProgress(ctx context.Context, item delivery, comp
 		}
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		discordWebhookMessageURL(item.channel.URL, "", true), bytes.NewReader(bodyJSON))
+	body, err := s.postWebhook(ctx, discordWebhookMessageURL(item.channel.URL, "", true), bodyJSON)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "mediastorm-notifications/1.0")
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("destination returned HTTP %d", resp.StatusCode)
-	}
+	// The message exists from here on, so no failure below may cause a repost.
 	if complete {
-		return s.repo.DeleteProgressMessage(ctx, item.channel.ID, item.recordKey)
+		if err := s.repo.DeleteProgressMessage(ctx, item.channel.ID, item.recordKey); err != nil {
+			return fmt.Errorf("%w: delete completed Discord progress record: %w", errPostMayHaveLanded, err)
+		}
+		return nil
 	}
 	var response struct {
 		ID string `json:"id"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&response); err != nil {
-		return fmt.Errorf("decode Discord webhook response: %w", err)
+	if err := json.Unmarshal(body, &response); err != nil {
+		return fmt.Errorf("%w: decode Discord webhook response: %w", errPostMayHaveLanded, err)
 	}
 	if response.ID == "" {
-		return errors.New("Discord webhook response did not include a message ID")
+		return fmt.Errorf("%w: Discord webhook response did not include a message ID", errPostMayHaveLanded)
 	}
 	s.progressMessages[key] = response.ID
 	return s.persistDiscordProgressMessage(ctx, item, response.ID)
@@ -379,6 +365,8 @@ func (s *Service) persistDiscordProgressMessage(ctx context.Context, item delive
 }
 
 func (s *Service) deleteDiscordWebhookMessage(ctx context.Context, webhookURL, messageID string) error {
+	ctx, cancel := context.WithTimeout(ctx, idempotentRequestTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
 		discordWebhookMessageURL(webhookURL, messageID, false), nil)
 	if err != nil {
@@ -387,7 +375,7 @@ func (s *Service) deleteDiscordWebhookMessage(ctx context.Context, webhookURL, m
 	req.Header.Set("User-Agent", "mediastorm-notifications/1.0")
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
-		return err
+		return withoutRequestURL(err)
 	}
 	defer resp.Body.Close()
 	if (resp.StatusCode < 200 || resp.StatusCode >= 300) && resp.StatusCode != http.StatusNotFound {
