@@ -376,14 +376,19 @@ func (s *Server) programByRef(ctx context.Context, p *principal, ref itemRef) (d
 }
 
 func (s *Server) searchChannels(ctx context.Context, p *principal, term string) []dto.BaseItemDto {
+	return s.renderChannels(p, channelsNamed(numberedChannels(s.liveChannels(ctx, p)), term), false)
+}
+
+// channelsNamed keeps the channels whose name contains term.
+func channelsNamed(list []numberedChannel, term string) []numberedChannel {
 	term = strings.ToLower(term)
-	var out []dto.BaseItemDto
-	for i, ch := range s.liveChannels(ctx, p) {
-		if strings.Contains(strings.ToLower(ch.Name), term) {
-			out = append(out, s.channelItem(ch, i+1, nil))
+	kept := list[:0:0]
+	for _, nc := range list {
+		if strings.Contains(strings.ToLower(nc.ch.Name), term) {
+			kept = append(kept, nc)
 		}
 	}
-	return out
+	return kept
 }
 
 // --- endpoints -------------------------------------------------------------
@@ -420,7 +425,8 @@ func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
 	}
 	list := numberedChannels(s.liveChannels(r.Context(), p))
 	list = s.channelsShowing(p, list, programParams(r))
-	list = s.channelOrder(r, p, list)
+	favoritesFirst, _ := queryBool(r, "EnableFavoriteSorting")
+	list = s.channelOrder(r, p, list, favoritesFirst)
 	start := max(parseIntDefault(queryValue(r, "StartIndex"), 0), 0)
 	total := len(list)
 	list = list[min(start, total):]
@@ -429,6 +435,36 @@ func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only the page is rendered: a lineup can have thousands of channels.
 	writeJSON(w, http.StatusOK, dto.NewQueryResult(s.renderChannels(p, list, withCurrent), total, min(start, total)))
+}
+
+// queryChannels answers an /Items query for channels alone (onlyChannels),
+// which is how Jellyfin for Roku loads its guide, its favourite channels and
+// a random channel: the channels of /LiveTv/Channels, in the same order.
+// EnableFavoriteSorting is not a parameter of /Items; the Roku app always
+// sends it and moves favourites up itself, if its user wants that.
+func (s *Server) queryChannels(r *http.Request, p *principal, q itemQuery) dto.QueryResult[dto.BaseItemDto] {
+	list := channelsNamed(numberedChannels(s.liveChannels(r.Context(), p)), q.SearchTerm)
+	list = s.channelOrder(r, p, list, false)
+	items := s.renderChannels(p, list, false)
+	byID := make(map[string]numberedChannel, len(list))
+	for i, item := range items {
+		byID[item.ID] = list[i]
+	}
+	if !containsFold(q.SortBy, "Random") {
+		q.SortBy = nil // in order already
+	}
+	page := s.page(s.filterItems(s.newUserState(p.Profile.ID), q, items), q)
+	if withCurrent, set := queryBool(r, "AddCurrentProgram"); set && !withCurrent {
+		return page
+	}
+	// The guide is only read for the page: a lineup can have thousands of
+	// channels.
+	shown := make([]numberedChannel, len(page.Items))
+	for i, item := range page.Items {
+		shown[i] = byID[item.ID]
+	}
+	page.Items = s.renderChannels(p, shown, true)
+	return page
 }
 
 // channelKindWindow is how far ahead a channel's programmes count for the

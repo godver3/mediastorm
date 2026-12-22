@@ -111,10 +111,27 @@ func (q itemQuery) wants(kind string) bool {
 }
 
 // typeListHas reports whether an item type list names kind. Clients ask for
-// guide programmes as LiveTvProgram (BaseItemKind), which are items of type
-// Program.
+// guide programmes as LiveTvProgram and for channels as LiveTvChannel
+// (BaseItemKind), which are items of type Program and TvChannel.
 func typeListHas(list []string, kind string) bool {
-	return containsFold(list, kind) || (kind == dto.KindProgram && containsFold(list, "LiveTvProgram"))
+	return containsFold(list, kind) ||
+		(kind == dto.KindProgram && containsFold(list, "LiveTvProgram")) ||
+		(kind == dto.KindTvChannel && containsFold(list, "LiveTvChannel"))
+}
+
+// onlyChannels reports whether a query asks for the profile's live channels
+// and nothing else.
+func (q itemQuery) onlyChannels() bool {
+	if len(q.IncludeTypes) == 0 || !q.wants(dto.KindTvChannel) || q.Unsupported != "" || q.ParentID != "" ||
+		len(q.IDs) > 0 || len(q.PersonIDs) > 0 || len(q.GenreIDs) > 0 || len(q.StudioIDs) > 0 {
+		return false
+	}
+	for _, t := range q.IncludeTypes {
+		if !typeListHas([]string{t}, dto.KindTvChannel) {
+			return false
+		}
+	}
+	return true
 }
 
 // wantsTitles reports whether a query could return movies/series at all.
@@ -132,8 +149,12 @@ func (q itemQuery) titleMediaTypes() []string {
 func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
 	q := parseItemQuery(r)
-	items := s.queryItems(r.Context(), p, q)
-	page := s.page(items, q)
+	var page dto.QueryResult[dto.BaseItemDto]
+	if q.onlyChannels() {
+		page = s.queryChannels(r, p, q)
+	} else {
+		page = s.page(s.queryItems(r.Context(), p, q), q)
+	}
 	if wantsTrickplay(r) {
 		s.withTrickplay(p, page.Items)
 	}

@@ -199,8 +199,8 @@ func (s *Server) withChannelUserData(p *principal, item *dto.BaseItemDto, ch liv
 // channelOrder applies /LiveTv/Channels' IsFavorite filter and its order:
 // the lineup (Jellyfin's SortName for channels is their number), Name,
 // DatePlayed (recently tuned first with SortOrder=Descending), and with
-// EnableFavoriteSorting the favourites ahead of the rest.
-func (s *Server) channelOrder(r *http.Request, p *principal, list []numberedChannel) []numberedChannel {
+// favoritesFirst (EnableFavoriteSorting) the favourites ahead of the rest.
+func (s *Server) channelOrder(r *http.Request, p *principal, list []numberedChannel, favoritesFirst bool) []numberedChannel {
 	favorites := s.favoriteChannels(p)
 	if fav, ok := queryBool(r, "IsFavorite"); ok {
 		kept := list[:0:0]
@@ -213,7 +213,6 @@ func (s *Server) channelOrder(r *http.Request, p *principal, list []numberedChan
 	}
 	sortBy := strings.ToLower(firstNonEmpty(append(queryList(r, "SortBy"), "")...))
 	desc := strings.EqualFold(firstNonEmpty(append(queryList(r, "SortOrder"), "")...), "Descending")
-	favoritesFirst, _ := queryBool(r, "EnableFavoriteSorting")
 	played := map[string]time.Time{}
 	if sortBy == "dateplayed" {
 		for _, nc := range list {

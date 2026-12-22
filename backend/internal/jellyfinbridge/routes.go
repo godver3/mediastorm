@@ -182,6 +182,9 @@ func (s *Server) routes(r *mux.Router) {
 
 	// Playback.
 	h("/items/{id}/playbackinfo", auth(s.handlePlaybackInfo), get, post)
+	// Files of a title split into parts, which the bridge has none of. Jellyfin
+	// for Roku asks on every film page and before every playback.
+	h("/videos/{id}/additionalparts", auth(emptyQueryResult), get)
 	h("/videos/{id}/master.m3u8", auth(s.handleMasterPlaylist), get, head)
 	h("/videos/{id}/main.m3u8", auth(s.handleMasterPlaylist), get, head)
 	h("/videos/{id}/hls/{sid}/{file}", auth(s.handleHLSFile), get, head)
