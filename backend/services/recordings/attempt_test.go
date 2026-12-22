@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -40,6 +43,64 @@ while :; do report 10000000; sleep 0.1; done
 
 	if !result.stoppedAtSchedule || result.reachedContent || result.errMsg == "" || result.written == 0 {
 		t.Fatalf("result %+v, want stopped at its deadline with an error (content short of the stop time)", result)
+	}
+}
+
+// An attempt that failed by itself is a failed one even when the stop time passes before the
+// recorder has collected it: only an FFmpeg the recorder interrupted ran to the schedule. Here a
+// child of the ended process keeps its stderr open, which holds the recorder's Wait.
+func TestAttemptThatEndedByItselfWasNotStoppedAtSchedule(t *testing.T) {
+	dir := t.TempDir()
+	pidFile, release := filepath.Join(dir, "pid"), filepath.Join(dir, "release")
+	t.Setenv("PID_FILE", pidFile)
+	t.Setenv("RELEASE_FILE", release)
+	svc, _ := attemptSetup(t, `printf 'media'
+(while [ ! -e "$RELEASE_FILE" ]; do sleep 0.02; done) >/dev/null &
+echo $$ > "$PID_FILE.tmp" && mv "$PID_FILE.tmp" "$PID_FILE"
+exit 1
+`)
+	stopAt := time.Now().Add(time.Hour)
+	recording := newTestRecording(stopAt)
+	recording.OutputPath = filepath.Join(t.TempDir(), "rec.ts")
+	stop := newRecordingStop(stopAt)
+	go func() {
+		defer func() { _ = os.WriteFile(release, nil, 0o644) }()
+		// Ended and collected: signalling it fails.
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			raw, err := os.ReadFile(pidFile)
+			if err != nil {
+				continue
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+			if err != nil {
+				continue
+			}
+			if process, err := os.FindProcess(pid); err != nil || process.Signal(syscall.Signal(0)) != nil {
+				break
+			}
+		}
+		stop.set(time.Now())
+		time.Sleep(100 * time.Millisecond) // lets the attempt's context expire
+	}()
+
+	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, stopAt, 1, allRecordingStreams(), recordingBackfill{}, nil, stop)
+
+	if result.stoppedAtSchedule || result.errMsg == "" || result.written == 0 {
+		t.Fatalf("result %+v, want the failure FFmpeg ended with", result)
+	}
+}
+
+// The stop time passing before FFmpeg starts is the schedule's end, not a failure to start.
+func TestAttemptAfterTheStopTimeIsNotAFailure(t *testing.T) {
+	svc, _ := attemptSetup(t, "printf 'media'\n")
+	stopAt := time.Now().Add(-time.Second)
+	recording := newTestRecording(stopAt)
+	recording.OutputPath = filepath.Join(t.TempDir(), "rec.ts")
+
+	result := svc.runRecordingAttempt(context.Background(), recording, stopAt, stopAt, 2, allRecordingStreams(), recordingBackfill{}, nil, nil)
+
+	if !result.stoppedAtSchedule || result.errMsg != "" || result.written != 0 {
+		t.Fatalf("result %+v, want the schedule's end with nothing captured", result)
 	}
 }
 

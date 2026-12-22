@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -81,7 +82,14 @@ func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Reco
 	defer cancelAttempt()
 	cmd := execCommandContext(attemptCtx, s.ffmpegPath, args...)
 	// Stop gracefully so ffmpeg flushes buffered packets, then kill if it hangs.
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	// stopped: it had not ended by itself before. An ended one, already collected when the stop
+	// time passes (Wait still reads its output), was not stopped at the schedule.
+	var stopped atomic.Bool
+	cmd.Cancel = func() error {
+		err := cmd.Process.Signal(os.Interrupt)
+		stopped.Store(!errors.Is(err, os.ErrProcessDone))
+		return err
+	}
 	cmd.WaitDelay = recordingStopGrace
 	cmd.Stdout = outputFile
 	var stderr bytes.Buffer
@@ -96,6 +104,11 @@ func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Reco
 		if progressWrite != nil {
 			progressWrite.Close()
 			progressRead.Close()
+		}
+		if ctx.Err() == nil && errors.Is(err, attemptCtx.Err()) && errors.Is(context.Cause(attemptCtx), context.DeadlineExceeded) {
+			// The stop time passed before FFmpeg started: nothing captured, and no failure of its own.
+			log.Printf("[recordings] attempt not started id=%s attempt=%d: stop time reached", recording.ID, attempt)
+			return recordingAttemptResult{stoppedAtSchedule: true}
 		}
 		msg := fmt.Sprintf("start ffmpeg: %v", err)
 		log.Printf("[recordings] attempt failed id=%s attempt=%d error=%q", recording.ID, attempt, msg)
@@ -139,7 +152,7 @@ func (s *Service) runRecordingAttempt(ctx context.Context, recording models.Reco
 			recording.ID, attempt, elapsed, written, got.Round(time.Second))
 		return recordingAttemptResult{stoppedAtSchedule: true, written: written, content: got, reachedContent: true}
 	}
-	if ctx.Err() == nil && errors.Is(context.Cause(attemptCtx), context.DeadlineExceeded) {
+	if ctx.Err() == nil && stopped.Load() && errors.Is(context.Cause(attemptCtx), context.DeadlineExceeded) {
 		if backfill.active() && got < limit {
 			// A late attempt out of time before its content reached the stop time: the end is
 			// missing, and the recording says so.

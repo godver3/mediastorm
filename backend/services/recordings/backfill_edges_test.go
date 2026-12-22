@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"novastream/models"
@@ -44,33 +46,59 @@ done
 // Without content reports, the time since following began stands in for the content after a
 // while, so a growing-file estimate is not stuck waiting.
 func TestRecordedContentWithoutReports(t *testing.T) {
-	originalWait, originalStall := recordingContentReportWait, recordingBackfillStallAfter
-	recordingContentReportWait, recordingBackfillStallAfter = 200*time.Millisecond, 300*time.Millisecond
-	defer func() { recordingContentReportWait, recordingBackfillStallAfter = originalWait, originalStall }()
-	stopAt := time.Now().UTC().Add(1500 * time.Millisecond)
-	// Like FFmpeg with a mapped stream that has no packets: sizes, no content.
+	synctest.Test(t, func(t *testing.T) {
+		svc := newTestService(newFakeRecordingRepo(), "", "")
+		svc.followContent("rec")
+		time.Sleep(recordingContentReportWait - 1)
+		if early, followed := svc.RecordedContent("rec"); !followed || early != 0 {
+			t.Errorf("RecordedContent before the wait = %s, %v; want 0, followed", early, followed)
+		}
+		time.Sleep(time.Second + 1)
+		if later, _ := svc.RecordedContent("rec"); later != recordingContentReportWait+time.Second {
+			t.Errorf("RecordedContent without reports = %s, want the time since following began", later)
+		}
+	})
+}
+
+// The sizes FFmpeg reports with a mapped stream that has no packets (out_time N/A) are no content.
+func TestRecordedContentIgnoresReportsWithoutContent(t *testing.T) {
+	originalWait := recordingContentReportWait
+	recordingContentReportWait = 200 * time.Millisecond
+	defer func() { recordingContentReportWait = originalWait }()
+	reported := filepath.Join(t.TempDir(), "reported")
+	t.Setenv("REPORTED_FILE", reported)
 	svc, recording, _ := lateRecordingSetup(t, `printf 'media'
 trap 'exit 255' INT
 while :; do
-  if [ -n "$progress" ]; then printf 'total_size=5\nout_time_us=N/A\nprogress=continue\n' >&3; fi
-  sleep 0.1
+  if [ -n "$progress" ]; then printf 'total_size=5\nout_time_us=N/A\nprogress=continue\n' >&3; : > "$REPORTED_FILE"; fi
+  sleep 0.05
 done
-`, 5*time.Minute, stopAt)
+`, 5*time.Minute, time.Now().UTC().Add(time.Hour))
+	ctx, cancel := context.WithCancel(context.Background())
+	svc.ctx = ctx
+	started := time.Now()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		svc.startRecording(recording)
 	}()
-	time.Sleep(100 * time.Millisecond)
-	early, followed := svc.RecordedContent(recording.ID)
-	if !followed || early != 0 {
-		t.Errorf("RecordedContent before the wait = %s, %v; want 0, followed", early, followed)
+	defer func() { cancel(); <-done }()
+
+	var content time.Duration
+	for deadline := started.Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		// Read after a report was written.
+		_, err := os.Stat(reported)
+		var followed bool
+		content, followed = svc.RecordedContent(recording.ID)
+		if err == nil && followed && content > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("RecordedContent = %s, %v; want the time since following began", content, followed)
+		}
 	}
-	time.Sleep(400 * time.Millisecond)
-	later, _ := svc.RecordedContent(recording.ID)
-	<-done
-	if later < 200*time.Millisecond || later > time.Second {
-		t.Fatalf("RecordedContent without reports = %s, want the time since following began", later)
+	if elapsed := time.Since(started); content < recordingContentReportWait || content > elapsed {
+		t.Fatalf("RecordedContent = %s, want the time since following began (at least %s, at most %s)", content, recordingContentReportWait, elapsed)
 	}
 }
 

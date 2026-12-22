@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"novastream/models"
@@ -164,10 +165,8 @@ exit 0
 }
 
 func TestStartRecordingFailsAfterRetryWindowExpires(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fake binary shell script is POSIX-only")
-	}
-	t.Setenv("ATTEMPT_FILE", filepath.Join(t.TempDir(), "attempts.txt"))
+	attemptFile := filepath.Join(t.TempDir(), "attempts.txt")
+	t.Setenv("ATTEMPT_FILE", attemptFile)
 	script := writeFakeFFmpeg(t, `#!/bin/sh
 count=0
 if [ -f "$ATTEMPT_FILE" ]; then
@@ -178,30 +177,18 @@ printf '%s\n' "$count" >> "$ATTEMPT_FILE"
 printf 'broken-%s\n' "$count"
 exit 1
 `)
-
-	originalDelay := recordingRetryDelay
-	recordingRetryDelay = 10 * time.Millisecond
-	defer func() { recordingRetryDelay = originalDelay }()
-
-	recording := newTestRecording(time.Now().UTC().Add(2 * time.Second))
-	repo := newFakeRecordingRepo(recording)
-	svc := newTestService(repo, script, t.TempDir())
-
 	repairs := 0
-	svc.remuxRecording = func(path string) error {
+	latest := recordInBubble(t, script, 5*recordingRetryDelay, func(path string) error {
 		repairs++
 		return os.WriteFile(path, []byte("repaired-partial-media"), 0o644)
-	}
+	})
 
-	rootCtx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	svc.ctx = rootCtx
-
-	svc.startRecording(recording)
-
-	latest, err := svc.Get(recording.ID)
+	attempts, err := os.ReadFile(attemptFile)
 	if err != nil {
-		t.Fatalf("Get() error = %v", err)
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(attempts), "\n"); got != 5 {
+		t.Fatalf("attempts = %d, want one per retry delay until the window expires (5)", got)
 	}
 	if latest.Status != models.RecordingStatusFailed {
 		t.Fatalf("Status = %q, want %q", latest.Status, models.RecordingStatusFailed)
@@ -218,6 +205,30 @@ exit 1
 	if latest.OutputSizeBytes != int64(len("repaired-partial-media")) {
 		t.Fatalf("size = %d, want repaired file size", latest.OutputSizeBytes)
 	}
+}
+
+// recordInBubble records with a fake FFmpeg that ends by itself, on synctest's clock. It stands
+// still while an attempt's process runs, so the window can only expire between two attempts: never
+// during one, which would be stopped at the schedule and, having written something, complete the
+// recording.
+func recordInBubble(t *testing.T, script string, window time.Duration, remux func(string) error) *models.Recording {
+	t.Helper()
+	outputDir := t.TempDir()
+	var latest *models.Recording
+	synctest.Test(t, func(t *testing.T) {
+		recording := newTestRecording(time.Now().UTC().Add(window))
+		svc := newTestService(newFakeRecordingRepo(recording), script, outputDir)
+		svc.remuxRecording = remux
+		svc.ctx = t.Context()
+
+		svc.startRecording(recording)
+
+		var err error
+		if latest, err = svc.Get(recording.ID); err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+	})
+	return latest
 }
 
 func TestCancelledRecordingKeepsPlayableFile(t *testing.T) {
@@ -389,22 +400,7 @@ func TestStartRecordingFailsWhenSourceKeepsEnding(t *testing.T) {
 printf 'partial'
 exit 0
 `)
-	originalDelay := recordingRetryDelay
-	recordingRetryDelay = 10 * time.Millisecond
-	defer func() { recordingRetryDelay = originalDelay }()
-
-	recording := newTestRecording(time.Now().UTC().Add(500 * time.Millisecond))
-	repo := newFakeRecordingRepo(recording)
-	svc := newTestService(repo, script, t.TempDir())
-	svc.remuxRecording = func(string) error { return nil }
-	svc.ctx = context.Background()
-
-	svc.startRecording(recording)
-
-	latest, err := svc.Get(recording.ID)
-	if err != nil {
-		t.Fatalf("Get() error = %v", err)
-	}
+	latest := recordInBubble(t, script, 5*recordingRetryDelay, func(string) error { return nil })
 	if latest.Status != models.RecordingStatusFailed {
 		t.Fatalf("Status = %q, want %q", latest.Status, models.RecordingStatusFailed)
 	}
