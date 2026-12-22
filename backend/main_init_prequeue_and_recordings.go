@@ -12,6 +12,7 @@ import (
 
 	"novastream/config"
 	"novastream/handlers"
+	"novastream/internal/nzbfilesystem"
 	"novastream/internal/webdav"
 	"novastream/models"
 	"novastream/services/credits"
@@ -177,6 +178,7 @@ func (app *serverApp) initPrequeueAndRecordings() {
 	// FFmpeg reads Usenet files through the WebDAV server, where missing
 	// articles otherwise only show up as a cut-off response.
 	webdav.SetContentFailureHook(app.videoHandler.ReportContentFailure)
+	nzbfilesystem.SetGapHook(app.videoHandler.ReportFilledGap)
 	localBaseURL := fmt.Sprintf("http://127.0.0.1:%d", app.settings.Server.Port)
 	app.videoHandler.SetLocalBaseURL(localBaseURL)
 	app.debridHealthService.SetFullProber(app.videoHandler)

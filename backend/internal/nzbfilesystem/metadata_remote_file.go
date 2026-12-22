@@ -75,6 +75,18 @@ func (mrf *MetadataRemoteFile) getGlobalPassword() string {
 	return mrf.configGetter().RClone.Password
 }
 
+// gapFiller returns what fills the file's missing articles, nil when they must
+// end the read.
+func (mrf *MetadataRemoteFile) gapFiller(name string, meta *metapb.FileMetadata) *usenet.GapFiller {
+	pool := mrf.configGetter().Streaming.UsenetPool.Normalized()
+	if !*pool.FillMissingArticles {
+		return nil
+	}
+	return mrf.gaps.get(name, meta, usenet.GapLimits{
+		InARow: pool.MaxMissingInARow, PerSpan: pool.MaxMissingPer100MB, PerFile: pool.MaxMissingPerFile,
+	})
+}
+
 func (mrf *MetadataRemoteFile) getGlobalSalt() string {
 	return mrf.configGetter().RClone.Salt
 }
@@ -151,7 +163,7 @@ func (mrf *MetadataRemoteFile) OpenFile(ctx context.Context, name string, r util
 		aesCipher:        mrf.aesCipher,
 		globalPassword:   mrf.getGlobalPassword(),
 		globalSalt:       mrf.getGlobalSalt(),
-		gaps:             mrf.gaps.get(normalizedName, fileMeta),
+		gaps:             mrf.gapFiller(normalizedName, fileMeta),
 	}
 
 	return true, virtualFile, nil

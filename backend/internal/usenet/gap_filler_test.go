@@ -8,6 +8,7 @@ import (
 	"io"
 	"sync"
 	"testing"
+	"time"
 
 	"novastream/internal/usenetpool"
 )
@@ -19,6 +20,8 @@ const (
 	gapTestArticles = 16
 	gapTestFileSize = gapTestArticles * gapTestSize
 )
+
+var testGapLimits = GapLimits{InARow: 2, PerSpan: 5, PerFile: 40}
 
 var errTestEmpty = fmt.Errorf("%w: %w", usenetpool.ErrArticleNotFoundInProviders, usenetpool.ErrArticleEmpty)
 
@@ -95,7 +98,7 @@ func TestPlaybackReaderFillsEmptyArticles(t *testing.T) {
 	const s = gapTestSize
 	p := &articlePool{errs: map[string]error{"a03": errTestEmpty, "a05": errTestEmpty}}
 	want := gapTestFile(3, 5)
-	gaps := NewGapFiller(gapTestFileSize)
+	gaps := NewGapFiller(gapTestFileSize, testGapLimits, nil)
 	for _, r := range [][2]int64{{0, gapTestFileSize - 1}, {2*s + 5, 3*s + 7}, {3*s + 9, 5*s + 1}, {6*s - 1, 6*s + 1}} {
 		got, err := readRange(t, p, r[0], r[1], gaps)
 		if err != nil || !bytes.Equal(got, want[r[0]:r[1]+1]) {
@@ -113,7 +116,7 @@ func TestPlaybackReaderFillsEmptyArticles(t *testing.T) {
 // With a provider that could not be asked, the article may still be had.
 func TestEmptyArticleIsRetriedWhileAProviderIsUnavailable(t *testing.T) {
 	p := &articlePool{errs: map[string]error{"a03": fmt.Errorf("%w: %w", errTestEmpty, usenetpool.ErrProviderUnavailable)}}
-	got, err := readRange(t, p, 3*gapTestSize, 4*gapTestSize-1, NewGapFiller(gapTestFileSize))
+	got, err := readRange(t, p, 3*gapTestSize, 4*gapTestSize-1, NewGapFiller(gapTestFileSize, testGapLimits, nil))
 	if err != nil || len(got) != gapTestSize {
 		t.Fatalf("read %d bytes, %v; want the gap filled in the end", len(got), err)
 	}
@@ -153,7 +156,7 @@ func TestPlaybackReaderStopsWhereFillingEnds(t *testing.T) {
 			for _, i := range tt.empty {
 				p.errs[gapTestID(i)] = errTestEmpty
 			}
-			got, err := readRange(t, p, 0, gapTestFileSize-1, NewGapFiller(gapTestFileSize))
+			got, err := readRange(t, p, 0, gapTestFileSize-1, NewGapFiller(gapTestFileSize, testGapLimits, nil))
 			var missing *ArticleNotFoundError
 			if !errors.As(err, &missing) || len(got) != tt.want*gapTestSize {
 				t.Fatalf("read %d bytes, %v; want %d articles and then not found", len(got), err, tt.want)
@@ -180,7 +183,7 @@ func TestGapFillerLimits(t *testing.T) {
 		{"tail", nil, 998},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			g := NewGapFiller(1000 * mb)
+			g := NewGapFiller(1000*mb, testGapLimits, nil)
 			allow := func(at int64) bool { return g.allow(fmt.Sprint(at), at*mb, (at+1)*mb, errTestEmpty) }
 			for _, at := range tt.filled {
 				if !allow(at) {
@@ -201,10 +204,6 @@ func TestGapFillerLimits(t *testing.T) {
 		})
 	}
 
-	g := NewGapFiller(1000 * mb)
-	if g.allow("missing", 500*mb, 501*mb, usenetpool.ErrArticleNotFoundInProviders) {
-		t.Fatal("article that is missing, not empty, was filled")
-	}
 	if (*GapFiller)(nil).allow("id", 500*mb, 501*mb, errTestEmpty) {
 		t.Fatal("nil GapFiller filled a gap")
 	}
@@ -212,7 +211,7 @@ func TestGapFillerLimits(t *testing.T) {
 
 func TestGapFillerRemembersGaps(t *testing.T) {
 	const mb = 1 << 20
-	g := NewGapFiller(100_000 * mb)
+	g := NewGapFiller(100_000*mb, testGapLimits, nil)
 	if !g.allow("a", 100*mb, 101*mb, errTestEmpty) {
 		t.Fatal("gap refused")
 	}
@@ -231,8 +230,8 @@ func TestGapFillerRemembersGaps(t *testing.T) {
 	for at := int64(1000); g.allow(fmt.Sprint(at), at*mb, (at+1)*mb, errTestEmpty); at += 1000 {
 		filled++
 	}
-	if filled != maxGapsPerFile {
-		t.Fatalf("filled %d gaps in one file, want %d", filled, maxGapsPerFile)
+	if filled != testGapLimits.PerFile {
+		t.Fatalf("filled %d gaps in one file, want %d", filled, testGapLimits.PerFile)
 	}
 }
 
@@ -251,7 +250,7 @@ func TestPlaybackReaderFillsAtAVolumeEdge(t *testing.T) {
 	}
 	const size = gapTestFileSize - 4*header
 	p := &articlePool{errs: map[string]error{"a07": errTestEmpty, "a08": errTestEmpty}}
-	gaps := NewGapFiller(size)
+	gaps := NewGapFiller(size, testGapLimits, nil)
 	r, err := NewPlaybackReader(context.Background(), p, GetSegmentsInRange(0, size-1, ml), 4, "test", gaps)
 	if err != nil {
 		t.Fatal(err)
@@ -267,5 +266,50 @@ func TestPlaybackReaderFillsAtAVolumeEdge(t *testing.T) {
 	}
 	if gaps.allow("a09", 9*s-3*header, 10*s-3*header, errTestEmpty) {
 		t.Fatal("third article in a row filled across a volume edge")
+	}
+}
+
+func TestGapFillerCauses(t *testing.T) {
+	const mb = 1 << 20
+	missing, unavailable := usenetpool.ErrArticleNotFoundInProviders, usenetpool.ErrProviderUnavailable
+	for _, tt := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"empty", errTestEmpty, true},
+		{"missing", missing, true},
+		{"missing, a provider is down", fmt.Errorf("%w: %w", missing, unavailable), false},
+		{"empty, a provider is down", fmt.Errorf("%w: %w", errTestEmpty, unavailable), true},
+		{"timeout", context.DeadlineExceeded, false},
+	} {
+		calls := 0
+		g := NewGapFiller(1000*mb, testGapLimits, func() { calls++ })
+		for i := range int64(2) {
+			if got := g.allow(fmt.Sprint(i), (500+i)*mb, (501+i)*mb, tt.err); got != tt.want {
+				t.Errorf("%s: filled = %v, want %v", tt.name, got, tt.want)
+			}
+		}
+		if (calls == 1) != tt.want || calls > 1 {
+			t.Errorf("%s: told %d times", tt.name, calls)
+		}
+		g.notified = time.Now().Add(-gapNoticeInterval)
+		g.allow("0", 500*mb, 501*mb, tt.err)
+		if (calls == 2) != tt.want {
+			t.Errorf("%s: told %d times after the interval", tt.name, calls)
+		}
+	}
+}
+
+func TestGapLimitsCanChange(t *testing.T) {
+	const mb = 1 << 20
+	g := NewGapFiller(1000*mb, GapLimits{InARow: 1, PerSpan: 1, PerFile: 1}, nil)
+	allow := func(at int64) bool { return g.allow(fmt.Sprint(at), at*mb, (at+1)*mb, errTestEmpty) }
+	if !allow(100) || allow(101) || allow(500) {
+		t.Fatal("a limit of one gap did not hold")
+	}
+	g.SetLimits(GapLimits{InARow: 3, PerSpan: 3, PerFile: 3})
+	if !allow(101) || !allow(102) || allow(103) || allow(500) {
+		t.Fatal("the new limits do not hold")
 	}
 }

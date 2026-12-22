@@ -27,11 +27,7 @@ func (ld *settingsLoad) backfillServiceDefaults() (done bool) {
 		ld.s.SABnzbd.Enabled = &sabnzbdEnabled
 	}
 	ld.s.UsenetEngines = normalizeEnabledUsenetEngines(backfillUsenetEngineDefaults(ld.s.UsenetEngines))
-	if strings.EqualFold(strings.TrimSpace(ld.s.UsenetPool.LoadMode), UsenetLoadModeBalanced) {
-		ld.s.UsenetPool.LoadMode = UsenetLoadModeBalanced
-	} else {
-		ld.s.UsenetPool.LoadMode = UsenetLoadModeFill
-	}
+	ld.s.UsenetPool = ld.s.UsenetPool.Normalized()
 
 	// Backfill Live settings
 	if ld.s.Live.PlaylistCacheTTLHours == 0 {

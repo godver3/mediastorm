@@ -3,6 +3,7 @@ package handlers
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"novastream/models"
 	"novastream/services/badstreams"
@@ -33,6 +34,32 @@ func TestStreamReleaseRegistryMarksReleaseBadOnMissingArticles(t *testing.T) {
 	}
 	if !service.IsBad(result) {
 		t.Fatal("release was not marked bad")
+	}
+}
+
+// A filled hole marks the release bad for later searches, but is neither a
+// failure of the stream nor a reason to migrate off it.
+func TestReportFilledGapOnlyMarksTheRelease(t *testing.T) {
+	registry, service := newTestStreamReleaseRegistry(t)
+	previous := defaultStreamReleaseRegistry
+	defaultStreamReleaseRegistry = registry
+	t.Cleanup(func() { defaultStreamReleaseRegistry = previous })
+	result := hocusPocusResult()
+	registry.remember("/webdav/gaps/Hocus.pocus.1993.mkv", result)
+
+	(&VideoHandler{}).ReportFilledGap("/gaps/Hocus.pocus.1993.mkv")
+	deadline := time.Now().Add(5 * time.Second)
+	for !service.IsBad(result) {
+		if time.Now().After(deadline) {
+			t.Fatal("release was not marked bad")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if reason := service.List()[0].Reason; reason != "playback:missing_articles_filled" {
+		t.Fatalf("reason = %q", reason)
+	}
+	if reason, ok := ConfirmedStreamFailure("/webdav/gaps/Hocus.pocus.1993.mkv"); ok {
+		t.Fatalf("filled gap counted as a stream failure: %s", reason)
 	}
 }
 

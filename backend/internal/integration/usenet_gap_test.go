@@ -33,6 +33,8 @@ type gapPool struct {
 	usenetpool.Pool
 	data []byte
 	errs map[int]error
+	// noFill turns off filling articles without data.
+	noFill bool
 }
 
 func (p *gapPool) Body(_ context.Context, id string, w io.Writer, _ []string) (int64, error) {
@@ -91,8 +93,9 @@ func gapSystem(t *testing.T, name string, pool *gapPool) *NzbSystem {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	fill := !pool.noFill
 	remote := nzbfilesystem.NewMetadataRemoteFile(service, database.NewHealthRepository(db.Connection()), pool, func() *config.AltMountConfig {
-		return &config.AltMountConfig{}
+		return &config.AltMountConfig{Streaming: config.StreamingConfig{UsenetPool: config.UsenetPoolSettings{FillMissingArticles: &fill}}}
 	})
 	fs := nzbfilesystem.NewNzbFilesystem(remote).(*nzbfilesystem.NzbFilesystem)
 	return &NzbSystem{fs: fs, nzbFs: fs}
@@ -175,6 +178,57 @@ func TestEmptyArticleEndsAnMP4Stream(t *testing.T) {
 	}
 }
 
+// Which holes are played past, and that the playback side hears of it once.
+func TestStreamFillsMissingArticles(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789abcdef"), 40*gapArticleSize/16)
+	var filled []string
+	nzbfilesystem.SetGapHook(func(name string) { filled = append(filled, name) })
+	t.Cleanup(func() { nzbfilesystem.SetGapHook(nil) })
+	missingArticle := usenetpool.ErrArticleNotFoundInProviders
+
+	for _, tt := range []struct {
+		name, file string
+		errs       map[int]error
+		noFill     bool
+		end        int // article the stream ends at; 0 for the whole file
+		told       bool
+	}{
+		{"mkv", "movies/a.mkv", map[int]error{20: missingArticle, 30: errEmptyArticle}, false, 0, true},
+		{"ts, any case", "movies/b.M2TS", map[int]error{20: missingArticle}, false, 0, true},
+		{"mp4", "movies/c.mp4", map[int]error{20: missingArticle}, false, 20, false},
+		{"switched off, missing", "movies/d.mkv", map[int]error{20: missingArticle}, true, 20, false},
+		{"switched off, empty", "movies/e.mkv", map[int]error{20: errEmptyArticle}, true, 20, false},
+		{"at the start", "movies/f.mkv", map[int]error{1: missingArticle}, false, 1, false},
+		{"three in a row", "movies/g.mkv", map[int]error{20: missingArticle, 21: errEmptyArticle, 22: missingArticle}, false, 22, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			filled = nil
+			want := bytes.Clone(data)
+			for i := range tt.errs {
+				copy(want[i*gapArticleSize:], bytes.Repeat([]byte{1}, gapArticleSize))
+			}
+			if tt.end > 0 {
+				want = want[:tt.end*gapArticleSize]
+			}
+			system := gapSystem(t, tt.file, &gapPool{data: data, errs: tt.errs, noFill: tt.noFill})
+			requests := 1
+			if tt.end == 0 {
+				requests = 2 // the second one finds the gaps already known
+			}
+			for range requests {
+				got, err := readStream(t, system, tt.file, "")
+				var missing *usenet.ArticleNotFoundError
+				if !bytes.Equal(got, want) || errors.As(err, &missing) != (tt.end > 0) || (tt.end == 0 && err != nil) {
+					t.Fatalf("read %d bytes, %v; want %d", len(got), err, len(want))
+				}
+			}
+			if (len(filled) == 1) != tt.told || len(filled) > 1 || (tt.told && filled[0] != "/"+tt.file) {
+				t.Fatalf("told about %v, want told = %v", filled, tt.told)
+			}
+		})
+	}
+}
+
 // FFmpeg gets past a filled hole in a Matroska file and copies the rest.
 func TestFFmpegPlaysPastAFilledHoleEndToEnd(t *testing.T) {
 	if os.Getenv("MEDIASTORM_FFMPEG_E2E") != "1" {
@@ -195,7 +249,7 @@ func TestFFmpegPlaysPastAFilledHoleEndToEnd(t *testing.T) {
 	if hole < 3 {
 		t.Fatalf("test file too small: %d bytes", len(data))
 	}
-	system := gapSystem(t, "movie.mkv", &gapPool{data: data, errs: map[int]error{hole: errEmptyArticle}})
+	system := gapSystem(t, "movie.mkv", &gapPool{data: data, errs: map[int]error{hole: usenetpool.ErrArticleNotFoundInProviders}})
 	response, err := system.Stream(context.Background(), streaming.Request{Path: "/webdav/movie.mkv", Method: http.MethodGet})
 	if err != nil {
 		t.Fatal(err)
