@@ -21,8 +21,9 @@ import (
 //   - has FFmpeg list enough segments to cover the window, so the stitched playlist never misses a
 //     segment between two playlist polls, however long the player waits between them;
 //   - trims the stitched playlist by duration (the window), not by entry count;
-//   - deletes only segments that have left the window, whatever the player has fetched, and also
-//     by age, so a player that stops polling altogether cannot grow the directory without bound.
+//   - deletes only segments that have left the window, whatever the player has fetched. A player
+//     that stops polling leaves the listed window behind; segments older than the window then go
+//     by age, so the directory cannot grow without bound.
 //
 // The session stays up while the player is paused because keepalives count as activity for the
 // idle timeout (KeepAlive refreshes LastSegmentRequest).
@@ -111,16 +112,7 @@ func trimLivePlaylistWindow(session *HLSSession) {
 	if window <= 0 {
 		trimCount = len(session.livePlaylistWindow) - liveNativeHLSListSize
 	} else {
-		retained := 0.0
-		keep := 0
-		for i := len(session.livePlaylistWindow) - 1; i >= 0; i-- {
-			retained += session.livePlaylistWindow[i].Duration
-			if retained > window.Seconds() && keep >= liveNativeHLSListSize {
-				break
-			}
-			keep++
-		}
-		trimCount = len(session.livePlaylistWindow) - keep
+		trimCount = timeshiftTrimCount(session.livePlaylistWindow, window)
 		// Backlog segments also leave before their source drops them (hls_live_backlog.go).
 		trimCount = max(trimCount, expiredLiveBacklogEntries(session, time.Now()))
 	}
@@ -135,6 +127,21 @@ func trimLivePlaylistWindow(session *HLSSession) {
 		}
 	}
 	session.livePlaylistWindow = append([]livePlaylistEntry(nil), session.livePlaylistWindow[trimCount:]...)
+}
+
+// timeshiftTrimCount is how many of the oldest entries lie beyond the window. The newest
+// liveNativeHLSListSize always stay.
+func timeshiftTrimCount(entries []livePlaylistEntry, window time.Duration) int {
+	retained := 0.0
+	keep := 0
+	for i := len(entries) - 1; i >= 0; i-- {
+		retained += entries[i].Duration
+		if retained > window.Seconds() && keep >= liveNativeHLSListSize {
+			break
+		}
+		keep++
+	}
+	return len(entries) - keep
 }
 
 // liveIdleTimeout is how long a live session may go without requests before it is stopped: longer
@@ -153,8 +160,10 @@ func (s *HLSSession) isTimeshiftSession() bool {
 }
 
 // pruneTimeshiftSegments deletes the session's segment files that have left the window: those
-// numbered below the stitched playlist's first entry (less a margin), and any older than the window
-// plus timeshiftPruneAgeSlack.
+// numbered below the stitched playlist's first entry (less a margin), and those a player that no
+// longer polls would leave behind: not in the window as it is by now, and older than it plus
+// timeshiftPruneAgeSlack. Age alone does not tell: a listed segment gets as old when the source
+// pauses, when its segments are long, or when the system clock is set forward.
 func (m *HLSManager) pruneTimeshiftSegments(session *HLSSession) {
 	if !session.isTimeshiftSession() {
 		return
@@ -163,14 +172,32 @@ func (m *HLSManager) pruneTimeshiftSegments(session *HLSSession) {
 	outputDir := session.OutputDir
 	sessionID := session.ID
 	window := session.LiveTuning.TimeshiftWindow
-	firstListed := -1
-	if len(session.livePlaylistWindow) > 0 {
-		firstListed = session.livePlaylistWindow[0].MediaSequence
-	}
+	entries := append([]livePlaylistEntry(nil), session.livePlaylistWindow...)
 	session.mu.RUnlock()
 
+	firstListed := -1
+	if len(entries) > 0 {
+		firstListed = entries[0].MediaSequence
+	}
+	// What FFmpeg has listed since the last poll moves the window on. Segments of a run that began
+	// and ended in between are in neither list, and no playlist will name them again.
+	if content, err := os.ReadFile(filepath.Join(outputDir, "stream.m3u8")); err == nil {
+		for _, entry := range parseLivePlaylist(string(content)).Entries {
+			if len(entries) == 0 || entry.MediaSequence > entries[len(entries)-1].MediaSequence {
+				entries = append(entries, entry)
+			}
+		}
+	}
+	newest := -1
+	inWindow := make(map[int]bool, len(entries))
+	for _, entry := range entries[timeshiftTrimCount(entries, window):] {
+		inWindow[entry.MediaSequence] = true
+		newest = entry.MediaSequence
+	}
+	leftWindow := func(number int) bool { return number <= newest && !inWindow[number] }
+
 	cutoff := firstListed - timeshiftPruneMarginSegments
-	deleted := pruneTimeshiftSegmentFiles(outputDir, cutoff, time.Now().Add(-(window + timeshiftPruneAgeSlack)))
+	deleted := pruneTimeshiftSegmentFiles(outputDir, cutoff, leftWindow, time.Now().Add(-(window + timeshiftPruneAgeSlack)))
 	if deleted > 0 {
 		log.Printf("[hls] session %s: deleted %d timeshift segments (window=%s, first listed=%d)",
 			sessionID, deleted, window, firstListed)
@@ -178,8 +205,9 @@ func (m *HLSManager) pruneTimeshiftSegments(session *HLSSession) {
 }
 
 // pruneTimeshiftSegmentFiles removes segment%d.ts files numbered below `cutoff` (none when cutoff
-// is negative) or last written before `olderThan`, returning how many it removed.
-func pruneTimeshiftSegmentFiles(outputDir string, cutoff int, olderThan time.Time) int {
+// is negative), and those that left the window and were last written before `olderThan`, returning
+// how many it removed.
+func pruneTimeshiftSegmentFiles(outputDir string, cutoff int, leftWindow func(number int) bool, olderThan time.Time) int {
 	entries, err := os.ReadDir(outputDir)
 	if err != nil {
 		return 0
@@ -195,7 +223,7 @@ func pruneTimeshiftSegmentFiles(outputDir string, cutoff int, olderThan time.Tim
 			continue
 		}
 		expired := cutoff >= 0 && number < cutoff
-		if !expired {
+		if !expired && leftWindow(number) {
 			info, err := entry.Info()
 			if err != nil {
 				continue

@@ -109,25 +109,80 @@ func TestPruneTimeshiftSegmentFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("segment1.ts", now)                   // below the cutoff
-	write("segment5.ts", now.Add(-2*time.Hour)) // too old
-	write("segment10.ts", now)                  // kept
-	write("segment11.ts", now)                  // kept
-	write("stream.m3u8", now.Add(-2*time.Hour)) // not a segment
+	write("segment1.ts", now)                    // below the cutoff
+	write("segment5.ts", now.Add(-2*time.Hour))  // below the window and too old
+	write("segment6.ts", now)                    // below the window, kept for its age
+	write("segment10.ts", now.Add(-2*time.Hour)) // in the window, kept whatever its age
+	write("segment11.ts", now)                   // kept
+	write("stream.m3u8", now.Add(-2*time.Hour))  // not a segment
 
-	deleted := pruneTimeshiftSegmentFiles(dir, 3, now.Add(-time.Hour))
+	leftWindow := func(number int) bool { return number < 10 }
+	deleted := pruneTimeshiftSegmentFiles(dir, 3, leftWindow, now.Add(-time.Hour))
 	if deleted != 2 {
 		t.Fatalf("deleted %d files, want 2", deleted)
 	}
-	for _, name := range []string{"segment10.ts", "segment11.ts", "stream.m3u8"} {
+	for _, name := range []string{"segment6.ts", "segment10.ts", "segment11.ts", "stream.m3u8"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Fatalf("%s should remain: %v", name, err)
 		}
 	}
 	// A negative cutoff (nothing listed yet) deletes by age only.
 	write("segment0.ts", now)
-	if deleted := pruneTimeshiftSegmentFiles(dir, -1, now.Add(-time.Hour)); deleted != 0 {
+	if deleted := pruneTimeshiftSegmentFiles(dir, -1, leftWindow, now.Add(-time.Hour)); deleted != 0 {
 		t.Fatalf("negative cutoff deleted %d fresh files", deleted)
+	}
+}
+
+// Every listed segment stays on disk however old its file looks (the system clock was set forward,
+// the source paused, segments are long). A player that no longer polls still has the segments that
+// left the window by now deleted by age.
+func TestPruneTimeshiftSegmentsKeepsTheWindow(t *testing.T) {
+	const written = 75
+	for _, tc := range []struct {
+		name   string
+		polled int // the player's last poll came after this many segments
+		onDisk int // FFmpeg's playlist starts here: its run did
+		kept   func(i int) bool
+	}{
+		// 35 two-second segments fill the window.
+		{"polling", written, 10, func(i int) bool { return i >= 40 }},
+		{"no longer polling", 35, 10, func(i int) bool { return i >= 40 }},
+		// Runs that began and ended since the last poll are in no playlist: 30 of the last poll's
+		// segments and the 5 of the current run make the window.
+		{"no longer polling, restarted since", 35, 70, func(i int) bool { return i >= 5 && i < 35 || i >= 70 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session := &HLSSession{ID: "prune", IsLive: true, OutputDir: t.TempDir(),
+				LiveTuning: LiveTuningSettings{TimeshiftWindow: 70 * time.Second}}
+			session.livePlaylistWindow = timeshiftTestEntries(tc.polled, 2)
+			trimLivePlaylistWindow(session)
+			playlist := fmt.Sprintf("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:%d\n", tc.onDisk)
+			old := time.Now().Add(-time.Hour)
+			for i := 0; i < written; i++ {
+				path := filepath.Join(session.OutputDir, fmt.Sprintf("segment%d.ts", i))
+				if err := os.WriteFile(path, []byte("ts"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(path, old, old); err != nil {
+					t.Fatal(err)
+				}
+				if i >= tc.onDisk {
+					playlist += fmt.Sprintf("#EXTINF:2.000,\nsegment%d.ts\n", i)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(session.OutputDir, "stream.m3u8"), []byte(playlist), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			(&HLSManager{}).pruneTimeshiftSegments(session)
+
+			for i := 0; i < written; i++ {
+				_, err := os.Stat(filepath.Join(session.OutputDir, fmt.Sprintf("segment%d.ts", i)))
+				if kept := err == nil; kept != tc.kept(i) {
+					t.Errorf("segment%d.ts kept = %v, want %v", i, kept, tc.kept(i))
+				}
+			}
+		})
 	}
 }
 

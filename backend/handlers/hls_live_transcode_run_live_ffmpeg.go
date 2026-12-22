@@ -16,6 +16,13 @@ func (run *liveTranscodeRun) runLiveFFmpeg() (done bool) {
 	}
 
 	run.session.mu.Lock()
+	if run.session.Stopped {
+		// Cleaned up while this run was prepared: CleanupSession found no process to kill.
+		run.session.mu.Unlock()
+		log.Printf("[hls] live session %s: FFmpeg start skipped because the session was stopped", run.session.ID)
+		run.ret0 = nil
+		return true
+	}
 	run.session.FFmpegCmd = run.cmd
 	startErr := run.cmd.Start()
 	pid := 0

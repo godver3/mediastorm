@@ -158,6 +158,37 @@ func TestSuperviseLiveTranscodingRebuildsLayoutChangesWithoutFailureBudget(t *te
 	}
 }
 
+// A live run that gets going only after its session was cleaned up neither brings the session's
+// directory back, which nothing would remove, nor starts FFmpeg.
+func TestLiveTranscodingOfACleanedUpSessionLeavesNothing(t *testing.T) {
+	dir := t.TempDir()
+	started := filepath.Join(dir, "started")
+	script := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(script, []byte(fmt.Sprintf("#!/bin/sh\necho run >> %q\n", started)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	session := &HLSSession{ID: "stopped", Path: localMediaPlaylist(t), OutputDir: filepath.Join(dir, "output"),
+		PlaybackTarget: "native", IsLive: true, Cancel: func() {}}
+	m := &HLSManager{ffmpegPath: script, sessions: map[string]*HLSSession{session.ID: session}}
+	m.CleanupSession(session.ID)
+
+	if err := m.startLiveTranscoding(t.Context(), session, 0); err != nil {
+		t.Fatalf("start after the cleanup: %v", err)
+	}
+	if _, err := os.Stat(session.OutputDir); !os.IsNotExist(err) {
+		t.Fatalf("session directory is back after its cleanup (err=%v)", err)
+	}
+
+	// Cleaned up while the run was prepared: FFmpeg is not started either.
+	run := &liveTranscodeRun{m: m, ctx: t.Context(), session: session, cmd: exec.Command(script)}
+	if done := run.runLiveFFmpeg(); !done || run.ret0 != nil {
+		t.Fatalf("run after the cleanup: done=%v err=%v", done, run.ret0)
+	}
+	if _, err := os.Stat(started); session.FFmpegCmd != nil || !os.IsNotExist(err) {
+		t.Fatalf("FFmpeg was started for a cleaned up session (err=%v)", err)
+	}
+}
+
 // A web session that copies its video and is switched to the encode (ForceLiveVideoEncode) is
 // rebuilt at once, outside the failure budget, and the rebuild encodes and marks where the encoded
 // part starts.

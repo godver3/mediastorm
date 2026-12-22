@@ -48,6 +48,9 @@ func (m *HLSManager) superviseLiveTranscoding(ctx context.Context, session *HLSS
 		consumed := session.SegmentRequestCount > 0
 		stopped := session.Stopped
 		session.mu.RUnlock()
+		if stopped {
+			return nil // CleanupSession, which is about to cancel ctx
+		}
 		layoutChanged := session.liveLayout.take()
 		session.mu.Lock()
 		// A copying web run that ended after the session switched to the encode (hls_live_web_copy.go).
@@ -59,7 +62,7 @@ func (m *HLSManager) superviseLiveTranscoding(ctx context.Context, session *HLSS
 			// The idle timeout stopped it deliberately after playback started; viewer stopped watching.
 			return err
 		}
-		if (layoutChanged || switchedToEncode) && !idleStopped && !stopped {
+		if (layoutChanged || switchedToEncode) && !idleStopped {
 			// Stopped on purpose for a new stream layout (hls_live_layout.go) or for the encode: not
 			// a failure, so rebuild at once without spending the failure budget.
 			if switchedToEncode {

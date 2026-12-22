@@ -27,8 +27,21 @@ func (m *HLSManager) startLiveTranscoding(ctx context.Context, session *HLSSessi
 		log.Printf("[hls] live session %s: starting live transcoding for %s", run.session.ID, run.session.Path)
 	}
 
-	if err := os.MkdirAll(run.session.OutputDir, 0755); err != nil {
-		return fmt.Errorf("create output dir %s: %w", run.session.OutputDir, err)
+	// CleanupSession marks the session stopped (under this lock) before it removes the directory:
+	// a run that comes to it later must not bring the directory back, which nothing would remove.
+	run.session.mu.Lock()
+	stopped := run.session.Stopped
+	var mkdirErr error
+	if !stopped {
+		mkdirErr = os.MkdirAll(run.session.OutputDir, 0755)
+	}
+	run.session.mu.Unlock()
+	if stopped {
+		log.Printf("[hls] live session %s: transcoding start skipped because the session was stopped", run.session.ID)
+		return nil
+	}
+	if mkdirErr != nil {
+		return fmt.Errorf("create output dir %s: %w", run.session.OutputDir, mkdirErr)
 	}
 
 	run.playlistPath = filepath.Join(run.session.OutputDir, "stream.m3u8")
