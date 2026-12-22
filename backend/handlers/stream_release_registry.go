@@ -104,7 +104,8 @@ func (r *streamReleaseRegistry) markBad(path string, record streamFailureRecord)
 }
 
 // filledGapFailureReason: articles of the release are missing, and playback got
-// past the holes with filler.
+// past the holes with filler. As badstreams.ReasonFilledGaps it only ranks the
+// release last.
 const filledGapFailureReason = "missing_articles_filled"
 
 func isContentStreamFailure(reason string) bool {

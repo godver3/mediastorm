@@ -37,7 +37,7 @@ func TestStreamReleaseRegistryMarksReleaseBadOnMissingArticles(t *testing.T) {
 	}
 }
 
-// A filled hole marks the release bad for later searches, but is neither a
+// A filled hole marks the release damaged for later searches, but is neither bad, a
 // failure of the stream nor a reason to migrate off it.
 func TestReportFilledGapOnlyMarksTheRelease(t *testing.T) {
 	registry, service := newTestStreamReleaseRegistry(t)
@@ -49,11 +49,14 @@ func TestReportFilledGapOnlyMarksTheRelease(t *testing.T) {
 
 	(&VideoHandler{}).ReportFilledGap("/gaps/Hocus.pocus.1993.mkv")
 	deadline := time.Now().Add(5 * time.Second)
-	for !service.IsBad(result) {
+	for !service.IsDamaged(result) {
 		if time.Now().After(deadline) {
-			t.Fatal("release was not marked bad")
+			t.Fatal("release was not marked damaged")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	if service.IsBad(result) {
+		t.Fatal("a release that played was marked bad")
 	}
 	if reason := service.List()[0].Reason; reason != "playback:missing_articles_filled" {
 		t.Fatalf("reason = %q", reason)

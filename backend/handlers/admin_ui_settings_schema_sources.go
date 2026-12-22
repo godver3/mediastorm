@@ -176,7 +176,7 @@ var settingsSchemaUsenetPool = map[string]interface{}{
 		"fillMissingArticles": map[string]interface{}{
 			"type":        "boolean",
 			"label":       "Play Past Missing Articles",
-			"description": "When none of your servers has an article, go on with a short glitch (usually a second or two) instead of ending the stream. Applies to MKV, WebM and TS files with few missing articles, also when they are downloaded. The release is marked bad, so later searches stop offering it. Off ends the stream at the first missing article.",
+			"description": "When none of your servers has an article, go on with a short glitch (usually a second or two) instead of ending the stream. Applies to MKV, WebM and TS files with few missing articles, also when they are downloaded. The release is listed under Bad Streams as damaged, and later searches only use it when there is no other. Off ends the stream at the first missing article.",
 			"globalOnly":  true,
 			"order":       1,
 		},

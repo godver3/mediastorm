@@ -189,6 +189,7 @@ func markBadScoredResults(results []models.ScoredNZBResult, badStreams *badstrea
 			results[i].FilterReason += "; marked bad stream"
 		}
 	}
+	demoteDamagedResults(results, badStreams)
 }
 
 // buildMaskedTitle creates a display name from search parameters

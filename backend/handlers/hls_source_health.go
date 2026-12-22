@@ -308,7 +308,7 @@ func (h *VideoHandler) ReportContentFailure(path string, err error) {
 
 // ReportFilledGap notes that holes left by missing Usenet articles were filled
 // while serving path. The playback goes on, so nothing is recorded as a failure
-// and no migration is signalled; only later searches stop offering the release.
+// and no migration is signalled; later searches only rank the release last.
 func (h *VideoHandler) ReportFilledGap(path string) {
 	// Marking writes a file, and this is called from the read path.
 	go defaultStreamReleaseRegistry.markBad(path, streamFailureRecord{Reason: filledGapFailureReason})

@@ -20,6 +20,11 @@ import (
 
 const defaultStorePath = "cache/bad_streams.json"
 
+// ReasonFilledGaps marks a release that played, with short glitches where missing
+// articles were filled. Such a release is only damaged: it ranks behind every other
+// one, but stays available, since it may be the only one there is.
+const ReasonFilledGaps = "playback:missing_articles_filled"
+
 type Entry struct {
 	ID                    string    `json:"id"`
 	ReleaseName           string    `json:"releaseName"`
@@ -32,6 +37,8 @@ type Entry struct {
 	LastSeenAt            time.Time `json:"lastSeenAt"`
 	HitCount              int       `json:"hitCount"`
 }
+
+func (e Entry) damagedOnly() bool { return e.Reason == ReasonFilledGaps }
 
 type MarkRequest struct {
 	ReleaseName string `json:"releaseName"`
@@ -111,7 +118,12 @@ func (s *Service) Mark(req MarkRequest) (Entry, error) {
 		entry.ReleaseName = releaseName
 	}
 	entry.SourcePath = strings.TrimSpace(req.SourcePath)
-	if reason := strings.TrimSpace(req.Reason); reason != "" {
+	reason := strings.TrimSpace(req.Reason)
+	switch {
+	case exists && reason == ReasonFilledGaps && !entry.damagedOnly():
+		// Already marked bad: having played once does not lift that.
+	case reason != "" || entry.damagedOnly():
+		// A mark without a reason still turns a damaged release into a bad one.
 		entry.Reason = reason
 	}
 	entry.LastSeenAt = now
@@ -159,11 +171,24 @@ func (s *Service) Clear() int {
 	return count
 }
 
+// IsBad reports whether result must not be offered. A release that is only damaged
+// (IsDamaged) is not bad.
 func (s *Service) IsBad(result models.NZBResult) bool {
 	return s.Match(result) != nil
 }
 
+// IsDamaged reports whether result played past missing articles before and is not
+// marked bad: it is offered, behind the releases without such a mark.
+func (s *Service) IsDamaged(result models.NZBResult) bool {
+	return s.match(result, true) != nil && !s.IsBad(result)
+}
+
+// Match returns the entry that marks result bad, nil if there is none.
 func (s *Service) Match(result models.NZBResult) *Entry {
+	return s.match(result, false)
+}
+
+func (s *Service) match(result models.NZBResult, damaged bool) *Entry {
 	if s == nil {
 		return nil
 	}
@@ -177,7 +202,7 @@ func (s *Service) Match(result models.NZBResult) *Entry {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, entry := range s.entries {
-		if entry.NormalizedReleaseName != normalizedRelease {
+		if entry.NormalizedReleaseName != normalizedRelease || entry.damagedOnly() != damaged {
 			continue
 		}
 		if entry.ServiceType != "" && serviceType != "" && entry.ServiceType != serviceType {
@@ -198,19 +223,25 @@ func (s *Service) Match(result models.NZBResult) *Entry {
 	return nil
 }
 
+// FilterResults drops the releases marked bad and moves damaged ones to the end.
 func (s *Service) FilterResults(results []models.NZBResult) []models.NZBResult {
 	if s == nil || len(results) == 0 {
 		return results
 	}
 	filtered := make([]models.NZBResult, 0, len(results))
+	var damaged []models.NZBResult
 	for _, result := range results {
 		if s.IsBad(result) {
 			log.Printf("[bad-streams] skipping marked bad stream service=%q provider=%q release=%q", result.ServiceType, providerForResult(result), result.Title)
 			continue
 		}
+		if s.IsDamaged(result) {
+			damaged = append(damaged, result)
+			continue
+		}
 		filtered = append(filtered, result)
 	}
-	return filtered
+	return append(filtered, damaged...)
 }
 
 func (s *Service) load() error {

@@ -54,6 +54,8 @@ func (h *PrequeueHandler) searchCombinedPrequeueCandidates(ctx context.Context, 
 			log.Printf("[prequeue] Prefer same release: no candidate from %s; keeping normal ranking", previousRelease.describe())
 		}
 	}
+	// After the same-release preference: the previous episode's release may be the damaged one.
+	results = demoteDamagedCandidates(results, h.badStreamsSvc)
 	if opts.MaxResults > 0 && len(results) > opts.MaxResults {
 		results = results[:opts.MaxResults]
 	}
@@ -178,11 +180,12 @@ func (h *PrequeueHandler) prequeueSearchFeeder(ctx context.Context, src *streamC
 		if cfg.maxCandidates > 0 && fed >= cfg.maxCandidates {
 			return "", prequeueRankedCandidate{}, false
 		}
+		damagedToo := false
 		scan := func(enforceReservation bool) (string, prequeueRankedCandidate, bool) {
 			for offset := 0; offset < len(order); offset++ {
 				i := (nextSource + offset) % len(order)
 				source := order[i]
-				if len(queues[source]) == 0 {
+				if len(queues[source]) == 0 || (!damagedToo && queues[source][0].bucket >= damagedCandidateBucket) {
 					continue
 				}
 				if enforceReservation && sourceLimit > 0 && fedBySource[source] >= sourceLimit {
@@ -205,6 +208,11 @@ func (h *PrequeueHandler) prequeueSearchFeeder(ctx context.Context, src *streamC
 				return "", prequeueRankedCandidate{}, false
 			}
 		}
+		if source, candidate, ok := scan(false); ok || settled < 2 {
+			return source, candidate, ok
+		}
+		// Damaged releases only once neither source has another one left.
+		damagedToo = true
 		return scan(false)
 	}
 
@@ -295,6 +303,7 @@ func (h *PrequeueHandler) prepareSourceResults(ctx context.Context, state *prequ
 			}
 		}
 	}
+	damaged := demoteDamagedResults(res.Scored, h.badStreamsSvc)
 	logPrequeueCandidateList(res.Scored, res.Source)
 
 	passed := make([]models.ScoredNZBResult, 0, len(res.Scored))
@@ -304,13 +313,13 @@ func (h *PrequeueHandler) prepareSourceResults(ctx context.Context, state *prequ
 		}
 		passed = append(passed, scored)
 	}
-	buckets, bucketCriterion := prequeuePreferenceBuckets(passed)
+	buckets, bucketCriterion, bucketCount := preferenceBucketsWithDamaged(passed, damaged)
 	batch := make([]models.NZBResult, 0, len(passed))
 	for _, scored := range passed {
 		batch = append(batch, scored.NZBResult)
 	}
 	if len(batch) > 0 {
-		log.Printf("[prequeue] %s bulk resolution buckets criterion=%q buckets=%d candidates=%d", res.Source, bucketCriterion, prequeueBucketCount(buckets), len(batch))
+		log.Printf("[prequeue] %s bulk resolution buckets criterion=%q buckets=%d candidates=%d", res.Source, bucketCriterion, bucketCount, len(batch))
 	}
 
 	// Deferred debrid torrent preflight (metainfo download for TorBox hash
