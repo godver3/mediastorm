@@ -332,7 +332,8 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 // lowercasePath makes routing case-insensitive: Jellyfin's ASP.NET routes are,
-// and clients mix casings (/Items vs /items). Routes are registered lowercase.
+// and clients mix casings (/Items vs /items). Routes are registered lowercase
+// and without a slash at the end.
 func lowercasePath(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		lower := strings.ToLower(r.URL.Path)
@@ -345,6 +346,14 @@ func lowercasePath(next http.Handler) http.Handler {
 		// Collapse duplicate slashes some clients produce when joining base URLs.
 		for strings.Contains(r.URL.Path, "//") {
 			r.URL.Path = strings.ReplaceAll(r.URL.Path, "//", "/")
+		}
+		// ASP.NET also ignores a slash at the end: Jellyfin for Roku asks for
+		// "/items/" in most of its queries.
+		if trimmed := strings.TrimSuffix(r.URL.Path, "/"); trimmed != "" && trimmed != r.URL.Path {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = trimmed
+			r2.URL.RawPath = ""
+			r = r2
 		}
 		next.ServeHTTP(w, r)
 	})
