@@ -397,7 +397,8 @@ func remuxRecordingTimestamps(ffmpegPath, path string) error {
 // recordingAttemptResult describes how one ffmpeg capture attempt ended.
 type recordingAttemptResult struct {
 	// stoppedAtSchedule is true when the recorder itself stopped ffmpeg at the
-	// scheduled wall-clock stop time, i.e. the attempt ran to completion.
+	// scheduled wall-clock stop time, i.e. the attempt ran to completion, or when
+	// that time passed before ffmpeg started (nothing written then).
 	stoppedAtSchedule bool
 	written           int64
 	err               error
