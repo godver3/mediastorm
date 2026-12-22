@@ -106,6 +106,9 @@ type usenetReader struct {
 	windowStart int
 	windowSize  int
 	windowMu    sync.Mutex
+	// gaps decides which articles without data are filled instead of ending
+	// the read; nil fills none.
+	gaps *GapFiller
 }
 
 func NewUsenetReaderWithActivity(
@@ -115,6 +118,22 @@ func NewUsenetReaderWithActivity(
 	maxDownloadWorkers int,
 	activityLabel string,
 	maxCacheSizeMB ...int, // Optional parameter for compatibility
+) (io.ReadCloser, error) {
+	return NewPlaybackReader(ctx, cp, rg, maxDownloadWorkers, activityLabel, nil)
+}
+
+// NewPlaybackReader is NewUsenetReaderWithActivity for a file that is being
+// played: articles without data are filled as far as gaps allows, so the file
+// keeps its length and the player gets past them. Whoever needs the exact bytes
+// (the importer) uses NewUsenetReaderWithActivity, which reports them as
+// missing.
+func NewPlaybackReader(
+	ctx context.Context,
+	cp usenetpool.Pool,
+	rg segmentRange,
+	maxDownloadWorkers int,
+	activityLabel string,
+	gaps *GapFiller,
 ) (io.ReadCloser, error) {
 	log := slog.Default()
 	readerID := atomic.AddInt64(&readerIDCounter, 1)
@@ -176,6 +195,7 @@ func NewUsenetReaderWithActivity(
 		maxDownloadWorkers: maxDownloadWorkers,
 		windowStart:        0,
 		windowSize:         windowSize,
+		gaps:               gaps,
 	}
 
 	// Will start go routine pool with max download workers that will fill the cache
@@ -422,6 +442,9 @@ func (b *usenetReader) Read(p []byte) (int, error) {
 			} else {
 				// Check if this is an article not found error
 				if b.isArticleNotFoundError(err) {
+					if b.fillGap(s, totalRead, err) {
+						continue
+					}
 					b.log.Warn(
 						"usenet segment missing from providers",
 						"segment_id", s.Id,
@@ -440,6 +463,27 @@ func (b *usenetReader) Read(p []byte) (int, error) {
 	}
 
 	return n, nil
+}
+
+// fillGap makes s read as filler when its article has no data and gaps allows
+// it. totalRead is what the reader delivered so far, which places s in the file.
+func (b *usenetReader) fillGap(s *segment, totalRead int64, err error) bool {
+	if s.BytesRead() > 0 {
+		return false
+	}
+	// The whole article, also when the read starts in the middle of it.
+	start := b.rg.start + totalRead - s.Start
+	if !b.gaps.allow(s.Id, start, start+s.SegmentSize, err) {
+		return false
+	}
+	s.fill()
+	b.log.Warn("usenet segment has no data, filling the gap",
+		"segment_id", s.Id,
+		"offset", start,
+		"bytes", s.Length(),
+		"error", err,
+	)
+	return true
 }
 
 // isArticleNotFoundError checks if the error indicates articles were not found in providers

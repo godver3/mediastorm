@@ -140,6 +140,50 @@ func TestBodyMissingEverywhereIsNotFound(t *testing.T) {
 	}
 }
 
+func empty(context.Context, nntp.Req) (*nntp.ArticleBody, error) {
+	return &nntp.ArticleBody{}, nil
+}
+
+func TestEmptyArticleAsksBackupsAndCountsAsMissing(t *testing.T) {
+	a, b := &fakeClient{fetch: empty}, &fakeClient{fetch: deliver("hello")}
+	bk := prov("b", 1)
+	bk.IsBackupProvider = true
+	p := newTestPool(t, []ProviderConfig{prov("a", 1), bk}, []*fakeClient{a, b})
+
+	var buf bytes.Buffer
+	if _, err := p.Body(context.Background(), "id", &buf, nil); err != nil || buf.String() != "hello" {
+		t.Fatalf("Body = %v, %q; want the backup's article", err, buf.String())
+	}
+	if m := p.GetMetricsSnapshot().ProviderMetrics["a"]; m.ArticlesDownloaded != 0 || m.ArticlesMissing != 1 || m.TotalErrors != 0 {
+		t.Fatalf("metrics of the empty answer = %+v, want one miss", m)
+	}
+}
+
+// Empty on one provider and unknown to the others is still "empty".
+func TestEmptyAndMissingIsEmpty(t *testing.T) {
+	a, b := &fakeClient{fetch: empty}, &fakeClient{fetch: missing}
+	p := newTestPool(t, []ProviderConfig{prov("a", 1), prov("b", 1)}, []*fakeClient{a, b})
+	if _, err := p.Body(context.Background(), "id", io.Discard, nil); !errors.Is(err, ErrArticleEmpty) || !errors.Is(err, ErrArticleNotFoundInProviders) {
+		t.Fatalf("Body = %v, want empty and not found", err)
+	}
+	a.fetch = missing
+	if _, err := p.Body(context.Background(), "id", io.Discard, nil); errors.Is(err, ErrArticleEmpty) || !errors.Is(err, ErrArticleNotFoundInProviders) {
+		t.Fatalf("Body = %v, want not found and not empty", err)
+	}
+}
+
+// The article of a 0-byte file rightly holds nothing.
+func TestZeroByteFileIsNotAnEmptyArticle(t *testing.T) {
+	a := &fakeClient{fetch: func(_ context.Context, r nntp.Req) (*nntp.ArticleBody, error) {
+		r.OnMeta(nntp.YEncMeta{FileName: "empty.sfv"})
+		return &nntp.ArticleBody{}, nil
+	}}
+	p := newTestPool(t, []ProviderConfig{prov("a", 1)}, []*fakeClient{a})
+	if n, err := p.Body(context.Background(), "id", io.Discard, nil); n != 0 || err != nil {
+		t.Fatalf("Body = %d, %v; want an empty delivery", n, err)
+	}
+}
+
 func TestBackupOnlyAfterPrimaries(t *testing.T) {
 	var order []string
 	var mu sync.Mutex

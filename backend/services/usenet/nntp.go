@@ -104,7 +104,7 @@ func (c *nntpClient) initialize(ctx context.Context, settings config.UsenetSetti
 // the provider's overview index, which can still list an article whose body
 // was purged or taken down) and reads it to the end, decoding the yEnc data
 // to check its size and CRC. present is false when the provider does not
-// have the article.
+// have the article or answers with one that holds no yEnc data.
 func (c *nntpClient) ProbeArticle(ctx context.Context, messageID string) (probe articleProbe, present bool, err error) {
 	if strings.TrimSpace(messageID) == "" {
 		return articleProbe{}, false, errors.New("empty message id")
@@ -128,7 +128,9 @@ func (c *nntpClient) ProbeArticle(ctx context.Context, messageID string) (probe 
 		if err != nil {
 			return articleProbe{}, false, fmt.Errorf("read article body: %w", err)
 		}
-		return probe, true, nil
+		// Without yEnc data (an empty body, a text in the article's place) there
+		// is nothing to play: the provider does not have the article.
+		return probe, probe.hasHeaders, nil
 	case 430, 411, 412:
 		return articleProbe{}, false, nil
 	case 503:

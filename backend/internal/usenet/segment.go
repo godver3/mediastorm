@@ -266,6 +266,12 @@ func (s *segment) GetReader() io.Reader {
 	return s.limited
 }
 
+// fill makes the segment read as filler bytes from here on. Only for the reader's
+// goroutine, after GetReader, on a segment nothing was read from.
+func (s *segment) fill() {
+	s.limited = io.LimitReader(fillReader{}, s.Length())
+}
+
 func (s *segment) Length() int64 {
 	return s.End - s.Start + 1
 }

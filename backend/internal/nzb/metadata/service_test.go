@@ -1,7 +1,9 @@
 package metadata_test
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,5 +167,42 @@ func TestListDirectoryMissing(t *testing.T) {
 	}
 	if len(dirs) != 0 {
 		t.Fatalf("ListSubdirectories() = %v, want empty", dirs)
+	}
+}
+
+// A request during a change of the status finds the old or the new metadata, never
+// an empty file.
+func TestMetadataIsReplacedInOneStep(t *testing.T) {
+	dir := t.TempDir()
+	service := metadata.NewMetadataService(dir)
+	const name = "/movies/a.mkv"
+	segments := []*metapb.SegmentData{{Id: strings.Repeat("x", 100_000), SegmentSize: 1000}}
+	if err := service.WriteFileMetadata(name, service.CreateFileMetadata(1000, "a.nzb", metapb.FileStatus_FILE_STATUS_HEALTHY, segments, metapb.Encryption_NONE, "", "")); err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan error, 1)
+	go func() {
+		var err error
+		for i := 0; i < 300 && err == nil; i++ {
+			err = service.UpdateFileStatus(name, metapb.FileStatus_FILE_STATUS_PARTIAL)
+		}
+		written <- err
+	}()
+	for {
+		got, err := service.ReadFileMetadata(name)
+		if err != nil || got == nil || got.FileSize != 1000 || len(got.SegmentData) != 1 {
+			t.Fatalf("read %d bytes of size, %v", got.GetFileSize(), err)
+		}
+		select {
+		case err := <-written:
+			if err != nil {
+				t.Fatal(err)
+			}
+			if entries, err := os.ReadDir(filepath.Join(dir, "movies")); err != nil || len(entries) != 1 {
+				t.Fatalf("left %v behind, %v", entries, err)
+			}
+			return
+		default:
+		}
 	}
 }

@@ -339,6 +339,10 @@ func (b *usenetReader) fetchSegmentBodyWithWatchdog(
 			return bytesFetched, nil
 		}
 
+		if errors.Is(err, usenetpool.ErrArticleEmpty) && !errors.Is(err, usenetpool.ErrProviderUnavailable) {
+			// Every provider has answered; asking again gives the same.
+			return 0, err
+		}
 		if stalled.Load() {
 			lastErr = fmt.Errorf(
 				"%w for %s after %s: %v",

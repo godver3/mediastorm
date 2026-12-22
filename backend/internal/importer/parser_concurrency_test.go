@@ -45,6 +45,8 @@ type trackPool struct {
 	// unavailableID, when set, makes BodyReader return an all-provider-miss
 	// article error for that message id (fail-fast path in the parser).
 	unavailableID string
+	// emptyID answers with an article without yEnc data.
+	emptyID string
 }
 
 func (p *trackPool) BodyReader(_ context.Context, msgID string, _ []string) (usenetpool.ArticleBodyReader, error) {
@@ -62,6 +64,9 @@ func (p *trackPool) BodyReader(_ context.Context, msgID string, _ []string) (use
 
 	if msgID == p.unavailableID {
 		return nil, fmt.Errorf("article not found in any of the providers: %w", ErrArticleUnavailable)
+	}
+	if msgID == p.emptyID {
+		return nil, fmt.Errorf("article not found in any of your providers: %w: %w", usenetpool.ErrArticleNotFoundInProviders, usenetpool.ErrArticleEmpty)
 	}
 	if msgID == p.lastID && p.lastBlock > 0 {
 		time.Sleep(p.lastBlock)
@@ -261,5 +266,36 @@ func TestParseFileConcurrencyScalesAcrossFiles(t *testing.T) {
 	// more than a single fetch at a time.
 	if pool.maxInFlight < 6 {
 		t.Fatalf("max concurrent header fetches = %d, want >= 6 (parallel first/last across parsers)", pool.maxInFlight)
+	}
+}
+
+// An article without yEnc data means damage in a video, but an .nfo may be posted
+// as plain text.
+func TestParseFileWithAnEmptyArticle(t *testing.T) {
+	const nzb = `<?xml version="1.0" encoding="UTF-8"?>
+<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+<file poster="p" date="1700000000" subject="&quot;movie.mkv&quot; yEnc (1/3)">
+<groups><group>alt.binaries.test</group></groups>
+<segments><segment bytes="800000" number="1">v1@test</segment>
+<segment bytes="800000" number="2">v2@test</segment>
+<segment bytes="800000" number="3">v3@test</segment></segments></file>
+<file poster="p" date="1700000000" subject="&quot;movie.nfo&quot; (1/1)">
+<groups><group>alt.binaries.test</group></groups>
+<segments><segment bytes="900" number="1">nfo@test</segment></segments></file>
+</nzb>`
+	for id, ok := range map[string]bool{"nfo@test": true, "v1@test": false, "v3@test": false} {
+		pool := &trackPool{fileName: "movie.mkv", fileSize: 3 * 716800, basePart: 716800, lastPart: 716800, emptyID: id}
+		parsed, err := NewParser(&trackManager{pool: pool, available: 8}).ParseFileWithContext(context.Background(), strings.NewReader(nzb), "movie.nzb")
+		if !ok {
+			if !IsArticleUnavailable(err) {
+				t.Errorf("%s empty: error = %v, want the release rejected as unavailable", id, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s empty: release rejected: %v", id, err)
+		} else if len(parsed.Files) == 0 || parsed.Files[0].Filename != "movie.mkv" {
+			t.Errorf("%s empty: parsed files = %+v, want the video", id, parsed.Files)
+		}
 	}
 }

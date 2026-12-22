@@ -30,6 +30,7 @@ type MetadataRemoteFile struct {
 	configGetter     config.ConfigGetter // Dynamic config access
 	rcloneCipher     encryption.Cipher   // For rclone encryption/decryption
 	aesCipher        encryption.Cipher   // For password-protected RAR payloads
+	gaps             gapFillers
 }
 
 // Configuration is now accessed dynamically through config.ConfigGetter
@@ -150,6 +151,7 @@ func (mrf *MetadataRemoteFile) OpenFile(ctx context.Context, name string, r util
 		aesCipher:        mrf.aesCipher,
 		globalPassword:   mrf.getGlobalPassword(),
 		globalSalt:       mrf.getGlobalSalt(),
+		gaps:             mrf.gaps.get(normalizedName, fileMeta),
 	}
 
 	return true, virtualFile, nil

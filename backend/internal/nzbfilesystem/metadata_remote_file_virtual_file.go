@@ -35,6 +35,7 @@ type MetadataVirtualFile struct {
 	aesCipher        encryption.Cipher
 	globalPassword   string
 	globalSalt       string
+	gaps             *usenet.GapFiller // fills articles without data; nil fills none
 
 	// Reader state and position tracking
 	reader            io.ReadCloser
@@ -413,5 +414,5 @@ func (mvf *MetadataVirtualFile) createUsenetReader(ctx context.Context, start, e
 
 	loader := newMetadataSegmentLoader(mvf.fileMeta.SegmentData)
 	rg := usenet.GetSegmentsInRangeWithLimit(start, end, loader, maxSegments)
-	return usenet.NewUsenetReaderWithActivity(ctx, cp, rg, mvf.maxWorkers, "Playback: "+mvf.Name(), mvf.maxCacheSizeMB)
+	return usenet.NewPlaybackReader(ctx, cp, rg, mvf.maxWorkers, "Playback: "+mvf.Name(), mvf.gaps)
 }

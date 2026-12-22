@@ -50,6 +50,10 @@ type article struct {
 	// purged answers STAT with 223 and BODY with 430, as providers do for
 	// articles taken down but still in their overview.
 	purged bool
+	// body, when set, is sent as the article's body as is ("\r\n" ended
+	// lines); empty answers "222 body follows" with nothing in it.
+	body  string
+	empty bool
 }
 
 type nntpServer struct {
@@ -222,7 +226,10 @@ func (s *nntpServer) body(c net.Conn, id string) bool {
 		_, _ = c.Write([]byte(a.reply + "\r\n"))
 		return false
 	}
-	enc := encodeYenc(s.t, a)
+	enc := []byte(a.body)
+	if !a.empty && a.body == "" {
+		enc = encodeYenc(s.t, a)
+	}
 	if a.corruptCRC {
 		// Flip a bit of the CRC; 00000000 would not do, v5 reads it as "no
 		// CRC given".
@@ -370,6 +377,55 @@ func TestV5MissingFailsOverToNextServer(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "not found in any") {
 		t.Fatalf("err = %q: the importer matches this text", err)
+	}
+}
+
+// "222 body follows" with no data in it is not a delivery: the next server is
+// asked, and an article that only comes back empty is reported as not found,
+// marked as empty.
+func TestV5EmptyArticleIsAMiss(t *testing.T) {
+	s1 := startServer(t, "127.0.0.1")
+	s2 := startServer(t, "127.0.0.2")
+	data := randomBytes(t, 40_000)
+	s1.add("elsewhere", article{empty: true})
+	s2.add("elsewhere", article{data: data, name: "a.bin"})
+	s1.add("nowhere", article{empty: true})
+	s1.add("text", article{body: "This article was removed.\r\n"})
+	s1.add("header only", article{body: "=ybegin part=1 total=2 line=128 size=200 name=a.bin\r\n=ypart begin=1 end=100\r\n=yend size=0 part=1\r\n"})
+	s1.add("ok", article{data: data, name: "a.bin"})
+	p := newRealPool(t, s1.cfg(1), s2.cfg(1))
+	ctx := context.Background()
+
+	var buf bytes.Buffer
+	n, err := p.Body(ctx, "elsewhere", &buf, nil)
+	if err != nil || n != int64(len(data)) || !bytes.Equal(buf.Bytes(), data) {
+		t.Fatalf("Body = %d, %v; want the article from the second server", n, err)
+	}
+	for _, id := range []string{"nowhere", "text", "header only"} {
+		n, err := p.Body(ctx, id, io.Discard, nil)
+		if n != 0 || !errors.Is(err, ErrArticleEmpty) || !errors.Is(err, ErrArticleNotFoundInProviders) {
+			t.Fatalf("Body(%q) = %d, %v; want empty and not found", id, n, err)
+		}
+		if s2.servedCount(id) != 1 {
+			t.Fatalf("second server asked %d times for %q, want once", s2.servedCount(id), id)
+		}
+		if r, err := p.BodyReader(ctx, id, nil); err == nil {
+			// The headers may arrive before the pool knows that nothing follows.
+			_, err = io.ReadAll(r)
+			_ = r.Close()
+			if !errors.Is(err, ErrArticleNotFoundInProviders) {
+				t.Fatalf("BodyReader(%q) read to %v, want not found", id, err)
+			}
+		} else if !errors.Is(err, ErrArticleNotFoundInProviders) {
+			t.Fatalf("BodyReader(%q) = %v, want not found", id, err)
+		}
+		if _, err := p.Probe(ctx, id); !errors.Is(err, ErrArticleNotFoundInProviders) {
+			t.Fatalf("Probe(%q) = %v, want not found", id, err)
+		}
+	}
+	// The connection is still in step.
+	if n, err := p.Body(ctx, "ok", io.Discard, nil); err != nil || n != int64(len(data)) {
+		t.Fatalf("Body after empty articles = %d, %v", n, err)
 	}
 }
 

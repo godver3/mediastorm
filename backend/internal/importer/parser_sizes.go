@@ -84,7 +84,10 @@ func (p *Parser) parseFileWithContext(ctx context.Context, file nzbparser.NzbFil
 				return nil, NewNonRetryableError(
 					fmt.Sprintf("required encrypted RAR volume %s is incomplete", file.Filename), firstErr)
 			}
-			if IsArticleUnavailable(firstErr) && !isRecovery {
+			// A file of one article that holds no yEnc data is a text posted as
+			// such, for example an .nfo: no reason to give up on the release.
+			isText := len(file.Segments) == 1 && errors.Is(firstErr, usenetpool.ErrArticleEmpty)
+			if IsArticleUnavailable(firstErr) && !isRecovery && !isText {
 				p.log.Warn("required content article is unavailable; rejecting NZB",
 					"filename", file.Filename, "error", firstErr)
 				return nil, NewNonRetryableError(
@@ -339,7 +342,7 @@ func (p *Parser) fetchYencHeaders(ctx context.Context, segment nzbparser.NzbSegm
 				// This is a permanent error that shouldn't be retried
 				errMsg := err.Error()
 				if strings.Contains(errMsg, "not found in any") || strings.Contains(errMsg, "no such article") {
-					return NewNonRetryableError("article not available", fmt.Errorf("%w: %v", ErrArticleUnavailable, err))
+					return NewNonRetryableError("article not available", fmt.Errorf("%w: %w", ErrArticleUnavailable, err))
 				}
 				return fmt.Errorf("failed to get body reader: %w", err)
 			}

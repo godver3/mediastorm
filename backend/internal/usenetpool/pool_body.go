@@ -36,6 +36,7 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 	var downErr error // the last failure that took a provider down
 	down := 0         // attempts on providers that could not serve
 	missed, asked := 0, 0
+	empty := false // a provider answered with an article that holds nothing
 	for _, backups := range []bool{false, true} {
 		for {
 			pr, err := p.acquire(ctx, tried, backups)
@@ -72,6 +73,7 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 			case errors.Is(err, nntp.ErrArticleNotFound):
 				asked++
 				missed++
+				empty = empty || res.empty
 			case res.down:
 				// The provider cannot serve anything right now.
 				downErr = err
@@ -93,7 +95,7 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 				down++
 			}
 		}
-		return 0, &notFoundError{id: id, unavailable: down}
+		return 0, &notFoundError{id: id, unavailable: down, empty: empty}
 	default:
 		return 0, fmt.Errorf("usenetpool: article %s: %w", id, failErr)
 	}
@@ -105,10 +107,18 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 type notFoundError struct {
 	id          string
 	unavailable int
+	empty       bool // also ErrArticleEmpty
 }
 
 func (e *notFoundError) Error() string {
+	if e.empty {
+		return ErrArticleNotFoundInProviders.Error() + ": " + e.id + " (" + ErrArticleEmpty.Error() + ")"
+	}
 	return ErrArticleNotFoundInProviders.Error() + ": " + e.id
+}
+
+func (e *notFoundError) Is(target error) bool {
+	return e.empty && target == ErrArticleEmpty || e.unavailable > 0 && target == ErrProviderUnavailable
 }
 
 func (e *notFoundError) Unwrap() error { return ErrArticleNotFoundInProviders }
@@ -161,6 +171,7 @@ type fetchResult struct {
 	n            int64
 	writerFailed bool // the caller's writer, not the provider, failed
 	down         bool // the failure marked the provider down
+	empty        bool // the provider answered with an article that holds nothing
 	hold         time.Duration
 	err          error
 }
@@ -188,6 +199,9 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 		started  atomic.Bool
 		timedOut atomic.Bool
 		partSize atomic.Int64
+		// zeroFile: the yEnc headers name a file of 0 bytes, whose article
+		// rightly holds nothing.
+		zeroFile atomic.Bool
 	)
 	if hooks != nil && hooks.onStart != nil {
 		hooks.onStart()
@@ -196,6 +210,7 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 	onMeta := func(m nntp.YEncMeta) {
 		started.Store(true)
 		partSize.Store(m.PartSize)
+		zeroFile.Store(m.FileSize == 0)
 		if hooks != nil && hooks.onMeta != nil {
 			hooks.onMeta(m)
 		}
@@ -252,6 +267,18 @@ func (p *pool) fetchFrom(ctx context.Context, pr *provider, id string, w io.Writ
 		// check). Logged so it is noticed.
 		p.log.Warn("Usenet article failed its yEnc CRC check", "provider", pr.id, "message_id", id)
 		err, crcMismatch = nil, true
+	}
+	if err == nil && n == 0 && !zeroFile.Load() {
+		// "222 body follows" and then no data: an empty body, or one that is
+		// not yEnc, which v5 drops. v5 reports a success; passed on as one,
+		// the reader would take the article for complete and leave its bytes
+		// out of the file.
+		wireBytes := 0
+		if body != nil {
+			wireBytes = body.BytesConsumed
+		}
+		p.log.Warn("Usenet provider sent an empty article", "provider", pr.id, "message_id", id, "wire_bytes", wireBytes)
+		res.empty, err = true, errEmptyAnswer
 	}
 	if err != nil {
 		if errors.Is(err, nntp.ErrArticleNotFound) {
