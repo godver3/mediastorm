@@ -44,6 +44,10 @@ func TestNNTPClientProbeArticle(t *testing.T) {
 					fmt.Fprintf(writer, "=ybegin line=128 size=8 name=x\r\n")
 					fmt.Fprintf(writer, "payloaddata\r\n")
 					fmt.Fprintf(writer, ".\r\n")
+				} else if id == "<empty@test>" {
+					fmt.Fprintf(writer, "222 0 %s body follows\r\n.\r\n", id)
+				} else if id == "<text@test>" {
+					fmt.Fprintf(writer, "222 0 %s body follows\r\nThis article was removed.\r\n.\r\n", id)
 				} else {
 					// Includes the case where STAT would have returned 223 but the
 					// body has been purged — BODY reports it missing.
@@ -86,6 +90,12 @@ func TestNNTPClientProbeArticle(t *testing.T) {
 	}
 	if missing {
 		t.Fatalf("expected missing article to return false")
+	}
+
+	for _, id := range []string{"<empty@test>", "<text@test>"} {
+		if _, present, err := client.ProbeArticle(ctx, id); err != nil || present {
+			t.Fatalf("ProbeArticle(%s) = present %v, %v; want an article without data to count as missing", id, present, err)
+		}
 	}
 
 	_, okBare, err := client.ProbeArticle(ctx, "bare@test")

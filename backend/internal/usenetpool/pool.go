@@ -37,6 +37,20 @@ import (
 // answered that it does not have the article.
 var ErrArticleNotFoundInProviders = errors.New("the article is not found in any of your providers")
 
+// An ErrArticleNotFoundInProviders also matches these where they apply.
+var (
+	// ErrArticleEmpty: at least one provider answered with an article that
+	// holds no data (nothing at all, or something that is not yEnc).
+	ErrArticleEmpty = errors.New("the article is empty")
+	// ErrProviderUnavailable: at least one provider could not be asked, so
+	// the article may still exist.
+	ErrProviderUnavailable = errors.New("a provider could not be asked")
+)
+
+// errEmptyAnswer is a provider's successful answer without any data. It counts
+// as a miss: another provider may hold the article.
+var errEmptyAnswer = fmt.Errorf("usenetpool: provider sent an empty article: %w", nntp.ErrArticleNotFound)
+
 // ErrNoProviders is returned by New without providers.
 var ErrNoProviders = errors.New("usenetpool: no providers configured")
 

@@ -23,6 +23,8 @@ func TestProbeWithAProviderDownIsUndecided(t *testing.T) {
 
 	if _, err := p.Body(context.Background(), "id", nil, nil); !errors.Is(err, ErrArticleNotFoundInProviders) {
 		t.Fatalf("Body err = %v, want not found among the providers asked", err)
+	} else if !errors.Is(err, ErrProviderUnavailable) {
+		t.Fatalf("Body err = %v, want it to say that a provider was not asked", err)
 	}
 	_, err := p.Probe(context.Background(), "id")
 	if err == nil || errors.Is(err, ErrArticleNotFoundInProviders) {
@@ -53,6 +55,8 @@ func TestProbeMissingEverywhereIsNotFound(t *testing.T) {
 
 	if _, err := p.Probe(context.Background(), "id"); !errors.Is(err, ErrArticleNotFoundInProviders) {
 		t.Fatalf("Probe err = %v, want not found", err)
+	} else if errors.Is(err, ErrProviderUnavailable) {
+		t.Fatalf("Probe err = %v, but every provider answered", err)
 	}
 }
 
