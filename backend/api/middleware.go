@@ -157,7 +157,7 @@ func AccountAuthMiddleware(sessionsSvc *sessions.Service, accountsSvc *accounts.
 			// handlers, which additionally bind the cookie to one exact room. They
 			// must never inherit the surrounding account's protected API access.
 			// Jellyfin bridge tokens are likewise only honoured by the bridge.
-			if session.Scope == models.SessionScopeWatchParty || session.Scope == models.SessionScopeJellyfin {
+			if session.Scope == models.SessionScopeWatchParty || session.Scope == models.SessionScopeJellyfin || session.Scope == models.SessionScopePlex {
 				apierror.Write(w, http.StatusForbidden, apierror.CodeForbidden, "session not permitted for this endpoint")
 				return
 			}

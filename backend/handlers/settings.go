@@ -238,6 +238,7 @@ func (h *SettingsHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 
 	if accountID := auth.GetAccountID(r); accountID != "" && !auth.IsMaster(r) {
 		s = config.FilterLiveSettingsForAccount(s, accountID)
+		s.PlexBridge = config.PlexBridgeSettings{} // names other people's Plex accounts
 	}
 	effectivePlaylistURL := redactedEffectivePlaylistURL(s.Live)
 

@@ -9,6 +9,7 @@ import (
 	"novastream/api"
 	"novastream/config"
 	"novastream/handlers"
+	"novastream/internal/plexbridge"
 	"novastream/services/indexer"
 	"novastream/services/profileunlock"
 	"novastream/services/scheduler"
@@ -219,6 +220,7 @@ func (app *serverApp) initLiveSportsScheduler() {
 		TitleAnime:    app.indexerHandler.TitleAnime,
 		Select:        selectPreset,
 	}
+	app.plexBridge = plexbridge.NewController()
 	api.Register(
 		app.r,
 		app.settingsHandler,
@@ -264,6 +266,7 @@ func (app *serverApp) initLiveSportsScheduler() {
 		app.latencyAdmin,
 		api.WithProfileUnlocks(profileUnlockService, api.CachedSecuritySettings(app.cfgManager, 3*time.Second)),
 		api.WithQualityPresets(app.qualityPresetsHandler),
+		api.WithPlexOwnAccounts(handlers.NewPlexOwnAccountHandler(plexBridgeController{app.plexBridge}, app.userService)),
 	)
 	log.Printf("[startup] phase=primary-api-routes duration=%s", time.Since(app.startupPhaseStarted))
 	app.startupPhaseStarted = time.Now()

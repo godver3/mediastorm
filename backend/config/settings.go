@@ -45,6 +45,7 @@ type Settings struct {
 	Plex            PlexSettings            `json:"plex,omitempty"`
 	Jellyfin        JellyfinSettings        `json:"jellyfin,omitempty"`
 	JellyfinBridge  JellyfinBridgeSettings  `json:"jellyfinBridge"`
+	PlexBridge      PlexBridgeSettings      `json:"plexBridge"`
 	Log             LogConfig               `json:"log"`
 	ScheduledTasks  ScheduledTasksSettings  `json:"scheduledTasks,omitempty"`
 	Network         NetworkSettings         `json:"network,omitempty"`

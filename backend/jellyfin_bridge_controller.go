@@ -15,6 +15,7 @@ import (
 	"novastream/config"
 	"novastream/handlers"
 	"novastream/internal/jellyfinbridge"
+	"novastream/internal/plexbridge"
 	"novastream/internal/pool"
 	"novastream/models"
 	client_settings "novastream/services/client_settings"
@@ -160,6 +161,45 @@ func (a jellyfinBridgeController) Apply(cfg config.JellyfinBridgeSettings) error
 func (a jellyfinBridgeController) Status() handlers.JellyfinBridgeStatus {
 	st := a.c.Status()
 	return handlers.JellyfinBridgeStatus{Running: st.Running, Port: st.Port, ServerID: st.ServerID, Error: st.Error}
+}
+
+// plexBridgeController adapts the bridge controller to the admin API.
+type plexBridgeController struct{ c *plexbridge.Controller }
+
+func (a plexBridgeController) Apply(cfg config.PlexBridgeSettings) error { return a.c.Apply(cfg) }
+
+func (a plexBridgeController) Status() handlers.PlexBridgeStatus {
+	st := a.c.Status()
+	out := handlers.PlexBridgeStatus{Running: st.Running, Port: st.Port, MachineID: st.MachineID, Error: st.Error, OwnError: st.OwnError, Refused: st.Refused, LocalLocked: st.LocalLocked}
+	if st.PlexTV != nil {
+		out.PlexTV = st.PlexTV
+	}
+	if len(st.Own) > 0 {
+		out.Own = st.Own
+	}
+	return out
+}
+
+func (a plexBridgeController) Link() (string, error) { return a.c.Link() }
+
+func (a plexBridgeController) Claim(ctx context.Context, code string) error {
+	return a.c.Claim(ctx, code)
+}
+
+func (a plexBridgeController) Unlink(ctx context.Context) error { return a.c.Unlink(ctx) }
+
+func (a plexBridgeController) Sync(ctx context.Context) error { return a.c.Sync(ctx) }
+
+func (a plexBridgeController) Own(profileID, accountID string) any {
+	return a.c.Own(profileID, accountID)
+}
+
+func (a plexBridgeController) LinkOwn(ctx context.Context, profileID, accountID string) (string, error) {
+	return a.c.LinkOwn(ctx, profileID, accountID)
+}
+
+func (a plexBridgeController) UnlinkOwn(ctx context.Context, profileID string) error {
+	return a.c.UnlinkOwn(ctx, profileID)
 }
 
 // bridgeWatchRooms hands the watch rooms to the Jellyfin bridge (SyncPlay)

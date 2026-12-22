@@ -330,7 +330,7 @@ func (s *Service) Validate(token string) (models.Session, error) {
 	if err != nil {
 		return models.Session{}, err
 	}
-	if session.Scope == models.SessionScopeJellyfin {
+	if session.Scope == models.SessionScopeJellyfin || session.Scope == models.SessionScopePlex {
 		return models.Session{}, ErrSessionNotFound
 	}
 	return session, nil

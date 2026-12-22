@@ -162,6 +162,9 @@ func (rr *routeRegistration) registerAuthAndAccounts() {
 	// Profile ownership middleware for user routes
 	rr.profileProtected = rr.protected.PathPrefix("/users").Subrouter()
 	rr.profileProtected.Use(ProfileOwnershipMiddleware(rr.usersSvc))
+	if options.plexOwnAccounts != nil {
+		rr.registerPlexOwnAccounts(options.plexOwnAccounts)
+	}
 	if rr.watchRoomsHandler != nil {
 		rr.profileProtected.HandleFunc("/{userID}/watch-rooms", rr.watchRoomsHandler.Create).Methods(http.MethodPost)
 		rr.profileProtected.HandleFunc("/{userID}/watch-rooms/{roomID}/account-invites", RateLimitHandlerFunc(watchRoomInviteLimiter, rr.watchRoomsHandler.InviteAccount)).Methods(http.MethodPost)

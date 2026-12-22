@@ -258,6 +258,7 @@ func (h *SettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 	// The Jellyfin bridge is configured on the Integrations page (which
 	// applies changes live); a settings-page save keeps what is stored.
 	s.JellyfinBridge = oldSettings.JellyfinBridge
+	s.PlexBridge = oldSettings.PlexBridge // likewise
 	// Quality presets are configured on their own page (selection, picker
 	// offer, sources); a settings-page save sends back what it loaded, so
 	// it keeps what is stored, including the presets' sync task.
@@ -333,6 +334,7 @@ func (h *SettingsHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		s.UsenetPool = sentUsenetPool.KeepOmitted(cur.UsenetPool)
 		s.JellyfinBridge = cur.JellyfinBridge
+		s.PlexBridge = cur.PlexBridge
 		s.QualityPresets = cur.QualityPresets
 		keepQualityPresetSyncTask(&s, cur)
 		*cur = s
