@@ -26,5 +26,7 @@ export default defineConfig(({ command }) => ({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Above asyncUtilTimeout (src/test/setup.ts), so a missing element is reported as such.
+    testTimeout: 15_000,
   },
 }));
