@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+
+// The default of 1 s is too short when many test files run at once.
+configure({ asyncUtilTimeout: 4000 });
 
 // Node >= 25 ships an experimental global localStorage that shadows jsdom's and
 // throws without --localstorage-file. Install a plain in-memory Storage.
