@@ -279,6 +279,33 @@ func TestDefaultSettingsCapsDailyUsenetQueries(t *testing.T) {
 	}
 }
 
+func TestFillMissingArticlesDefaultsOnAndStaysOff(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{}`:                                     true,
+		`{"usenetPool":{"loadMode":"balanced"}}`: true,
+		`{"usenetPool":{"fillMissingArticles":false}}`: false,
+	} {
+		path := filepath.Join(t.TempDir(), "settings.json")
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		manager := NewManager(path)
+		settings, err := manager.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := settings.UsenetPool.FillMissingArticles; got == nil || *got != want {
+			t.Fatalf("%s: fillMissingArticles = %v, want %v", raw, got, want)
+		}
+		if got := NewConfigAdapter(manager).GetConfig().Streaming.UsenetPool.FillMissingArticles; got == nil || *got != want {
+			t.Fatalf("%s: the file system gets %v, want %v", raw, got, want)
+		}
+	}
+	if def := DefaultSettings().UsenetPool.FillMissingArticles; def == nil || !*def {
+		t.Fatal("fillMissingArticles must default on")
+	}
+}
+
 func TestLoadBackfillsReviewedSearchAndResolutionDefaults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	raw := []byte(`{"streaming":{}}`)

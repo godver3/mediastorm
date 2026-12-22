@@ -28,6 +28,8 @@ type RCloneConfig struct {
 type StreamingConfig struct {
 	MaxDownloadWorkers int
 	MaxCacheSizeMB     int
+	// UsenetPool holds how playback deals with missing articles.
+	UsenetPool UsenetPoolSettings
 }
 
 // ImportConfig represents import/queue processing configuration
@@ -133,6 +135,7 @@ func (ca *ConfigAdapter) GetConfig() *AltMountConfig {
 		Streaming: StreamingConfig{
 			MaxDownloadWorkers: maxWorkers,
 			MaxCacheSizeMB:     settings.Streaming.MaxCacheSizeMB,
+			UsenetPool:         settings.UsenetPool.Normalized(),
 		},
 		Import: ImportConfig{
 			QueueProcessingIntervalSeconds: settings.Import.QueueProcessingIntervalSeconds,

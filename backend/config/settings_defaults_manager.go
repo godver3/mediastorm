@@ -28,7 +28,7 @@ func DefaultSettings() Settings {
 		Security:      SecuritySettings{EnforceProfilePins: false, ProfileUnlockTTLHours: DefaultProfileUnlockTTLHours},
 		Usenet:        []UsenetSettings{},
 		UsenetEngines: DefaultUsenetEngineSettings(),
-		UsenetPool:    UsenetPoolSettings{LoadMode: UsenetLoadModeFill},
+		UsenetPool:    DefaultUsenetPoolSettings(),
 		Indexers:      []IndexerConfig{},
 		TorrentScrapers: []TorrentScraperConfig{
 			{Name: "Torrentio", Type: "torrentio", Enabled: true, Options: "sort=qualitysize|qualityfilter=480p,scr,cam"},

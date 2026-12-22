@@ -250,20 +250,6 @@ type UsenetSettings struct {
 	AllowedProfiles []string `json:"allowedProfiles,omitempty"`
 }
 
-// UsenetPoolSettings configures how the built-in NNTP pool uses the servers
-// in Usenet.
-type UsenetPoolSettings struct {
-	// LoadMode is "fill" (servers in list order; the next one only takes
-	// overflow) or "balanced" (each request to the server expected to
-	// deliver soonest, by free connections and recent speed).
-	LoadMode string `json:"loadMode"`
-}
-
-const (
-	UsenetLoadModeFill     = "fill"
-	UsenetLoadModeBalanced = "balanced"
-)
-
 // UsenetEngineSettings configures an external NZB/WebDAV engine that exposes a
 // SABnzbd-compatible control API and a WebDAV file surface.
 type UsenetEngineSettings struct {

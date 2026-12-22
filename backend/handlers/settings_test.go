@@ -559,6 +559,8 @@ func TestSettingsHandlerPutSettingsKeepsUsenetLoadModeWhenOmitted(t *testing.T) 
 	mgr := config.NewManager(filepath.Join(t.TempDir(), "settings.json"))
 	initial := config.DefaultSettings()
 	initial.UsenetPool.LoadMode = config.UsenetLoadModeBalanced
+	off := false
+	initial.UsenetPool.FillMissingArticles = &off
 	if err := mgr.Save(initial); err != nil {
 		t.Fatalf("save: %v", err)
 	}
@@ -566,6 +568,7 @@ func TestSettingsHandlerPutSettingsKeepsUsenetLoadModeWhenOmitted(t *testing.T) 
 
 	payload := config.DefaultSettings()
 	payload.UsenetPool.LoadMode = ""
+	payload.UsenetPool.FillMissingArticles = nil
 	buf, _ := json.Marshal(payload)
 	rec := httptest.NewRecorder()
 	handler.PutSettings(rec, httptest.NewRequest(http.MethodPut, "/api/settings", bytes.NewReader(buf)))
@@ -578,5 +581,8 @@ func TestSettingsHandlerPutSettingsKeepsUsenetLoadModeWhenOmitted(t *testing.T) 
 	}
 	if saved.UsenetPool.LoadMode != config.UsenetLoadModeBalanced {
 		t.Fatalf("load mode = %q, want balanced", saved.UsenetPool.LoadMode)
+	}
+	if *saved.UsenetPool.FillMissingArticles {
+		t.Fatal("omitting fillMissingArticles switched it back on")
 	}
 }

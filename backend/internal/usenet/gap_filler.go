@@ -5,23 +5,30 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"novastream/internal/usenetpool"
 )
 
+// GapLimits says how many gaps are filled. A gap is one article, about 700 KB: a
+// second or two of video. Players get over a few of them; a release with more is
+// damaged and better replaced, so beyond these limits the article counts as
+// missing.
+type GapLimits struct {
+	InARow  int
+	PerSpan int // within gapSpan
+	PerFile int
+}
+
 const (
-	// A gap is one article, about 700 KB: a second or two of video. Players get
-	// over a few of them; a release with more is damaged and better replaced,
-	// so beyond these limits the article counts as missing.
-	maxGapsInARow  = 2
-	maxGapsPerSpan = 5
-	gapSpan        = 100 << 20
-	maxGapsPerFile = 40
+	gapSpan = 100 << 20
 	// The start and the end of the file are not filled. A Matroska file has its
 	// headers and usually its seek index there, and a player that finds filler
 	// in place of those fails without the server noticing.
 	gapFreeHead = 1 << 20
 	gapFreeTail = 2 << 20
+	// gapNoticeInterval is how often a file's filled gaps are reported at most.
+	gapNoticeInterval = time.Minute
 )
 
 // gapFillByte fills a gap. Not zero: Media3's Matroska reader (ExoPlayer) throws
@@ -35,16 +42,36 @@ const gapFillByte = 0x01
 // a file in many requests, and the limits have to hold across them.
 type GapFiller struct {
 	fileSize int64
+	notify   func()
 	mu       sync.Mutex
+	limits   GapLimits
 	gaps     map[string]fileGap // by article ID
+	notified time.Time
 }
 
 // fileGap is the part of the file a filled article covers: [start, end).
 type fileGap struct{ start, end int64 }
 
-// NewGapFiller returns a GapFiller for a file of the given size.
-func NewGapFiller(fileSize int64) *GapFiller {
-	return &GapFiller{fileSize: fileSize, gaps: map[string]fileGap{}}
+// NewGapFiller returns a GapFiller for a file of the given size. notify, if not
+// nil, is called when gaps are filled, at most once per gapNoticeInterval; it
+// runs on the read path and must return quickly.
+func NewGapFiller(fileSize int64, limits GapLimits, notify func()) *GapFiller {
+	return &GapFiller{fileSize: fileSize, limits: limits, notify: notify, gaps: map[string]fileGap{}}
+}
+
+// SetLimits changes the limits for gaps not filled yet.
+func (g *GapFiller) SetLimits(limits GapLimits) {
+	g.mu.Lock()
+	g.limits = limits
+	g.mu.Unlock()
+}
+
+// noProviderHas reports whether err makes an article a gap. A missing article may
+// still exist while a provider could not be asked, so the stream ends and can move
+// to another release. An empty one is filled even then: it was asked for again
+// first, and a provider did list it.
+func noProviderHas(err error) bool {
+	return errors.Is(err, usenetpool.ErrArticleEmpty) || !errors.Is(err, usenetpool.ErrProviderUnavailable)
 }
 
 // allow reports whether the article id, which covers [start, end) of the file
@@ -55,10 +82,23 @@ func (g *GapFiller) allow(id string, start, end int64, err error) bool {
 		return false
 	}
 	g.mu.Lock()
-	defer g.mu.Unlock()
+	allowed := g.add(id, start, end, err)
+	notify := allowed && g.notify != nil && time.Since(g.notified) >= gapNoticeInterval
+	if notify {
+		g.notified = time.Now()
+	}
+	g.mu.Unlock()
+	if notify {
+		g.notify()
+	}
+	return allowed
+}
+
+// add is allow for the caller that holds g.mu.
+func (g *GapFiller) add(id string, start, end int64, err error) bool {
 	gap, known := g.gaps[id]
 	switch {
-	case !known && !errors.Is(err, usenetpool.ErrArticleEmpty):
+	case !known && !noProviderHas(err):
 		return false
 	case !known:
 		gap = fileGap{start, end}
@@ -84,7 +124,7 @@ func (g *GapFiller) withinLimits(id string, gap fileGap) bool {
 			all = append(all, known)
 		}
 	}
-	if len(all) > maxGapsPerFile {
+	if len(all) > g.limits.PerFile {
 		return false
 	}
 	slices.SortFunc(all, func(a, b fileGap) int { return cmp.Compare(a.start, b.start) })
@@ -95,10 +135,10 @@ func (g *GapFiller) withinLimits(id string, gap fileGap) bool {
 		} else {
 			inARow = 1
 		}
-		if inARow > maxGapsInARow {
+		if inARow > g.limits.InARow {
 			return false
 		}
-		if i >= maxGapsPerSpan && all[i].start-all[i-maxGapsPerSpan].start < gapSpan {
+		if n := g.limits.PerSpan; i >= n && all[i].start-all[i-n].start < gapSpan {
 			return false
 		}
 	}

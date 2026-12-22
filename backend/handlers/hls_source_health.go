@@ -306,6 +306,14 @@ func (h *VideoHandler) ReportContentFailure(path string, err error) {
 	}
 }
 
+// ReportFilledGap notes that holes left by missing Usenet articles were filled
+// while serving path. The playback goes on, so nothing is recorded as a failure
+// and no migration is signalled; only later searches stop offering the release.
+func (h *VideoHandler) ReportFilledGap(path string) {
+	// Marking writes a file, and this is called from the read path.
+	go defaultStreamReleaseRegistry.markBad(path, streamFailureRecord{Reason: filledGapFailureReason})
+}
+
 // ConfirmedStreamFailure reports the content failure (missing articles, zero
 // fill, a corrupted file, blocked content) confirmed for path within the
 // confirmation window. Transient trouble such as a provider outage is not one.

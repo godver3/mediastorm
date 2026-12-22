@@ -103,9 +103,13 @@ func (r *streamReleaseRegistry) markBad(path string, record streamFailureRecord)
 	return true
 }
 
+// filledGapFailureReason: articles of the release are missing, and playback got
+// past the holes with filler.
+const filledGapFailureReason = "missing_articles_filled"
+
 func isContentStreamFailure(reason string) bool {
 	switch reason {
-	case "article_not_found", "partial_content_missing_articles", "corrupted_missing_articles", zeroFilledFailureReason, "provider_blocked_content":
+	case filledGapFailureReason, "article_not_found", "partial_content_missing_articles", "corrupted_missing_articles", zeroFilledFailureReason, "provider_blocked_content":
 		return true
 	}
 	return false
