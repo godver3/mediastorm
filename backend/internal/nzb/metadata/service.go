@@ -64,11 +64,33 @@ func (ms *MetadataService) WriteFileMetadata(virtualPath string, metadata *metap
 	}
 
 	// Write to file
-	if err := os.WriteFile(metadataPath, data, 0644); err != nil {
+	if err := replaceFile(metadataPath, data); err != nil {
 		return fmt.Errorf("failed to write metadata file: %w", err)
 	}
 
 	return nil
+}
+
+// replaceFile writes a file in one step. The status of a file changes while it is
+// played, and a request that found the metadata half written would take the file
+// for an empty one.
+func replaceFile(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".write-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Chmod(0644)
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // ReadFileMetadata reads file metadata from disk
