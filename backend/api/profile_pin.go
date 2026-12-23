@@ -1,9 +1,6 @@
 package api
 
 import (
-	"bytes"
-	"encoding/json"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -30,16 +27,8 @@ const (
 // enters a request. "userId" is the legacy name for the same thing.
 var profileIDQueryParams = []string{"profileId", "userId"}
 
-// profileIDBodyFields are the top-level JSON body fields carrying a profile id.
-var profileIDBodyFields = []string{"profileId", "userId"}
-
 // profileIDPathVars are the mux route variables that name a profile.
 var profileIDPathVars = []string{"userID", "profileID"}
-
-// maxProfileBodyPeekBytes bounds how much of a JSON body the PIN middleware
-// buffers to look for a profile id. Larger bodies (bulk imports) are passed
-// through unchanged; their profile id is in the path.
-const maxProfileBodyPeekBytes = 1 << 20
 
 type profilePinUsers interface {
 	BelongsToAccount(profileID, accountID string) bool
@@ -200,57 +189,8 @@ func requestProfileIDs(r *http.Request) []string {
 			add(value)
 		}
 	}
-	for _, value := range jsonBodyProfileIDs(r) {
+	for _, value := range profileaccess.BodyProfileIDs(r) {
 		add(value)
 	}
 	return ids
-}
-
-// jsonBodyProfileIDs peeks at a JSON request body for top-level profile id
-// fields and restores the body so the handler can read it unchanged.
-func jsonBodyProfileIDs(r *http.Request) []string {
-	if r.Body == nil || r.Body == http.NoBody {
-		return nil
-	}
-	switch r.Method {
-	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-	default:
-		return nil
-	}
-	if !strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "json") {
-		return nil
-	}
-
-	peeked, err := io.ReadAll(io.LimitReader(r.Body, maxProfileBodyPeekBytes+1))
-	original := r.Body
-	if len(peeked) > maxProfileBodyPeekBytes {
-		r.Body = readCloser{Reader: io.MultiReader(bytes.NewReader(peeked), original), Closer: original}
-		return nil
-	}
-	r.Body = readCloser{Reader: bytes.NewReader(peeked), Closer: original}
-	if err != nil || len(peeked) == 0 {
-		return nil
-	}
-
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(peeked, &fields) != nil {
-		return nil
-	}
-	var ids []string
-	for _, key := range profileIDBodyFields {
-		raw, ok := fields[key]
-		if !ok {
-			continue
-		}
-		var value string
-		if json.Unmarshal(raw, &value) == nil && strings.TrimSpace(value) != "" {
-			ids = append(ids, value)
-		}
-	}
-	return ids
-}
-
-type readCloser struct {
-	io.Reader
-	io.Closer
 }

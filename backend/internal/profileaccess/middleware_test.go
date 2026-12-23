@@ -97,3 +97,23 @@ func TestProfileOwnershipMasterAndScopedStream(t *testing.T) {
 		})
 	}
 }
+
+// A repeated field must not hide the profile the handler ends up with.
+func TestMiddlewareSeesRepeatedSelectors(t *testing.T) {
+	handler := Middleware(func(profileID, _ string) bool { return profileID == "own" })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for body, want := range map[string]int{
+		`{"profileId":"own"}`:                      http.StatusNoContent,
+		`{"profileId":null}`:                       http.StatusNoContent,
+		`{"profileId":"foreign","profileId":null}`: http.StatusNotFound,
+		`{"userId":"foreign","USERID":"own"}`:      http.StatusNotFound,
+		`{"nested":{"userId":"foreign"}}`:          http.StatusNoContent,
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/live/channels", strings.NewReader(body)))
+		if rec.Code != want {
+			t.Errorf("%s: HTTP %d, want %d", body, rec.Code, want)
+		}
+	}
+}
