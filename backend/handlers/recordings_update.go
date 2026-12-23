@@ -54,10 +54,8 @@ func (h *RecordingsHandler) UpdateRecording(w http.ResponseWriter, r *http.Reque
 		http.Error(w, err.Error(), status)
 		return
 	}
-	if !auth.IsMaster(r) {
-		if _, ok := h.requireProfileOwnership(w, r, recording.UserID); !ok {
-			return
-		}
+	if !h.requireStoredProfile(w, r, recording.UserID) {
+		return
 	}
 	if profileID := strings.TrimSpace(payload.ProfileID); profileID != "" && profileID != recording.UserID {
 		http.Error(w, "recording profile does not match", http.StatusBadRequest)

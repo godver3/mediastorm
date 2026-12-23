@@ -242,3 +242,29 @@ func TestPersistedUnlocksSurviveRestart(t *testing.T) {
 		t.Fatalf("logout must delete persisted unlocks, %d left", len(store.grants))
 	}
 }
+
+func TestUnlockedFollowsTheSession(t *testing.T) {
+	svc, now := newTestService(t, nil)
+	issue(t, svc, "session-a", "profile-1", "fp1", time.Hour, now.Add(24*time.Hour))
+	if !svc.Unlocked("session-a", "profile-1", "fp1") {
+		t.Fatal("a fresh unlock should count without its token")
+	}
+	for name, args := range map[string][3]string{
+		"other session": {"session-b", "profile-1", "fp1"},
+		"other profile": {"session-a", "profile-2", "fp1"},
+		"changed PIN":   {"session-a", "profile-1", "fp2"},
+		"no session":    {"", "profile-1", "fp1"},
+	} {
+		if svc.Unlocked(args[0], args[1], args[2]) {
+			t.Errorf("%s: must not count as unlocked", name)
+		}
+	}
+	svc.RebindSession("session-a", "session-c", now.Add(24*time.Hour))
+	if svc.Unlocked("session-a", "profile-1", "fp1") || !svc.Unlocked("session-c", "profile-1", "fp1") {
+		t.Fatal("the unlock should move with a refreshed session")
+	}
+	*now = now.Add(2 * time.Hour)
+	if svc.Unlocked("session-c", "profile-1", "fp1") {
+		t.Fatal("an expired unlock still counts")
+	}
+}

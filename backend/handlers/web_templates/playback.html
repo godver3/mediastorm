@@ -2895,7 +2895,7 @@
       if (liveRecording) {
         const id = liveRecording.id;
         showLiveRecordPrompt('Stop recording?', 'What has been recorded so far is kept.', 'Stop recording', () => runLiveRecording(async () => {
-          await apiCall(`/live/recordings/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+          await apiCall(`/live/recordings/${encodeURIComponent(id)}/cancel?${new URLSearchParams({ profileId: activeProfileId })}`, { method: 'POST' });
           setTransientStatus('Recording stopped.');
         }));
         return;

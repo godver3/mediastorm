@@ -137,7 +137,8 @@ export const detailsKeys = {
     [...detailsKeys.all, profileId, 'bundle', mediaType, titleId] as const,
   library: (profileId: string, mediaType: string, titleId: string) =>
     [...detailsKeys.all, profileId, 'library', mediaType, titleId] as const,
-  collection: (id: number) => [...detailsKeys.all, 'collection', id] as const,
+  collection: (profileId: string, id: number) =>
+    [...detailsKeys.all, profileId, 'collection', id] as const,
 };
 
 const seg = encodeURIComponent;
@@ -175,10 +176,11 @@ export function sortCollection(movies: Title[]): Title[] {
   return [...movies].sort((a, b) => key(a) - key(b) || a.name.localeCompare(b.name));
 }
 
-export async function getCollection(id: number, signal?: AbortSignal) {
+/** The profile matters: the server leaves out what a kids profile may not see. */
+export async function getCollection(profileId: string, id: number, signal?: AbortSignal) {
   const details = await apiRequest<{ id: number; name: string; movies?: Title[] }>(
     '/metadata/collection',
-    { signal, query: { id } },
+    { signal, query: { id, userId: profileId } },
   );
   return { ...details, movies: sortCollection(details.movies ?? []) };
 }

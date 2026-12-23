@@ -6,7 +6,6 @@ import (
 
 	"novastream/config"
 	"novastream/handlers"
-	"novastream/internal/profileaccess"
 
 	"golang.org/x/time/rate"
 )
@@ -92,15 +91,7 @@ func (rr *routeRegistration) registerAuthAndAccounts() {
 	rr.protected = rr.api.PathPrefix("").Subrouter()
 	rr.protected.Use(AccountAuthMiddleware(rr.sessionsSvc, rr.accountsSvc))
 	if rr.usersSvc != nil {
-		rr.protected.Use(profileaccess.DefaultKidsProfile(rr.usersSvc.ListForAccount))
-		rr.protected.Use(profileaccess.Middleware(rr.usersSvc.BelongsToAccount))
-		rr.protected.Use(profileaccess.BlockKidsFromLiveTV(func(profileID string) bool {
-			profile, ok := rr.usersSvc.Get(profileID)
-			return ok && profile.IsKidsProfile
-		}))
-	}
-	if options.unlocks != nil && rr.usersSvc != nil && options.security != nil {
-		rr.protected.Use(ProfilePinMiddleware(rr.usersSvc, options.unlocks, options.security))
+		rr.protected.Use(ProfileMiddlewares(rr.usersSvc, options.unlocks, options.security, options.streamLimit)...)
 	}
 
 	if options.qualityPresets != nil {

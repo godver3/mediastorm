@@ -498,11 +498,11 @@ export const fetchRecordings = (profileId: string, signal?: AbortSignal) =>
 export const fetchActiveRecordings = (profileId: string, signal?: AbortSignal) =>
   getRecordings(profileId, 'pending,starting,running', signal);
 
-export const cancelRecording = (id: string) =>
-  apiRequest(`/live/recordings/${seg(id)}/cancel`, { method: 'POST' });
+export const cancelRecording = (profileId: string, id: string) =>
+  apiRequest(`/live/recordings/${seg(id)}/cancel`, { method: 'POST', query: { profileId } });
 
-export const deleteRecording = (id: string) =>
-  apiRequest(`/live/recordings/${seg(id)}`, { method: 'DELETE' });
+export const deleteRecording = (profileId: string, id: string) =>
+  apiRequest(`/live/recordings/${seg(id)}`, { method: 'DELETE', query: { profileId } });
 
 export interface PaddingChoice {
   paddingBeforeSeconds?: number;
@@ -628,10 +628,14 @@ export const updateRule = (profileId: string, id: string, patch: RuleUpdate) =>
  * Changes a scheduled or in-progress recording's padding. Once it has started only the
  * end padding may change (the server answers 409 otherwise).
  */
-export async function updateRecordingPadding(id: string, padding: PaddingChoice) {
+export async function updateRecordingPadding(
+  profileId: string,
+  id: string,
+  padding: PaddingChoice,
+) {
   const raw = await apiRequest<unknown>(`/live/recordings/${seg(id)}`, {
     method: 'PATCH',
-    body: padding,
+    body: { profileId, ...padding },
   });
   return mapRecording(raw);
 }
@@ -655,8 +659,8 @@ export async function setRecordingWatched(profileId: string, id: string, watched
 }
 
 /** Deletes a rule; the server cancels the upcoming recordings it scheduled. */
-export const deleteRule = (id: string) =>
-  apiRequest(`/live/recording-rules/${seg(id)}`, { method: 'DELETE' });
+export const deleteRule = (profileId: string, id: string) =>
+  apiRequest(`/live/recording-rules/${seg(id)}`, { method: 'DELETE', query: { profileId } });
 
 export async function fetchRecordingSettings(
   profileId: string,

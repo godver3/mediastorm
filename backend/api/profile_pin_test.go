@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -28,6 +29,8 @@ type pinTestEnv struct {
 	sessions *sessions.Service
 	users    *users.Service
 	unlocks  *profileunlock.Service
+	limits   map[string]int // concurrent stream limit per profile
+	lastURL  *url.URL       // URL seen by the echo handler
 	enforce  atomic.Bool
 	ttlHours atomic.Int64
 	account1 string
@@ -96,6 +99,7 @@ func newPinTestEnv(t *testing.T) *pinTestEnv {
 	usersHandler.SetProfileUnlocks(env.unlocks, func() time.Duration { return policy().ProfileUnlockTTL() })
 
 	echo := func(w http.ResponseWriter, r *http.Request) {
+		env.lastURL = r.URL
 		if r.Body != nil {
 			body, _ := io.ReadAll(r.Body)
 			env.lastBody = string(body)
@@ -107,11 +111,12 @@ func newPinTestEnv(t *testing.T) *pinTestEnv {
 	api := router.PathPrefix("/api").Subrouter()
 	protected := api.PathPrefix("").Subrouter()
 	protected.Use(AccountAuthMiddleware(env.sessions, accountsSvc))
-	protected.Use(profileaccess.Middleware(env.users.BelongsToAccount))
-	protected.Use(ProfilePinMiddleware(env.users, env.unlocks, policy))
+	protected.Use(ProfileMiddlewares(env.users, env.unlocks, policy, func(id string) int { return env.limits[id] })...)
 	protected.HandleFunc("/auth/logout", authHandler.Logout).Methods(http.MethodPost)
 	protected.HandleFunc("/playback/resolve", echo).Methods(http.MethodPost)
-	protected.HandleFunc("/video/stream", echo).Methods(http.MethodGet)
+	for _, path := range []string{"/video/stream", "/video/stream/{displayName}", "/video/hls/start", "/video/direct-url", "/indexers/search"} {
+		protected.HandleFunc(path, echo).Methods(http.MethodGet)
+	}
 	protected.HandleFunc("/stored-profile-resource", func(w http.ResponseWriter, r *http.Request) {
 		if profileaccess.CheckResource(w, r, env.locked, "https://example.test/stored-source") {
 			w.WriteHeader(http.StatusOK)

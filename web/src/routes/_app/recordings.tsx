@@ -96,8 +96,8 @@ function RecordingsScreen({ profileId, profileName }: { profileId: string; profi
   } | null>(null);
   const act = useMutation({
     mutationFn: async (c: { kind: 'delete' | 'cancel'; recording: Recording }) => {
-      if (c.kind === 'delete') await deleteRecording(c.recording.id);
-      else await cancelRecording(c.recording.id);
+      if (c.kind === 'delete') await deleteRecording(profileId, c.recording.id);
+      else await cancelRecording(profileId, c.recording.id);
       return c;
     },
     onSuccess: (c) =>
@@ -115,7 +115,7 @@ function RecordingsScreen({ profileId, profileName }: { profileId: string; profi
   const [paddingFor, setPaddingFor] = useState<Recording | null>(null);
   const padding = useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: PaddingChoice }) =>
-      updateRecordingPadding(id, patch),
+      updateRecordingPadding(profileId, id, patch),
     onSuccess: () => {
       setPaddingFor(null);
       say('Padding updated.');

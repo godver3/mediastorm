@@ -118,7 +118,7 @@ export function RulesPanel({
     onSettled: invalidate,
   });
   const remove = useMutation({
-    mutationFn: (id: string) => deleteRule(id),
+    mutationFn: (id: string) => deleteRule(profileId, id),
     onSuccess: () => onNotice('Recording rule deleted.'),
     onError,
     onSettled: invalidate,

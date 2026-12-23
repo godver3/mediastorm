@@ -110,7 +110,7 @@ export function useRecordActions(profileId: string, onNotice: (n: Notice) => voi
           await recordProgram(profileId, a.program, a.channel, a.padding);
           return `Recording scheduled for ${a.program.title}.`;
         case 'padding':
-          await updateRecordingPadding(a.recording.id, a.padding);
+          await updateRecordingPadding(profileId, a.recording.id, a.padding);
           return 'Padding updated.';
         case 'series':
           await recordSeries(profileId, a.program.title, a.channel, a.newOnly);
@@ -119,13 +119,13 @@ export function useRecordActions(profileId: string, onNotice: (n: Notice) => voi
           await recordTimeBlock(profileId, a.channel, a.durationMs);
           return `Recording ${a.channel.name} for the next ${Math.round(a.durationMs / 3_600_000)} hours.`;
         case 'cancel':
-          await cancelRecording(a.recording.id);
+          await cancelRecording(profileId, a.recording.id);
           return a.recording.status === 'pending' ? 'Recording cancelled.' : 'Recording stopped.';
         case 'setSeries':
           await updateRule(profileId, a.rule.id, { newOnly: a.newOnly });
           return a.newOnly ? 'Now recording new episodes only.' : 'Now recording every airing.';
         case 'cancelSeries':
-          await deleteRule(a.rule.id);
+          await deleteRule(profileId, a.rule.id);
           return 'Series recording cancelled.';
       }
     },

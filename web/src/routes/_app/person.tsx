@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { titleCard } from '@/api/home';
 import { getPerson, searchKeys } from '@/api/search';
+import { useActiveProfile } from '@/auth/hooks';
 import { ErrorState, Page, PosterCard, Skeleton } from '@/components';
 import { useDetailsHref } from '@/components/home/useDetailsHref';
 import { artworkUrl } from '@/lib/artwork';
@@ -29,13 +30,14 @@ type Filter = 'all' | 'movie' | 'series';
 /** A person and their filmography (native PersonPage / MobilePersonView). */
 function PersonPage() {
   const { id, name } = Route.useSearch();
+  const { profileId } = useActiveProfile();
   const [filter, setFilter] = useState<Filter>('all');
   const [expanded, setExpanded] = useState(false);
   const linkFor = useDetailsHref();
   const q = useQuery({
-    queryKey: searchKeys.person(id),
-    queryFn: ({ signal }) => getPerson(id, signal),
-    enabled: id > 0,
+    queryKey: searchKeys.person(profileId ?? '', id),
+    queryFn: ({ signal }) => getPerson(profileId!, id, signal),
+    enabled: !!profileId && id > 0,
     staleTime: 30 * 60_000,
   });
   const films = useMemo(() => q.data?.filmography ?? [], [q.data]);

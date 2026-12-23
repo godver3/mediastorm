@@ -21,8 +21,9 @@ import (
 //     recommendations, search, calendar) are empty; an allowed list's own
 //     shelf is shown unfiltered; opening any other title is refused.
 //
-// Requests that omit userId on a kids-only account have one injected by
-// profileaccess.DefaultKidsProfile, so these checks also apply to them.
+// Requests that omit userId while the session can use kids profiles only have
+// one injected by profileaccess.DefaultKidsProfile, so these checks also apply
+// to them.
 
 const kidsModeContentList = "content_list"
 

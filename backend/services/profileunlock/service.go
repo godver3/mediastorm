@@ -209,6 +209,26 @@ func (s *Service) Validate(unlockTokens []string, sessionToken, profileID, pinFi
 	return false
 }
 
+// Unlocked reports whether the session holds a current unlock for profileID,
+// whether or not the request carries its token. Use it only to decide what a
+// request that names no profile may do; access to a named profile needs
+// Validate.
+func (s *Service) Unlocked(sessionToken, profileID, pinFingerprint string) bool {
+	if s == nil || sessionToken == "" || profileID == "" {
+		return false
+	}
+	sessionHash := HashToken(sessionToken)
+	now := s.now()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, grant := range s.grants {
+		if grant.ProfileID == profileID && grant.SessionHash == sessionHash && grant.PinFingerprint == pinFingerprint && now.Before(grant.ExpiresAt) {
+			return true
+		}
+	}
+	return false
+}
+
 // RevokeSession deletes every unlock issued to a session (logout).
 func (s *Service) RevokeSession(sessionToken string) {
 	if s == nil || sessionToken == "" {

@@ -80,9 +80,9 @@ export function useDetails(profileId: string, search: DetailsSearch) {
 
   const collectionId = title?.collection?.id;
   const collection = useQuery({
-    queryKey: detailsKeys.collection(collectionId ?? 0),
-    queryFn: ({ signal }) => getCollection(collectionId!, signal),
-    enabled: !!collectionId,
+    queryKey: detailsKeys.collection(profileId, collectionId ?? 0),
+    queryFn: ({ signal }) => getCollection(profileId, collectionId!, signal),
+    enabled: !!profileId && !!collectionId,
     staleTime: 10 * 60_000,
   });
 

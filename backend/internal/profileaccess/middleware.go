@@ -55,12 +55,20 @@ func Middleware(owns func(profileID, accountID string) bool) mux.MiddlewareFunc 
 					return
 				}
 			}
+			query, padded := r.URL.Query(), false
 			for _, key := range []string{"profileId", "userId"} {
-				for _, id := range r.URL.Query()[key] {
+				for i, id := range query[key] {
 					if !check(id) {
 						return
 					}
+					query[key][i] = strings.TrimSpace(id)
+					padded = padded || query[key][i] != id
 				}
+			}
+			if padded {
+				// Some handlers compare the id as it is. With a space it would
+				// be a profile of its own to them, with stream slots of its own.
+				r.URL.RawQuery = query.Encode()
 			}
 			// Profile-path handlers use that path as the destination. In particular,
 			// large watch-history imports need not be buffered or size-limited here.
@@ -178,8 +186,8 @@ func bodySelectors(body []byte) []json.RawMessage {
 
 // BodyProfileIDs returns the profile ids in the top-level profileId/userId
 // fields of a JSON object body and leaves the body readable for the handler.
-// Like the handlers, it reads JSON whatever the Content-Type says. Bodies over
-// 1 MiB (bulk imports) are passed through unread.
+// Like the handlers, it reads JSON whatever the Content-Type says. It finds
+// nothing in bodies over 1 MiB (bulk imports).
 func BodyProfileIDs(r *http.Request) []string {
 	if r.Body == nil || r.Body == http.NoBody {
 		return nil
