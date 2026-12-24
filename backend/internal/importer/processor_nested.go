@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,17 @@ func (proc *Processor) isContentVideoPath(internalPath string) bool {
 	return !isNonContentArchivePath(normalized)
 }
 
+// contentVideos returns the playable videos among the posted files.
+func (proc *Processor) contentVideos(files []ParsedFile) []importedVideo {
+	var videos []importedVideo
+	for _, file := range files {
+		if proc.isContentVideoPath(file.Filename) {
+			videos = append(videos, importedVideo{path: file.Filename, size: file.Size})
+		}
+	}
+	return videos
+}
+
 func isNonContentArchivePath(internalPath string) bool {
 	normalized := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(internalPath)), "\\", "/")
 	base := filepath.Base(normalized)
@@ -68,17 +80,20 @@ func (proc *Processor) isRarFile(filename string) bool {
 	return nestedRarVolumePattern.MatchString(strings.TrimSpace(filename))
 }
 
-// processNestedRarArchives handles RAR files found inside another RAR archive
-func (proc *Processor) processNestedRarArchives(ctx context.Context, nestedRarContents []rarContent, rarDirPath string, sourceNzbPath string) (string, error) {
+// processNestedRarArchives handles RAR files found inside another RAR archive.
+// It returns the virtual path of the first content video and all of them, along
+// with a *brokenArchivesError if only some of several nested archives are usable.
+func (proc *Processor) processNestedRarArchives(ctx context.Context, nestedRarContents []rarContent, rarDirPath string, sourceNzbPath string) (string, []importedVideo, error) {
 	if len(nestedRarContents) == 0 {
-		return "", nil
+		return "", nil, nil
 	}
 
 	// Convert rarContent to ParsedFile format for the RAR processor
 	nestedRarFiles := make([]ParsedFile, len(nestedRarContents))
 	for i, rc := range nestedRarContents {
 		nestedRarFiles[i] = ParsedFile{
-			Filename:     rc.Filename,
+			// The whole path: archives in different folders may share their names.
+			Filename:     rc.InternalPath,
 			Size:         rc.Size,
 			Segments:     rc.Segments,
 			IsRarArchive: true,
@@ -89,8 +104,9 @@ func (proc *Processor) processNestedRarArchives(ctx context.Context, nestedRarCo
 		"parts", len(nestedRarFiles),
 		"rar_dir", rarDirPath)
 
-	// Track if we've found a video file
+	// Track the video files we find
 	var firstVideoPath string
+	var videos []importedVideo
 
 	// Analyze the nested RAR content
 	nestedContents, err := proc.rarProcessor.AnalyzeRarContentFromNzbProgressive(ctx, nestedRarFiles, func(rc rarContent) bool {
@@ -112,7 +128,7 @@ func (proc *Processor) processNestedRarArchives(ctx context.Context, nestedRarCo
 		isVideo := proc.isVideoFile(rc.Filename)
 
 		// Determine the virtual file path for this extracted file
-		virtualFilePath := filepath.Join(rarDirPath, rc.InternalPath)
+		virtualFilePath := filepath.Join(rarDirPath, rc.ArchiveSet, rc.InternalPath)
 		virtualFilePath = strings.ReplaceAll(virtualFilePath, string(filepath.Separator), "/")
 
 		// Ensure parent directory exists for nested files
@@ -143,26 +159,29 @@ func (proc *Processor) processNestedRarArchives(ctx context.Context, nestedRarCo
 			"segments", len(rc.Segments))
 
 		// If this is the first content video file, mark it.
-		if isVideo && proc.isContentVideoPath(rc.InternalPath) && firstVideoPath == "" {
-			firstVideoPath = virtualFilePath
-			proc.log.Info("First video file discovered in nested RAR - playback can start",
-				"file", rc.Filename,
-				"path", virtualFilePath,
-				"size", rc.Size)
+		if isVideo && proc.isContentVideoPath(rc.InternalPath) {
+			videos = append(videos, importedVideo{path: filepath.Join(rc.ArchiveSet, rc.InternalPath), size: rc.Size})
+			if firstVideoPath == "" {
+				firstVideoPath = virtualFilePath
+				proc.log.Info("First video file discovered in nested RAR - playback can start",
+					"file", rc.Filename,
+					"path", virtualFilePath,
+					"size", rc.Size)
+			}
 		}
 
 		return true
 	})
 
 	if err != nil {
-		return "", fmt.Errorf("failed to analyze nested RAR archive: %w", err)
+		err = fmt.Errorf("failed to analyze nested RAR archive: %w", err)
 	}
 
-	proc.log.Info("Successfully processed nested RAR archive",
+	proc.log.Info("Processed nested RAR archive",
 		"files_in_archive", len(nestedContents),
-		"video_found", firstVideoPath != "")
+		"videos_found", len(videos))
 
-	return firstVideoPath, nil
+	return firstVideoPath, videos, err
 }
 
 // separate7zFiles separates 7z files from regular files
@@ -265,7 +284,7 @@ func (proc *Processor) process7zArchiveWithDir(ctx context.Context, parsed *Pars
 		// Track if we've found the first video file for early availability
 		firstVideoFound := false
 		var firstVideoPath string
-		contentVideoCount := 0
+		var videos []importedVideo // content videos from archives
 
 		// Analyze 7z content using progressive analysis with callback
 		analysisStart := time.Now()
@@ -280,7 +299,7 @@ func (proc *Processor) process7zArchiveWithDir(ctx context.Context, parsed *Pars
 			isVideo := proc.isVideoFile(sc.Filename)
 
 			// Determine the virtual file path for this extracted file
-			virtualFilePath := filepath.Join(szDirPath, sc.InternalPath)
+			virtualFilePath := filepath.Join(szDirPath, sc.ArchiveSet, sc.InternalPath)
 			virtualFilePath = strings.ReplaceAll(virtualFilePath, string(filepath.Separator), "/")
 
 			// Ensure parent directory exists for nested files
@@ -313,7 +332,7 @@ func (proc *Processor) process7zArchiveWithDir(ctx context.Context, parsed *Pars
 			// If this is the first content video file, mark it for early playback.
 			// Samples and extras remain indexed but cannot be selected.
 			if isVideo && proc.isContentVideoPath(sc.InternalPath) {
-				contentVideoCount++
+				videos = append(videos, importedVideo{path: filepath.Join(sc.ArchiveSet, sc.InternalPath), size: sc.Size})
 				if !firstVideoFound {
 					firstVideoFound = true
 					firstVideoPath = virtualFilePath
@@ -327,12 +346,24 @@ func (proc *Processor) process7zArchiveWithDir(ctx context.Context, parsed *Pars
 			return true // Continue analyzing remaining files
 		})
 
-		if err != nil {
+		var broken *brokenArchivesError
+		if err != nil && !errors.As(err, &broken) {
 			proc.log.Error("Failed to analyze 7z archive content",
 				"archive", nzbBaseName,
 				"error", err)
 
 			return "", err
+		}
+		lacksEpisodes := false
+		if broken != nil {
+			proc.log.Warn("Some 7z archives of the release are broken",
+				"archive", nzbBaseName,
+				"error", broken)
+			lacksEpisodes, err = weighLostArchives(broken.failures, append(proc.contentVideos(regularFiles), videos...))
+			if err != nil {
+				return "", err
+			}
+			parsed.retryable = lacksEpisodes && mayPass(broken.failures)
 		}
 
 		proc.log.Info("Successfully analyzed 7z archive content",
@@ -351,10 +382,12 @@ func (proc *Processor) process7zArchiveWithDir(ctx context.Context, parsed *Pars
 			"archive", nzbBaseName,
 			"files_processed", len(szContents))
 
-		if contentVideoCount > 1 {
+		// The one episode left of a pack with a broken archive need not be the
+		// one that was asked for, so that takes a selection too.
+		if len(videos) > 1 || lacksEpisodes {
 			proc.log.Info("Returning archive directory for multi-video selection",
 				"nzb_virtual_dir", nzbVirtualDir,
-				"content_video_count", contentVideoCount)
+				"content_video_count", len(videos))
 			return nzbVirtualDir, nil
 		}
 

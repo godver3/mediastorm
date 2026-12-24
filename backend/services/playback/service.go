@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -273,6 +274,7 @@ func (s *Service) Resolve(ctx context.Context, candidate models.NZBResult) (*mod
 
 	externalUsenetEnabled := externalUsenetEnabledForCandidate(cfg, candidate)
 	downloadURLHash := shortSHA256String(downloadURL)
+	var unchecked *importer.ResolvedNZBEntry // a cached import that may lack files
 	if externalUsenetEnabled {
 		log.Printf("[playback] resolved NZB cache lookup skipped for external usenet engine downloadURLHash=%q title=%q", downloadURLHash, strings.TrimSpace(candidate.Title))
 	} else if s.nzbSystem != nil {
@@ -294,6 +296,7 @@ func (s *Service) Resolve(ctx context.Context, candidate models.NZBResult) (*mod
 				log.Printf("[playback] failed to drop broken resolved NZB entry nzbHash=%q: %v", shortHash(entry.NZBHash), delErr)
 			}
 		} else {
+			unchecked = entry
 			log.Printf("[playback] resolved NZB cache miss before fetch downloadURLHash=%q title=%q", downloadURLHash, strings.TrimSpace(candidate.Title))
 		}
 	} else {
@@ -302,6 +305,12 @@ func (s *Service) Resolve(ctx context.Context, candidate models.NZBResult) (*mod
 
 	nzbBytes, fileName, err := s.fetchNZB(ctx, downloadURL, candidate)
 	if err != nil {
+		if unchecked != nil && ctx.Err() == nil {
+			log.Printf("[playback] NZB not available, playing its older import downloadURLHash=%q storagePath=%q: %v", downloadURLHash, unchecked.StoragePath, err)
+			if res, resErr := s.buildInternalPlaybackResolution(cfg, candidate, unchecked.StoragePath, cmp.Or(strings.TrimSpace(unchecked.FileName), strings.TrimSpace(candidate.Title)), unchecked.FileSize, "healthy"); resErr == nil {
+				return res, nil
+			}
+		}
 		return nil, err
 	}
 	return s.resolveNZB(ctx, cfg, candidate, downloadURL, nzbBytes, fileName)

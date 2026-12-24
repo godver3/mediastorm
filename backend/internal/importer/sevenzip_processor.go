@@ -3,6 +3,7 @@ package importer
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -24,6 +25,8 @@ type SevenZipProcessor interface {
 	// Analyze7zContentFromNzb analyzes a 7z archive directly from NZB data
 	// without downloading. Returns an array of sevenZipContent with file metadata and segments.
 	// Only supports uncompressed (store mode) 7z archives.
+	// A release may hold several archives, for example one per episode. If only some of
+	// them can be read, the contents of those come with a *brokenArchivesError.
 	Analyze7zContentFromNzb(ctx context.Context, szFiles []ParsedFile) ([]sevenZipContent, error)
 	// Analyze7zContentFromNzbProgressive analyzes a 7z archive progressively, calling
 	// the callback for each file discovered. This allows for early playback of the first
@@ -43,6 +46,7 @@ type sevenZipContent struct {
 	AesKey       []byte                `json:"-"`                      // Derived 7z AES key; never persist the archive password
 	AesIV        []byte                `json:"-"`                      // Per-file AES-CBC IV
 	IsDirectory  bool                  `json:"is_directory,omitempty"` // Indicates if this is a directory
+	ArchiveSet   string                `json:"archive_set,omitempty"`  // Folder of the file's archive, if the release holds several
 }
 
 // sevenZipProcessor handles 7z archive analysis and content extraction
@@ -98,6 +102,32 @@ func (sp *sevenZipProcessor) Analyze7zContentFromNzb(ctx context.Context, szFile
 		return nil, NewNonRetryableError("no pool manager available", nil)
 	}
 
+	sets := withoutSamples(splitArchiveSets(szFiles, parse7zVolumeName))
+	if len(sets) == 1 {
+		files := sets[0].files
+		if err := brokenVolume(files); err != nil {
+			return nil, err
+		}
+		return trackFetches(ctx, func(ctx context.Context) ([]sevenZipContent, error) { return sp.analyze7zSet(ctx, files) })
+	}
+	sp.log.Info("Release holds several 7z archives", "archives", len(sets), "sz_files", len(szFiles))
+
+	perSet, err := analyzeArchiveSets(ctx, sets, func(ctx context.Context, set archiveSet) ([]sevenZipContent, error) {
+		contents, err := sp.analyze7zSet(ctx, set.files)
+		for i := range contents {
+			contents[i].ArchiveSet = set.name
+		}
+		return contents, err
+	})
+	var all []sevenZipContent
+	for _, contents := range perSet {
+		all = append(all, contents...)
+	}
+	return all, err
+}
+
+// analyze7zSet analyzes the volumes of one 7z archive.
+func (sp *sevenZipProcessor) analyze7zSet(ctx context.Context, szFiles []ParsedFile) ([]sevenZipContent, error) {
 	// Rename and sort 7z files
 	sortFiles := rename7zFilesAndSort(szFiles)
 	if len(sortFiles) == 0 {
@@ -106,6 +136,7 @@ func (sp *sevenZipProcessor) Analyze7zContentFromNzb(ctx context.Context, szFile
 
 	cp, err := sp.poolManager.GetPool()
 	if err != nil {
+		noteFetchError(ctx, err)
 		return nil, NewNonRetryableError("no connection pool available", err)
 	}
 
@@ -143,7 +174,8 @@ func (sp *sevenZipProcessor) Analyze7zContentFromNzbProgressive(ctx context.Cont
 	// For 7z, we parse all headers at once (they're at the end of the archive)
 	// Then call the callback for each discovered file
 	contents, err := sp.Analyze7zContentFromNzb(ctx, szFiles)
-	if err != nil {
+	var broken *brokenArchivesError
+	if err != nil && !errors.As(err, &broken) {
 		return nil, err
 	}
 
@@ -158,12 +190,12 @@ func (sp *sevenZipProcessor) Analyze7zContentFromNzbProgressive(ctx context.Cont
 				sp.log.Info("Progressive 7z analysis stopped early by callback",
 					"files_discovered", len(result),
 					"total_files", len(contents))
-				return result, nil
+				return result, err
 			}
 		}
 	}
 
-	return result, nil
+	return result, err
 }
 
 // analyze7zWithStreaming analyzes 7z archive by streaming from usenet

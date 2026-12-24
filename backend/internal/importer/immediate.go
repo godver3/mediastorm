@@ -2,6 +2,7 @@ package importer
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -215,7 +216,7 @@ func (s *Service) ProcessNZBImmediately(ctx context.Context, fileName string, nz
 func (s *Service) ProcessNZBImmediatelyWithSource(ctx context.Context, fileName string, nzbBytes []byte, source ResolvedNZBSource) (string, error) {
 	s.log.InfoContext(ctx, "Processing NZB immediately", "fileName", fileName, "size", len(nzbBytes))
 	nzbHash := resolvedNZBHash(nzbBytes)
-	if entry, ok, err := s.resolvedCache.findByNZBHash(ctx, nzbHash); err != nil {
+	if entry, ok, err := s.findResolvedNZB(ctx, nzbBytes); err != nil {
 		s.log.WarnContext(ctx, "resolved NZB cache lookup failed", "fileName", fileName, "error", err)
 	} else if ok {
 		s.log.InfoContext(ctx, "Resolved NZB cache hit", "fileName", fileName, "storagePath", entry.StoragePath)
@@ -244,18 +245,25 @@ func (s *Service) ProcessNZBImmediatelyWithSource(ctx context.Context, fileName 
 	s.log.InfoContext(ctx, "Processing NZB file immediately", "nzbPath", nzbPath)
 
 	// Process the NZB file directly
-	resultingPath, err := s.processor.ProcessNzbFile(ctx, nzbPath, "")
+	resultingPath, retryable, err := s.processor.importNzbFile(ctx, nzbPath, "")
 	if err != nil {
 		return "", fmt.Errorf("process NZB: %w", err)
 	}
 	if err := s.resolvedCache.put(ctx, nzbHash, fileName, resultingPath, source); err != nil {
 		s.log.WarnContext(ctx, "failed to persist resolved NZB cache entry", "fileName", fileName, "storagePath", resultingPath, "error", err)
 	}
+	if retryable {
+		s.log.WarnContext(ctx, "import lacks an archive that may be readable later; keeping it for a short time only", "fileName", fileName, "storagePath", resultingPath)
+		s.resolvedCache.keepUntil(nzbHash, time.Now().Add(retryImportAfter))
+	}
 
 	s.log.InfoContext(ctx, "Successfully processed NZB immediately", "resultingPath", resultingPath)
 	return resultingPath, nil
 }
 
+// FindResolvedNZBByDownloadURL returns the cached import of the NZB behind a
+// URL. An entry without true may lack files: it is only for use if the NZB,
+// which tells, cannot be fetched any more.
 func (s *Service) FindResolvedNZBByDownloadURL(ctx context.Context, downloadURL string) (*ResolvedNZBEntry, bool, error) {
 	return s.resolvedCache.findByDownloadURL(ctx, downloadURL)
 }
@@ -271,8 +279,40 @@ func (s *Service) DeleteResolvedNZB(ctx context.Context, key string) error {
 // HasResolvedNZB reports whether these NZB bytes already have a cached import
 // that ProcessNZBImmediately would reuse instead of importing.
 func (s *Service) HasResolvedNZB(ctx context.Context, nzbBytes []byte) bool {
-	_, ok, err := s.resolvedCache.findByNZBHash(ctx, resolvedNZBHash(nzbBytes))
+	_, ok, err := s.findResolvedNZB(ctx, nzbBytes)
 	return err == nil && ok
+}
+
+// findResolvedNZB returns the cached import of these NZB bytes, but not one that
+// an older importer got wrong. Its files stay, they may be playing; the next
+// import takes its place.
+func (s *Service) findResolvedNZB(ctx context.Context, nzbBytes []byte) (*ResolvedNZBEntry, bool, error) {
+	entry, ok, err := s.resolvedCache.findByNZBHash(ctx, resolvedNZBHash(nzbBytes))
+	if err != nil || !ok || !entry.predatesArchiveSets() {
+		return entry, ok, err
+	}
+	if !lacksArchives(nzbBytes, s.resolvedCache.fileSize(*entry)) && !s.resolvedCache.hasWrongLength(*entry) {
+		s.resolvedCache.confirm(entry.Key)
+		return entry, true, nil
+	}
+	s.log.InfoContext(ctx, "Not reusing an import that an older importer got wrong", "title", entry.Title, "storagePath", entry.StoragePath)
+	return nil, false, nil
+}
+
+// lacksArchives reports whether an import by an importer that knew only one
+// archive per release may lack some: the names in the NZB show several, or, if
+// they hide it, the import is one file much smaller than the archives.
+func lacksArchives(nzbBytes []byte, importedFileSize int64) bool {
+	normalized, _ := normalizeNzbSubjects(nzbBytes)
+	n, err := nzbparser.Parse(bytes.NewReader(normalized))
+	if err != nil {
+		return false
+	}
+	sets := archivesByName(n.Files)
+	if len(sets) != 1 {
+		return len(sets) > 1
+	}
+	return importedFileSize > 0 && importedFileSize*10 < totalSize(sets[0].files)*6
 }
 
 // ForgetResolvedNZB drops the cached import for these NZB bytes, including its

@@ -79,7 +79,7 @@ func NewUsenetFileSystem(ctx context.Context, cp usenetpool.Pool, files []Parsed
 
 	return &UsenetFileSystem{
 		ctx:            ctx,
-		cp:             cp,
+		cp:             trackedPool{Pool: cp, ctx: ctx},
 		files:          copiedFiles,
 		maxWorkers:     maxWorkers,
 		maxCacheSizeMB: maxCacheSizeMB,

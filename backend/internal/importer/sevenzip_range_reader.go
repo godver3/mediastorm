@@ -99,7 +99,7 @@ func newMultiPart7zReader(
 
 	return &multiPart7zReader{
 		ctx:         ctx,
-		cp:          cp,
+		cp:          trackedPool{Pool: cp, ctx: ctx},
 		sortFiles:   copied,
 		partOffsets: offsets,
 		totalSize:   total,

@@ -47,6 +47,7 @@ func (p *Parser) parseFileWithContext(ctx context.Context, file nzbparser.NzbFil
 		firstPartSize int64
 		lastPartSize  int64
 		lastPartErr   error
+		unnamed       bool
 	)
 	usePool := p.poolManager != nil && p.poolManager.HasPool()
 	// needLast is true exactly when normalization will run, i.e. there are enough
@@ -97,6 +98,7 @@ func (p *Parser) parseFileWithContext(ctx context.Context, file nzbparser.NzbFil
 			// filename comes from the (now-repaired) subject and the uniform body
 			// size is recovered from another segment during normalization below.
 			wg.Wait()
+			unnamed = !isRecovery && !isArticleGone(firstErr)
 			p.log.Warn("first segment yEnc header unavailable; will recover sizing from other segments",
 				"filename", file.Filename, "recovery", isRecovery, "error", firstErr)
 		} else {
@@ -244,6 +246,7 @@ func (p *Parser) parseFileWithContext(ctx context.Context, file nzbparser.NzbFil
 		Encryption:   enc,
 		Password:     password,
 		Salt:         salt,
+		unnamed:      unnamed,
 	}
 
 	return parsedFile, nil
