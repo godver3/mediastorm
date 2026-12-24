@@ -44,6 +44,14 @@ type scanFileCandidate struct {
 	path         string
 	relativePath string
 	sizeBytes    int64
+	// NZB files (nzb.go): the title they stand for, and the name to list an
+	// episode of a season pack under.
+	detected *detectedTitle
+	fileName string
+	manual   *models.LocalMediaItem // a match made by hand that a new item takes over
+	keep     bool                   // list the existing item as it is
+	// inSubfolder is set for an NZB file that is not directly in a root.
+	inSubfolder bool
 }
 
 type Service struct {
@@ -62,6 +70,8 @@ type Service struct {
 	// failedMatches are, by library, the items whose lookup failed while the provider was offline.
 	failedMatches map[string][]string
 	matchMu       sync.Mutex // held while an item's match is changed
+	// nzbContents keeps, by library and path, what the last scan read.
+	nzbContents map[string]map[string]readNZB
 }
 
 type scanMetadataCache struct {

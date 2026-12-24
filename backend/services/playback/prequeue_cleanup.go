@@ -221,6 +221,7 @@ func (e *PrequeueEntry) ToResponse() *PrequeueStatusResponse {
 		ProgressCurrentMax:       e.ProgressCurrentMax,
 		ProgressTotal:            e.ProgressTotal,
 		StreamPath:               e.StreamPath,
+		LibraryCopy:              e.LibraryCopy,
 		ServiceType:              serviceType,
 		DebridProvider:           debridProvider,
 		FileSize:                 e.FileSize,

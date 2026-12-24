@@ -34,7 +34,7 @@ func TestCollectVideoFilesFollowsSymlinks(t *testing.T) {
 	rootLink := filepath.Join(base, "christmas_movies")
 	must(t, os.Symlink(lib, rootLink))
 
-	files, err := collectVideoFiles(rootLink)
+	files, _, err := collectLibraryFiles(rootLink)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestCollectVideoFilesFailsWhenEveryVideoLinkIsDangling(t *testing.T) {
 	must(t, os.Symlink("/nonexistent/Krampus (2015).mkv", filepath.Join(lib, "Krampus (2015).mkv")))
 	must(t, os.WriteFile(filepath.Join(lib, "notes.txt"), []byte("x"), 0o644))
 
-	files, err := collectVideoFiles(lib)
+	files, _, err := collectLibraryFiles(lib)
 	if err == nil {
 		t.Fatalf("expected an error, got files %v", files)
 	}
@@ -68,11 +68,11 @@ func TestCollectVideoFilesEmptyOrNonVideoDanglingLinksAreNotErrors(t *testing.T)
 	lib := t.TempDir()
 	// A dead poster link and no videos is an empty library, not a missing mount.
 	must(t, os.Symlink("/nonexistent/poster.jpg", filepath.Join(lib, "poster.jpg")))
-	files, err := collectVideoFiles(lib)
+	files, _, err := collectLibraryFiles(lib)
 	if err != nil || len(files) != 0 {
-		t.Fatalf("collectVideoFiles = %v, %v; want no files and no error", files, err)
+		t.Fatalf("collectLibraryFiles = %v, %v; want no files and no error", files, err)
 	}
-	if files, err := collectVideoFiles(t.TempDir()); err != nil || len(files) != 0 {
+	if files, _, err := collectLibraryFiles(t.TempDir()); err != nil || len(files) != 0 {
 		t.Fatalf("empty root = %v, %v", files, err)
 	}
 }
@@ -88,7 +88,7 @@ func TestCollectVideoFilesFailsWhenOnlyFolderIsUnreadable(t *testing.T) {
 	must(t, os.Chmod(locked, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
-	if files, err := collectVideoFiles(lib); err == nil {
+	if files, _, err := collectLibraryFiles(lib); err == nil {
 		t.Fatalf("expected an error, got files %v", files)
 	}
 }

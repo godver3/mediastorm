@@ -304,7 +304,14 @@ func (s *Service) Resolve(ctx context.Context, candidate models.NZBResult) (*mod
 	if err != nil {
 		return nil, err
 	}
+	return s.resolveNZB(ctx, cfg, candidate, downloadURL, nzbBytes, fileName)
+}
 
+// resolveNZB imports an NZB (or hands it to the external usenet engine) and
+// returns its streaming path. downloadURL is empty for one no indexer served.
+func (s *Service) resolveNZB(ctx context.Context, cfg config.Settings, candidate models.NZBResult, downloadURL string, nzbBytes []byte, fileName string) (*models.PlaybackResolution, error) {
+	externalUsenetEnabled := externalUsenetEnabledForCandidate(cfg, candidate)
+	downloadURLHash := shortSHA256String(downloadURL)
 	nzbHash := shortSHA256Bytes(nzbBytes)
 	log.Printf("[playback] nzb fetched size=%d fileName=%q downloadURLHash=%q nzbHash=%q externalUsenet=%t", len(nzbBytes), fileName, downloadURLHash, nzbHash, externalUsenetEnabled)
 

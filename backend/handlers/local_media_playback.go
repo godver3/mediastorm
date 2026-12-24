@@ -33,7 +33,7 @@ func (h *LocalMediaHandler) GetPlayback(w http.ResponseWriter, r *http.Request) 
 
 	profileID := strings.TrimSpace(r.URL.Query().Get("profileId"))
 	profileName := strings.TrimSpace(r.URL.Query().Get("profileName"))
-	if profileID != "" {
+	if profileID != "" && !auth.IsMaster(r) { // a master may act for any profile
 		accountID := auth.GetAccountID(r)
 		if accountID == "" || h.usersSvc == nil || !h.usersSvc.BelongsToAccount(profileID, accountID) {
 			http.Error(w, "profile not found", http.StatusNotFound)
@@ -81,22 +81,14 @@ func (h *LocalMediaHandler) GetPlayback(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	probe, err := h.service.ProbeItemForPlayback(r.Context(), item)
+	streamPath, probe, err := h.playbackSource(r.Context(), profileID, item)
 	if err != nil {
 		log.Printf("[localmedia] playback probe failed item=%s file=%q err=%v", item.ID, item.FilePath, err)
-		switch {
-		case errors.Is(err, localmedia.ErrLocalMediaNotPlayable):
-			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
-		case errors.Is(err, localmedia.ErrItemNotFound), errors.Is(err, localmedia.ErrLibraryNotFound):
-			http.Error(w, "local media item not found", http.StatusNotFound)
-		default:
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
+		writePlaybackSourceError(w, err)
 		return
 	}
 	item.Probe = probe
 
-	streamPath := localmedia.BuildStreamPath(*item)
 	query := url.Values{}
 	query.Set("path", streamPath)
 	query.Set("transmux", "0")
@@ -315,13 +307,19 @@ type LibraryCopy struct {
 	Name        string
 	LibraryName string
 	SizeBytes   int64
+	// Version names the file and its state: a replaced file has another one.
+	Version string
+	// Resolve, set for an NZB file, makes its release streamable: StreamPath
+	// alone does not play.
+	Resolve func(ctx context.Context) (*models.PlaybackResolution, error)
 }
 
 // FindLibraryCopy returns the profile's copy of a catalog title (or episode)
 // in a local library, nil when it has none. Libraries the profile may not
 // open and titles above a kids profile's rating cap do not count, as in the
 // library listings. Plex and Jellyfin libraries are not included: they play
-// through their own server. Of several files the largest counts. Without a
+// through their own server. Of several files the largest counts, an NZB
+// file only when there is no video file. Without a
 // request (a scheduled pre-warm) the profile's own account decides.
 func (h *LocalMediaHandler) FindLibraryCopy(r *http.Request, profileID string, q LibraryCopyQuery) (*LibraryCopy, error) {
 	if h == nil || h.service == nil {
@@ -371,5 +369,17 @@ func (h *LocalMediaHandler) FindLibraryCopy(r *http.Request, profileID string, q
 	if name == "" {
 		name = filepath.Base(best.Item.FilePath)
 	}
-	return &LibraryCopy{ItemID: best.Item.ID, StreamPath: localmedia.BuildStreamPath(best.Item), Name: name, LibraryName: best.LibraryName, SizeBytes: best.Item.SizeBytes}, nil
+	found := &LibraryCopy{ItemID: best.Item.ID, StreamPath: localmedia.BuildStreamPath(best.Item), Name: name, LibraryName: best.LibraryName, SizeBytes: best.Item.SizeBytes}
+	found.Version = libraryCopyVersion(best.Item)
+	if localmedia.IsNZBFile(best.Item.FilePath) {
+		itemID := best.Item.ID
+		found.Resolve = func(ctx context.Context) (*models.PlaybackResolution, error) {
+			item, err := h.service.GetItem(ctx, itemID) // checks that it is still in its library
+			if err != nil {
+				return nil, err
+			}
+			return h.resolveNZBItem(ctx, profileID, *item, q)
+		}
+	}
+	return found, nil
 }

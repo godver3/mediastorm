@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,7 +85,31 @@ func (s *Service) FindLibraryCopies(ctx context.Context, query models.LocalMedia
 	if !show {
 		return s.titleFiles(ctx, query, 0, 0)
 	}
-	exact, err := s.titleFiles(ctx, query, season, episode)
+	// An NZB file must not keep a video from being found.
+	hasNZB := false
+	videos, err := findEpisodeCopies(func(season, episode int) ([]LibraryCopy, error) {
+		files, err := s.titleFiles(ctx, query, season, episode)
+		return slices.DeleteFunc(files, func(c LibraryCopy) bool {
+			isNZB := IsNZBFile(c.Item.FilePath)
+			hasNZB = hasNZB || isNZB
+			return isNZB
+		}), err
+	}, season, episode, absolute)
+	if err != nil || !hasNZB {
+		return videos, err
+	}
+	all, err := findEpisodeCopies(func(season, episode int) ([]LibraryCopy, error) { return s.titleFiles(ctx, query, season, episode) }, season, episode, absolute)
+	if err != nil || len(videos) == 0 {
+		return all, err
+	}
+	// The NZB files as well: a video may be in a library the profile must not use.
+	return append(videos, slices.DeleteFunc(all, func(c LibraryCopy) bool { return !IsNZBFile(c.Item.FilePath) })...), nil
+}
+
+// findEpisodeCopies is FindLibraryCopies for an episode. files lists the
+// title's files, of one episode or, for 0, all.
+func findEpisodeCopies(files func(season, episode int) ([]LibraryCopy, error), season, episode, absolute int) ([]LibraryCopy, error) {
+	exact, err := files(season, episode)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +136,7 @@ func (s *Service) FindLibraryCopies(ctx context.Context, query models.LocalMedia
 		if !check {
 			return exact, nil
 		}
-		if candidates, err = s.titleFiles(ctx, query, 0, 0); err != nil {
+		if candidates, err = files(0, 0); err != nil {
 			return nil, err
 		}
 		loaded = true
@@ -124,7 +149,7 @@ func (s *Service) FindLibraryCopies(ctx context.Context, query models.LocalMedia
 		}
 	}
 	if !loaded {
-		if candidates, err = s.titleFiles(ctx, query, 0, 0); err != nil {
+		if candidates, err = files(0, 0); err != nil {
 			return nil, err
 		}
 	}

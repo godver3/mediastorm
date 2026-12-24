@@ -300,7 +300,7 @@ func newWatchedFolders(watcher *fsnotify.Watcher, roots []string) *watchedFolder
 // the library.
 func (w *watchedFolders) handle(event fsnotify.Event) folderChange {
 	path := filepath.Clean(event.Name)
-	isMedia := isVideoFile(path)
+	isMedia := isVideoFile(path) || IsNZBFile(path)
 	switch {
 	case event.Has(fsnotify.Create):
 		if info, err := os.Stat(path); err == nil && info.IsDir() {
@@ -401,7 +401,7 @@ func (w *watchedFolders) checkRoot(root string) folderChange {
 }
 
 // add watches a folder and those below it, and reports whether there are
-// video files in them. A folder that links make part of the library under
+// video or NZB files in them. A folder that links make part of the library under
 // several paths is watched under the path it has in its own root.
 func (w *watchedFolders) add(folder string) (hasMedia bool) {
 	if _, isRoot := w.roots[folder]; !isRoot {
@@ -451,7 +451,7 @@ func (w *watchedFolders) add(folder string) (hasMedia bool) {
 				walk(path)
 				continue
 			}
-			hasMedia = hasMedia || isVideoFile(path)
+			hasMedia = hasMedia || isVideoFile(path) || IsNZBFile(path)
 		}
 	}
 	walk(folder)

@@ -62,7 +62,29 @@ func (s *Service) resolveUsenetBatch(ctx context.Context, candidate models.NZBRe
 // resolveUsenetEpisode resolves one episode, waiting for a queued external
 // engine job to finish when necessary.
 func (s *Service) resolveUsenetEpisode(ctx context.Context, candidate models.NZBResult) (*models.PlaybackResolution, error) {
-	resolution, err := s.Resolve(ctx, candidate)
+	return s.resolveWhenQueued(ctx, func() (*models.PlaybackResolution, error) { return s.Resolve(ctx, candidate) })
+}
+
+// ResolveNZBFile resolves an NZB the server has as a file, like Resolve does
+// one from an indexer, and waits for an external engine to finish it.
+func (s *Service) ResolveNZBFile(ctx context.Context, candidate models.NZBResult, fileName string, nzbBytes []byte) (*models.PlaybackResolution, error) {
+	if s.demo != nil {
+		return nil, fmt.Errorf("demo mode only plays demo catalog sources")
+	}
+	cfg, err := s.cfg.Load()
+	if err != nil {
+		return nil, fmt.Errorf("load settings: %w", err)
+	}
+	log.Printf("[playback] resolving NZB file %q", fileName)
+	return s.resolveWhenQueued(ctx, func() (*models.PlaybackResolution, error) {
+		return s.resolveNZB(ctx, cfg, candidate, "", nzbBytes, ensureNZBExtension(fileName))
+	})
+}
+
+// resolveWhenQueued resolves once more after the external engine job the first
+// resolve queued has finished.
+func (s *Service) resolveWhenQueued(ctx context.Context, resolve func() (*models.PlaybackResolution, error)) (*models.PlaybackResolution, error) {
+	resolution, err := resolve()
 	if err != nil {
 		return nil, err
 	}
@@ -73,15 +95,17 @@ func (s *Service) resolveUsenetEpisode(ctx context.Context, candidate models.NZB
 		return nil, fmt.Errorf("usenet resolve returned no stream path")
 	}
 	if err := s.waitForQueueItem(ctx, resolution.QueueID); err != nil {
+		s.AbandonQueuedJob(resolution.QueueID) // nobody waits for it any more
 		return nil, err
 	}
 	// Queue completion selects a file for the request that submitted the job;
 	// resolve again so this episode picks its own file from the release.
-	resolution, err = s.Resolve(ctx, candidate)
+	resolution, err = resolve()
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(resolution.WebDAVPath) == "" {
+		s.AbandonQueuedJob(resolution.QueueID)
 		return nil, fmt.Errorf("usenet release still processing after queue item %d completed", resolution.QueueID)
 	}
 	return resolution, nil

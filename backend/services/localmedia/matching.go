@@ -103,14 +103,23 @@ func normalizeLibraryFilterTerms(terms []string) []string {
 	return normalized
 }
 
-func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrary, filePath, relativePath string, detected detectedTitle, metadataCache *scanMetadataCache, scanID string, existing models.LocalMediaItem, hasExisting bool) (models.LocalMediaItem, bool, error) {
+func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrary, candidate scanFileCandidate, detected detectedTitle, metadataCache *scanMetadataCache, scanID string, existing models.LocalMediaItem, hasExisting bool) (models.LocalMediaItem, bool, error) {
+	filePath, relativePath := candidate.path, candidate.relativePath
+	fileName := candidate.fileName
+	if fileName == "" {
+		fileName = filepath.Base(filePath)
+	}
 	info, err := os.Stat(filePath)
 	if err != nil {
 		return models.LocalMediaItem{}, false, err
 	}
+	size, isNZB := info.Size(), IsNZBFile(filePath)
+	if isNZB {
+		size = candidate.sizeBytes // of the release it stands for
+	}
 	modifiedAt := info.ModTime().UTC()
 	now := time.Now().UTC()
-	if hasExisting && canReuseLocalMediaItem(existing, filePath, info.Size(), modifiedAt) {
+	if hasExisting && (candidate.keep || canReuseLocalMediaItem(existing, filePath, size, modifiedAt)) {
 		s.rematchReusedItemByExternalIDs(ctx, library, detected, metadataCache, &existing)
 		s.retryUnsureMatch(ctx, library, detected, metadataCache, &existing)
 		// Season and episode follow the current detection on unchanged files too, so a
@@ -119,7 +128,7 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 			existing.SeasonNumber = detected.season
 			existing.EpisodeNumber = detected.episode
 		}
-		if existing.Probe == nil || existing.Probe.Version < localMediaProbeVersion {
+		if !isNZB && (existing.Probe == nil || existing.Probe.Version < localMediaProbeVersion) {
 			// Probed before fields were added (interlaced): probe again, keep the rest.
 			if probe, err := s.probeLocalFileWithError(ctx, filePath, info.Size()); err == nil {
 				existing.Probe = probe
@@ -133,7 +142,7 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 			}
 		}
 		existing.FilePath = filePath
-		existing.FileName = filepath.Base(filePath)
+		existing.FileName = fileName
 		existing.IsMissing = false
 		existing.MissingSince = nil
 		existing.LastSeenScanID = scanID
@@ -145,18 +154,28 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 	match := localMediaMatch{
 		status: models.LocalMediaMatchStatusUnmatched,
 	}
-	keepManual := hasExisting && chosenByHand(existing)
-	if !keepManual && library.Type != models.LocalMediaLibraryTypeOther && s.metadata != nil && detected.title != "" {
+	manual := candidate.manual
+	if hasExisting {
+		manual = nil
+		if chosenByHand(existing) {
+			manual = &existing
+		}
+	}
+	if manual == nil && library.Type != models.LocalMediaLibraryTypeOther && s.metadata != nil && detected.title != "" {
 		match = s.matchMetadata(ctx, library.Type, detected, metadataCache)
 	}
 
-	probe := s.probeLocalFile(ctx, filePath, info.Size())
+	// What an NZB's release holds shows only once it plays.
+	var probe *models.LocalMediaProbe
+	if !isNZB {
+		probe = s.probeLocalFile(ctx, filePath, size)
+	}
 	item := models.LocalMediaItem{
 		ID:               uuid.NewString(),
 		LibraryID:        library.ID,
 		RelativePath:     relativePath,
 		FilePath:         filePath,
-		FileName:         filepath.Base(filePath),
+		FileName:         fileName,
 		LibraryType:      library.Type,
 		DetectedTitle:    detected.title,
 		DetectedYear:     detected.year,
@@ -172,7 +191,7 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 		MissingSince:     nil,
 		Metadata:         match.metadata,
 		Probe:            probe,
-		SizeBytes:        info.Size(),
+		SizeBytes:        size,
 		LastScannedAt:    &now,
 		LastSeenScanID:   scanID,
 		CreatedAt:        now,
@@ -182,9 +201,9 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 		item.ID = existing.ID
 		item.CreatedAt = existing.CreatedAt
 	}
-	if keepManual {
+	if manual != nil {
 		// A changed file at the same path keeps the title an admin chose.
-		keepMatch(&item, existing)
+		keepMatch(&item, *manual)
 	} else {
 		s.noteMatchTried(library.ID, item.ID, match)
 	}
@@ -265,7 +284,7 @@ func (s *Service) detectTitlesForFiles(filePaths []string, libraryType models.Lo
 
 	fileNames := make([]string, 0, len(filePaths))
 	for _, filePath := range filePaths {
-		fileNames = append(fileNames, filepath.Base(filePath))
+		fileNames = append(fileNames, detectionName(filePath))
 	}
 
 	parsedByName := make(map[string]*parsett.ParsedTitle, len(fileNames))
@@ -291,7 +310,7 @@ func (s *Service) detectTitlesForFiles(filePaths []string, libraryType models.Lo
 	}
 
 	for _, filePath := range filePaths {
-		fileName := filepath.Base(filePath)
+		fileName := detectionName(filePath)
 		parsed := parsedByName[fileName]
 		detected := detectTitle(libraryType, fileName, parsed)
 		applyFolderExternalIDs(&detected, filePath)
@@ -307,6 +326,10 @@ type detectedTitle struct {
 	year    int
 	season  int
 	episode int
+	// namesEpisode is set when the name has an episode, numbered 0 or not, and
+	// seasons are all it names.
+	namesEpisode bool
+	seasons      []int
 	// seasonFiles are the episodes of the season that lie with the file.
 	seasonFiles []int
 	imdbID      string

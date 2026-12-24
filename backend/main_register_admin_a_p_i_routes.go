@@ -130,6 +130,7 @@ func (app *serverApp) registerAdminAPIRoutes() {
 	app.r.HandleFunc("/admin/api/library/libraries/{libraryID}/items", app.adminUIHandler.RequireAuth(app.adminUIHandler.ListLocalMediaItems)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/library/libraries/{libraryID}/groups", app.adminUIHandler.RequireAuth(app.adminUIHandler.ListLocalMediaGroups)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/library/items/{itemID}/artwork/{kind}", app.adminUIHandler.RequireAuth(app.adminUIHandler.GetRemoteMediaArtwork)).Methods(http.MethodGet)
+	app.r.HandleFunc("/admin/api/library/items/{itemID}/playback", app.adminUIHandler.RequireAuth(app.localMediaHandler.GetPlayback)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/library/search", app.adminUIHandler.RequireAuth(app.adminUIHandler.SearchLocalMediaMetadata)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/library/fs", app.adminUIHandler.RequireAuth(app.adminUIHandler.BrowseLocalMediaDirectories)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/library/remote/discover", app.adminUIHandler.RequireMasterAuth(app.adminUIHandler.DiscoverRemoteMediaLibraries)).Methods(http.MethodGet)

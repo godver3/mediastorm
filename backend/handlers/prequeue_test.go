@@ -2471,6 +2471,7 @@ func TestAdoptMigrationReplacesPrequeueStream(t *testing.T) {
 	store.Update(entry.ID, func(e *playback.PrequeueEntry) {
 		e.Status = playback.PrequeueStatusReady
 		e.StreamPath = "/downloads/old/title.mkv"
+		e.LibraryItem, e.LibraryCopy = "item|1", true
 		e.HLSSessionID = "old-hls"
 		e.HLSPlaylistURL = "/video/hls/old/stream.m3u8"
 		e.HasDolbyVision = true
@@ -2528,6 +2529,9 @@ func TestAdoptMigrationReplacesPrequeueStream(t *testing.T) {
 	}
 	if !workerCancelled {
 		t.Fatal("active prequeue worker was not cancelled before adopting migration")
+	}
+	if e, _ := store.Get(entry.ID); e.LibraryItem != "" || e.LibraryCopy {
+		t.Errorf("the adopted stream still counts as the library's copy: %q", e.LibraryItem)
 	}
 
 	var resp playback.PrequeueStatusResponse

@@ -277,6 +277,7 @@ func (app *serverApp) initPrequeueAndRecordings() {
 	app.localMediaHandler.SetMetadataLanguageProviders(app.metadataService, app.cfgManager, app.userSettingsService)
 	app.localMediaHandler.SetRemoteMediaService(app.remoteMediaService)
 	app.localMediaHandler.SetLibraryAccessService(app.libraryAccessService)
+	app.localMediaHandler.SetNZBFiles(app.playbackService, app.videoHandler)
 	// Catalog titles a local library has play from there ("Library copy").
 	app.prequeueHandler.SetLibraryCopies(app.localMediaHandler.FindLibraryCopy)
 	app.userSettingsHandler.LocalMedia = app.localMediaService

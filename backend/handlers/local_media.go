@@ -46,6 +46,8 @@ type LocalMediaHandler struct {
 	userSettings userSettingsProvider
 	remote       *remotemedia.Service
 	access       *libraryaccess.Service
+	nzbResolver  NZBFileResolver
+	nzbProber    VideoFullProber
 }
 
 func (h *LocalMediaHandler) SetRemoteMediaService(service *remotemedia.Service) { h.remote = service }
@@ -97,11 +99,10 @@ func (h *LocalMediaHandler) ListLibraries(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if h.access != nil {
-		accountID, profileID, ok := h.librarySubject(w, r)
+		accountID, profileID, isMaster, ok := h.librarySubject(w, r)
 		if !ok {
 			return
 		}
-		isMaster := auth.IsMaster(r)
 		filtered := libraries[:0]
 		for _, library := range libraries {
 			allowed, accessErr := h.access.CanAccess(r.Context(), library.ID, accountID, profileID, isMaster)
@@ -119,31 +120,42 @@ func (h *LocalMediaHandler) ListLibraries(w http.ResponseWriter, r *http.Request
 	_ = json.NewEncoder(w).Encode(libraries)
 }
 
-func (h *LocalMediaHandler) librarySubject(w http.ResponseWriter, r *http.Request) (accountID, profileID string, ok bool) {
+// librarySubject tells for whom libraries are asked. A master may act for any
+// profile, but one of another account sees only what that account may see.
+func (h *LocalMediaHandler) librarySubject(w http.ResponseWriter, r *http.Request) (accountID, profileID string, isMaster, ok bool) {
 	accountID = auth.GetAccountID(r)
+	isMaster = auth.IsMaster(r)
 	profileID = strings.TrimSpace(r.URL.Query().Get("profileId"))
 	if profileID == "" {
 		profileID = strings.TrimSpace(r.URL.Query().Get("userId"))
 	}
 	if profileID == "" {
-		return accountID, profileID, true
+		return accountID, profileID, isMaster, true
+	}
+	if isMaster {
+		if h.usersSvc != nil {
+			if user, found := h.usersSvc.Get(profileID); found && user.AccountID != "" && user.AccountID != accountID {
+				return user.AccountID, profileID, false, true
+			}
+		}
+		return accountID, profileID, true, true
 	}
 	if accountID == "" || h.usersSvc == nil || !h.usersSvc.BelongsToAccount(profileID, accountID) {
 		http.Error(w, "library not found", http.StatusNotFound)
-		return "", "", false
+		return "", "", false, false
 	}
-	return accountID, profileID, true
+	return accountID, profileID, false, true
 }
 
 func (h *LocalMediaHandler) requireLibraryAccess(w http.ResponseWriter, r *http.Request, libraryID string) bool {
 	if h.access == nil {
 		return true
 	}
-	accountID, profileID, ok := h.librarySubject(w, r)
+	accountID, profileID, isMaster, ok := h.librarySubject(w, r)
 	if !ok {
 		return false
 	}
-	allowed, err := h.access.CanAccess(r.Context(), libraryID, accountID, profileID, auth.IsMaster(r))
+	allowed, err := h.access.CanAccess(r.Context(), libraryID, accountID, profileID, isMaster)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return false
@@ -361,11 +373,10 @@ func (h *LocalMediaHandler) FindMatches(w http.ResponseWriter, r *http.Request) 
 		matches = append(matches, remoteMatches...)
 	}
 	if h.access != nil {
-		accountID, profileID, ok := h.librarySubject(w, r)
+		accountID, profileID, isMaster, ok := h.librarySubject(w, r)
 		if !ok {
 			return
 		}
-		isMaster := auth.IsMaster(r)
 		filtered := matches[:0]
 		for _, match := range matches {
 			allowed, accessErr := h.access.CanAccess(r.Context(), match.LibraryID, accountID, profileID, isMaster)

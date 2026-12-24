@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -204,9 +205,11 @@ func detectTitle(libraryType models.LocalMediaLibraryType, fileName string, pars
 		}
 		if len(parsed.Seasons) > 0 {
 			result.season = normalizeDetectedSeason(parsed.Seasons[0])
+			result.seasons = parsed.Seasons
 		}
 		if len(parsed.Episodes) > 0 {
 			result.episode = normalizeDetectedEpisode(parsed.Episodes[0])
+			result.namesEpisode = true
 		}
 		if result.title != "" {
 			return result
@@ -225,6 +228,7 @@ func detectTitle(libraryType models.LocalMediaLibraryType, fileName string, pars
 		episode, _ := strconv.Atoi(matches[2])
 		result.season = normalizeDetectedSeason(season)
 		result.episode = normalizeDetectedEpisode(episode)
+		result.namesEpisode = true
 		name = name[:loc[0]]
 	} else if loc := xPattern.FindStringIndex(name); loc != nil {
 		matches := xPattern.FindStringSubmatch(name)
@@ -232,6 +236,7 @@ func detectTitle(libraryType models.LocalMediaLibraryType, fileName string, pars
 		episode, _ := strconv.Atoi(matches[2])
 		result.season = normalizeDetectedSeason(season)
 		result.episode = normalizeDetectedEpisode(episode)
+		result.namesEpisode = true
 		name = name[:loc[0]]
 	}
 
@@ -325,8 +330,10 @@ func applyFolderSeason(detected *detectedTitle, libraryType models.LocalMediaLib
 	}
 }
 
-func collectVideoFiles(root string) ([]scanFileCandidate, error) {
-	var files []scanFileCandidate
+var errNoReadableVideos = errors.New("no readable video files")
+
+// collectLibraryFiles lists the video files and the NZB files under a root.
+func collectLibraryFiles(root string) (files, nzbs []scanFileCandidate, err error) {
 	// filepath.WalkDir never follows symlinks: a symlinked library root or a
 	// symlinked folder inside it would be skipped, and a symlinked file would
 	// report the link's size. Follow links, guarding against cycles.
@@ -366,6 +373,7 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 			path := filepath.Join(dir, rel)
 			relativePath := filepath.Join(relBase, rel)
 			var size int64
+			regular := d.Type().IsRegular()
 			if d.Type()&os.ModeSymlink != 0 {
 				target, statErr := os.Stat(path)
 				if statErr != nil {
@@ -385,13 +393,19 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 					}
 					return nil
 				}
-				size = target.Size()
+				size, regular = target.Size(), target.Mode().IsRegular()
 			} else {
 				info, infoErr := d.Info()
 				if infoErr != nil {
 					return nil
 				}
 				size = info.Size()
+			}
+			if IsNZBFile(path) {
+				if regular && !strings.HasPrefix(d.Name(), ".") {
+					nzbs = append(nzbs, scanFileCandidate{path: path, relativePath: relativePath, inSubfolder: filepath.Dir(relativePath) != "."})
+				}
+				return nil
 			}
 			if !isVideoFile(path) {
 				otherFiles++
@@ -405,7 +419,7 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 			return nil
 		})
 	}
-	err := walk(root, "")
+	err = walk(root, "")
 	if brokenLinks > 0 || walkErrors > 0 || (len(files) == 0 && otherFiles > 0) {
 		log.Printf("[localmedia] walk root=%q videos=%d non_video_files=%d unreadable_symlinks=%d unreadable_video_symlinks=%d walk_errors=%d first_unreadable_symlink=%q first_walk_error=%q",
 			root, len(files), otherFiles, brokenLinks, brokenVideoLinks, walkErrors, brokenSample, errorSample)
@@ -415,8 +429,8 @@ func collectVideoFiles(root string) ([]scanFileCandidate, error) {
 	// the scan rather than report an empty root, which would delete every
 	// item in the library until the source comes back.
 	if err == nil && len(files) == 0 && (brokenVideoLinks > 0 || walkErrors > 0) {
-		err = fmt.Errorf("no readable video files under %s (%d unreadable video symlinks, %d unreadable paths); is the media mounted?",
-			root, brokenVideoLinks, walkErrors)
+		err = fmt.Errorf("%w under %s (%d unreadable video symlinks, %d unreadable paths); is the media mounted?",
+			errNoReadableVideos, root, brokenVideoLinks, walkErrors)
 	}
-	return files, err
+	return files, nzbs, err
 }

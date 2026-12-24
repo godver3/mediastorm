@@ -95,7 +95,7 @@ func (p *Provider) GetDirectURL(ctx context.Context, path string) (string, error
 	}
 
 	filePath := strings.TrimSpace(item.FilePath)
-	if filePath == "" {
+	if filePath == "" || IsNZBFile(filePath) {
 		return "", streaming.ErrNotFound
 	}
 	return filePath, nil
@@ -123,7 +123,7 @@ func (p *Provider) Stream(ctx context.Context, req streaming.Request) (*streamin
 	}
 
 	filePath := strings.TrimSpace(item.FilePath)
-	if filePath == "" {
+	if filePath == "" || IsNZBFile(filePath) {
 		return nil, streaming.ErrNotFound
 	}
 

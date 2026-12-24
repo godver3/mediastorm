@@ -1021,7 +1021,7 @@ func TestBuildItemReusedEpisodeTakesDetectedSeason(t *testing.T) {
 	library := models.LocalMediaLibrary{ID: "lib", Type: models.LocalMediaLibraryTypeShow, RootPath: root}
 	detected := detectedTitle{title: "Shadows House", episode: 1}
 	applyFolderSeason(&detected, library.Type, filePath)
-	item, reused, err := (&Service{}).buildItem(context.Background(), library, filePath, "Shadows House/Season 01/x.mkv", detected, nil, "scan2", existing, true)
+	item, reused, err := (&Service{}).buildItem(context.Background(), library, scanFileCandidate{path: filePath, relativePath: "Shadows House/Season 01/x.mkv"}, detected, nil, "scan2", existing, true)
 	if err != nil {
 		t.Fatal(err)
 	}

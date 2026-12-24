@@ -97,6 +97,10 @@ func TestWatchScansAfterChanges(t *testing.T) {
 
 	writeTestFile(t, filepath.Join(root, "A (2020).mkv"))
 	waitForItems(t, repo, "new file", "A (2020).mkv")
+	writeTestNZB(t, filepath.Join(root, "Quiet.River.2023.nzb"), "a.rar")
+	waitForItems(t, repo, "new NZB", "A (2020).mkv", "Quiet.River.2023.nzb")
+	must(t, os.Remove(filepath.Join(root, "Quiet.River.2023.nzb")))
+	waitForItems(t, repo, "deleted NZB", "A (2020).mkv")
 	writeTestFile(t, filepath.Join(root, "new", "deep", "B (2020).mkv"))
 	waitForItems(t, repo, "new folders", "A (2020).mkv", "new/deep/B (2020).mkv")
 	must(t, os.Rename(filepath.Join(root, "new"), filepath.Join(root, "moved")))
