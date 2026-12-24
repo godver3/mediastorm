@@ -234,10 +234,9 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 	log.Printf("[hls] session %s: starting FFmpeg with args: %v", tr.session.ID, tr.args)
 
 	tr.cmd = exec.CommandContext(tr.ctx, tr.m.ffmpegPath, tr.args...)
+	var pipeInput io.Reader
 	if tr.usingPipe {
-		// Read errors of the pipe (missing articles) are recorded as for a
-		// direct stream; FFmpeg itself only sees its input end.
-		pipeReader := tr.m.sourceMonitor(tr.session).wrap(tr.resp.Body, nil, tr.pipeOffset)
+		var pipeReader io.Reader = tr.pipe
 
 		if tr.requireMatroskaAlign {
 			alignedReader, dropped, err := alignMatroskaCluster(pipeReader, matroskaMaxClusterScan)
@@ -264,7 +263,7 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 
 		// Wrap with debug reader to track bytes read and detect when source stream ends
 		debugPipe := newDebugReader(throttledPipe, tr.session.ID)
-		tr.cmd.Stdin = debugPipe
+		pipeInput = debugPipe
 		log.Printf("[hls] session %s: SOURCE_STREAM started (with throttling and debug reader)", tr.session.ID)
 	}
 
@@ -275,11 +274,22 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 		return true
 	}
 
+	var stdin io.WriteCloser
+	if tr.usingPipe {
+		if stdin, tr.err = tr.cmd.StdinPipe(); tr.err != nil {
+			tr.ret0 = fmt.Errorf("stdin pipe: %w", tr.err)
+			return true
+		}
+	}
+
 	log.Printf("[hls] session %s: starting FFmpeg process", tr.session.ID)
 	if err := tr.cmd.Start(); err != nil {
 		log.Printf("[hls] session %s: FFmpeg start failed: %v", tr.session.ID, err)
 		tr.ret0 = fmt.Errorf("ffmpeg start: %w", err)
 		return true
+	}
+	if tr.usingPipe {
+		tr.pipe.feed(stdin, pipeInput)
 	}
 
 	tr.session.mu.Lock()

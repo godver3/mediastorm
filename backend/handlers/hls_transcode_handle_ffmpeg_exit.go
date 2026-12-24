@@ -43,7 +43,8 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 	cachedForceAAC := tr.session.forceAAC
 	tr.session.mu.RUnlock()
 
-	if tr.inputErrorDetected && inputWasErrored && recoveryAttempts < hlsMaxRecoveryAttempts {
+	// A piped source that is gone was tried often enough already.
+	if tr.inputErrorDetected && inputWasErrored && !tr.sourceGone() && recoveryAttempts < hlsMaxRecoveryAttempts {
 		// Find the highest segment number to calculate where to resume
 		highestSegment := tr.m.findHighestSegmentNumber(tr.session)
 		if highestSegment < 0 {
@@ -137,7 +138,7 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 	// fully software encode/tone-map plan and temporarily quarantine the
 	// hardware choice for subsequent sessions.
 	if tr.useWebEncodePlan && shouldFallbackHardwareEncode(
-		tr.err, tr.ctx.Err(), idleTriggered, inputWasErrored, tr.webEncodePlan, actualSegments, hardwareFallbackAttempted,
+		tr.err, tr.ctx.Err(), idleTriggered, inputWasErrored || tr.sourceGone(), tr.webEncodePlan, actualSegments, hardwareFallbackAttempted,
 	) {
 		log.Printf("[hls] session %s: hardware encoder %s failed before producing a segment; retrying with software encoding",
 			tr.session.ID, tr.webEncodePlan.Kind)

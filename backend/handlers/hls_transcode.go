@@ -107,8 +107,12 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 			tr.m.sourceMonitor(tr.session).readFailed(err)
 			return fmt.Errorf("provider stream: %w", err)
 		}
-		tr.resp = streamResp
-		defer tr.resp.Close()
+		if err := tr.checkPipeResponse(streamResp); err != nil {
+			_ = streamResp.Close()
+			return fmt.Errorf("provider stream: %w", err)
+		}
+		tr.pipe = newPipeSource(tr, streamResp, tr.pipeOffset)
+		defer tr.pipe.Close()
 		tr.usingPipe = true
 
 		log.Printf("[hls] session %s: provider stream established in %v", tr.session.ID, time.Since(providerStartTime))
@@ -142,7 +146,7 @@ type transcodeRun struct {
 	hasTrueHD                             bool
 	hasCompatibleAudio                    bool
 	hasDirectURL                          bool
-	resp                                  *streaming.Response
+	pipe                                  *pipeSource
 	usingPipe                             bool
 	headerPrefix                          []byte
 	requireMatroskaAlign                  bool
