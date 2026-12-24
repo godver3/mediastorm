@@ -262,8 +262,9 @@ func (rh *rarProcessor) convertAggregatedFilesToRarContent(aggregatedFiles []rar
 
 // slicePartSegments returns the slice of segment ranges (cloned and trimmed) covering
 // [dataOffset, dataOffset+length-1] within a part file represented by ordered segments.
-// Assumes each segment's Start/End offsets are relative to the segment itself starting at 0
-// and that segments are contiguous in the original order. Returns covered bytes actually found.
+// Each segment contributes the bytes StartOffset..EndOffset of its article, which is not the
+// whole article when the part itself lies inside another archive. Segments are contiguous in
+// the given order. Returns covered bytes actually found.
 func slicePartSegments(segments []*metapb.SegmentData, dataOffset int64, length int64) ([]*metapb.SegmentData, int64, error) {
 	if length <= 0 {
 		return nil, 0, nil
@@ -284,8 +285,8 @@ func slicePartSegments(segments []*metapb.SegmentData, dataOffset int64, length 
 		if segSize <= 0 {
 			continue
 		}
-		segAbsStart := absPos + seg.StartOffset // usually absPos
-		segAbsEnd := absPos + seg.EndOffset
+		segAbsStart := absPos
+		segAbsEnd := absPos + segSize - 1
 
 		// If segment ends before target range starts, skip
 		if segAbsEnd < targetStart {

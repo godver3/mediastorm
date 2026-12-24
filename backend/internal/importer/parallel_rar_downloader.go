@@ -18,11 +18,16 @@ func (dl parallelDbSegmentLoader) GetSegment(index int) (segment usenet.Segment,
 	if index < 0 || index >= len(dl.segs) {
 		return usenet.Segment{}, nil, false
 	}
-	seg := dl.segs[index]
+	return usableSegment(dl.segs[index]), nil, true
+}
 
-	return usenet.Segment{
-		Id:    seg.Id,
-		Start: seg.StartOffset,
-		Size:  seg.SegmentSize,
-	}, nil, true
+// usableSegment describes the bytes of an article that belong to the file. The
+// range builder reads Start..Size-1, so an article that is cut at its end, as at
+// the volume borders of an outer archive, is given the size it is cut to.
+func usableSegment(seg *metapb.SegmentData) usenet.Segment {
+	size := seg.SegmentSize
+	if seg.EndOffset >= seg.StartOffset && seg.EndOffset < size-1 {
+		size = seg.EndOffset + 1
+	}
+	return usenet.Segment{Id: seg.Id, Start: seg.StartOffset, Size: size}
 }
