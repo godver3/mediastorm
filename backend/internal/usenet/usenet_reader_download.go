@@ -361,7 +361,10 @@ func (b *usenetReader) fetchSegmentBodyWithWatchdog(
 			)
 			// Retrying after partial output would duplicate bytes in the segment
 			// pipe. Surface the failure so playback can recover or migrate.
-			if bytesFetched > 0 || attempt == segmentFetchAttempts {
+			if bytesFetched > 0 {
+				return bytesFetched, fmt.Errorf("%w: %w", errSegmentStoppedArriving, lastErr)
+			}
+			if attempt == segmentFetchAttempts {
 				return bytesFetched, lastErr
 			}
 		} else {

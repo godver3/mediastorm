@@ -542,6 +542,10 @@ func TestV5ConnectionDroppedMidArticle(t *testing.T) {
 	if err == nil {
 		t.Fatal("a truncated article reported success")
 	}
+	// A bare io.EOF would tell a reader that the article ended there.
+	if err == io.EOF {
+		t.Fatal("a truncated article reported as a bare io.EOF")
+	}
 	if n > 0 && s2.servedCount("drop") != 0 {
 		t.Fatal("asked another server after bytes reached the writer")
 	}

@@ -35,6 +35,9 @@ type gapPool struct {
 	errs map[int]error
 	// noFill turns off filling articles without data.
 	noFill bool
+	// drop, when set, says after how many bytes the connection is lost while an
+	// article is fetched; negative for never.
+	drop func(article int) int
 }
 
 func (p *gapPool) Body(_ context.Context, id string, w io.Writer, _ []string) (int64, error) {
@@ -45,7 +48,17 @@ func (p *gapPool) Body(_ context.Context, id string, w io.Writer, _ []string) (i
 	if err := p.errs[i]; err != nil {
 		return 0, err
 	}
-	n, err := w.Write(p.data[i*gapArticleSize : min((i+1)*gapArticleSize, len(p.data))])
+	data := p.data[i*gapArticleSize : min((i+1)*gapArticleSize, len(p.data))]
+	if p.drop != nil {
+		if after := p.drop(i); after >= 0 {
+			n := 0
+			if after > 0 {
+				n, _ = w.Write(data[:after])
+			}
+			return int64(n), fmt.Errorf("usenetpool: no provider available for %s: %w", id, io.EOF)
+		}
+	}
+	n, err := w.Write(data)
 	return int64(n), err
 }
 
