@@ -259,6 +259,7 @@ func (sb *seriesStateBuild) collectWatchState() (done bool) {
 	// Series last watched outside the 365-day window still belong on continue
 	// watching when a new season has aired since; the per-series pass checks that.
 	sb.returningSeries = make(map[string]bool)
+	sb.recentCutoff = cutoffDate
 	if sb.onlyInProgress {
 		for seriesID, item := range returningSeriesCandidates(sb.seriesLifetimeEpisodes, sb.seriesInfo, cutoffDate) {
 			sb.seriesInfo[seriesID] = item
@@ -266,5 +267,6 @@ func (sb *seriesStateBuild) collectWatchState() (done bool) {
 			sb.returningSeries[seriesID] = true
 		}
 	}
+	sb.addRewatchedSeries(cutoffDate)
 	return false
 }

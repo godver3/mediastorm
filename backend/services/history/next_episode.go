@@ -7,13 +7,11 @@ import (
 	"io"
 	"log"
 	"os"
-	"sort"
 	"strings"
 	"time"
 
 	"novastream/internal/mediaidentity"
 	"novastream/models"
-	"novastream/services/calendar"
 )
 
 // findNextUnwatchedEpisode finds the next unwatched episode after the most recently watched one.
@@ -60,37 +58,7 @@ func (s *Service) findNextUnwatchedEpisode(
 		watchedSet[key] = true
 	}
 
-	// Flatten all episodes in series order
-	type orderedEpisode struct {
-		season  int
-		episode int
-		details models.SeriesEpisode
-	}
-	var allEpisodes []orderedEpisode
-
-	for _, season := range seriesDetails.Seasons {
-		for _, ep := range season.Episodes {
-			// Specials remain playable/resumable, but are not automatic next-up
-			// candidates, including when season containers use mixed numbering.
-			if ep.SeasonNumber <= 0 {
-				continue
-			}
-			allEpisodes = append(allEpisodes, orderedEpisode{
-				season:  ep.SeasonNumber,
-				episode: ep.EpisodeNumber,
-				details: ep,
-			})
-		}
-	}
-
-	// Sort by season, then episode number
-	sort.Slice(allEpisodes, func(i, j int) bool {
-		if allEpisodes[i].season != allEpisodes[j].season {
-			return allEpisodes[i].season < allEpisodes[j].season
-		}
-		return allEpisodes[i].episode < allEpisodes[j].episode
-	})
-
+	allEpisodes := orderedRegularEpisodes(seriesDetails)
 	latestReleasedSeason, latestReleasedEpisode := latestReleasedEpisodeOrder(seriesDetails)
 
 	// Find the last watched episode in the list, then scan forward for next unwatched.
@@ -99,54 +67,19 @@ func (s *Service) findNextUnwatchedEpisode(
 	foundLast := false
 	var firstUnreleased *models.EpisodeReference
 	for _, ep := range allEpisodes {
-		if ep.season == lastWatchedSeason && ep.episode == lastWatchedEpisode {
+		if ep.SeasonNumber == lastWatchedSeason && ep.EpisodeNumber == lastWatchedEpisode {
 			foundLast = true
 			continue
 		}
 
 		if foundLast {
-			key := episodeKey(ep.season, ep.episode)
+			key := episodeKey(ep.SeasonNumber, ep.EpisodeNumber)
 			if watchedSet[key] {
 				continue
 			}
 
-			// Check if this episode is unreleased using precise air time
-			isUnreleased := false
-			if ep.details.AiredDate != "" {
-				airDateTime := calendar.ParseAirDateTime(ep.details.AiredDate, seriesDetails.Title.AirsTime, seriesDetails.Title.AirsTimezone)
-				if !airDateTime.IsZero() && airDateTime.After(time.Now()) {
-					isUnreleased = true
-				}
-			} else if latestReleasedSeason > 0 || latestReleasedEpisode > 0 {
-				// TVDB often creates placeholder episodes for future seasons before
-				// they have an air date. If an undated episode is ordered after the
-				// latest known released episode, treat it as unreleased.
-				if compareEpisodeOrder(ep.season, ep.episode, latestReleasedSeason, latestReleasedEpisode) > 0 {
-					isUnreleased = true
-				}
-			}
-
-			ref := &models.EpisodeReference{
-				Numbering:             ep.details.Numbering,
-				SeasonNumber:          ep.details.SeasonNumber,
-				EpisodeNumber:         ep.details.EpisodeNumber,
-				AbsoluteEpisodeNumber: ep.details.AbsoluteEpisodeNumber,
-				EpisodeID:             ep.details.ID,
-				Title:                 ep.details.Name,
-				Overview:              ep.details.Overview,
-				RuntimeMinutes:        ep.details.Runtime,
-				AirDate:               ep.details.AiredDate,
-				Image:                 ep.details.Image,
-			}
-			if ep.details.AiredDate != "" {
-				utc := calendar.ParseAirDateTime(ep.details.AiredDate, seriesDetails.Title.AirsTime, seriesDetails.Title.AirsTimezone)
-				if !utc.IsZero() {
-					ref.AirDateTimeUTC = utc.Format(time.RFC3339)
-					ref.AirTimeEstimated = seriesDetails.Title.AirsTime == "" || seriesDetails.Title.AirsTimezone == "" || utc.Format("15:04:05") == "23:59:59"
-				}
-			}
-
-			if isUnreleased {
+			ref := seriesEpisodeReference(seriesDetails, ep)
+			if episodeUnreleased(seriesDetails, ep, latestReleasedSeason, latestReleasedEpisode) {
 				// Remember the first unreleased episode as fallback
 				if firstUnreleased == nil {
 					firstUnreleased = ref

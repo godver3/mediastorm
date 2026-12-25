@@ -47,14 +47,19 @@ func (sb *seriesStateBuild) resolveSeriesStates() {
 					}
 				}
 			}
-			if t.returning && (seriesErr != nil || !seriesMayReturn(seriesDetails)) {
-				return
-			}
 			numbering := newEpisodeNumberingIndex(seriesDetails)
+			lifetime := watchedEpisodesAfterManualUnwatch(t.lifetime, t.unwatched, numbering)
+			rewatchNext, rewatched := findNextRewatchEpisode(seriesDetails, lifetime, sb.recentCutoff)
+			if t.returning && (seriesErr != nil || !seriesMayReturn(seriesDetails)) {
+				if rewatchNext == nil {
+					return
+				}
+				// Nothing new can air, but the show is being rewatched.
+				t.returning, t.episodes = false, nil
+			}
 			t.episodes = watchedEpisodesAfterManualUnwatch(t.episodes, t.history, numbering)
 			lifetimeWatchedCount := countLifetimeWatchedEpisodes(
-				watchedEpisodesAfterManualUnwatch(t.lifetime, t.unwatched, numbering), t.episodes, t.promoted, numbering,
-				releasedEpisodeSet(seriesDetails))
+				lifetime, t.episodes, t.promoted, numbering, releasedEpisodeSet(seriesDetails))
 
 			// Priority 1: In-progress episode (resume watching)
 			// Skip if the in-progress episode is already marked as watched in history
@@ -272,8 +277,9 @@ func (sb *seriesStateBuild) resolveSeriesStates() {
 					state.LifecycleStatus = seriesDetails.Title.LifecycleStatus
 					state.WatchedEpisodeCount = lifetimeWatchedCount
 				}
-			} else if len(t.episodes) > 0 {
-				// Priority 2: Next unwatched episode after most recently completed
+			} else if len(t.episodes) > 0 || rewatchNext != nil {
+				// Priority 2: Next unwatched episode after most recently completed,
+				// or, when there is none, the one after the episode just rewatched
 				// For this case we DO need full series details to find the next episode
 				// Sort episodes by watch date (most recent first)
 				episodes := make([]models.WatchHistoryItem, len(t.episodes))
@@ -282,26 +288,34 @@ func (sb *seriesStateBuild) resolveSeriesStates() {
 					return episodes[i].WatchedAt.After(episodes[j].WatchedAt)
 				})
 
-				mostRecentEpisode := episodes[0]
-
 				// Series details (with all episodes) are required to find next unwatched
 				if seriesErr != nil {
 					// Skip this series if metadata unavailable
 					return
 				}
 
-				// Find next unwatched episode
-				nextEpisode = sb.s.findNextUnwatchedEpisode(seriesDetails, mostRecentEpisode, episodes)
-				if sb.onlyInProgress && seriesDetails != nil {
-					sb.s.enrichContinueWatchingAirtime(sb.ctx, seriesDetails.Title, mostRecentEpisode.ExternalIDs, nextEpisode)
+				var mostRecentEpisode models.WatchHistoryItem
+				if len(episodes) > 0 {
+					mostRecentEpisode = episodes[0]
+					// Find next unwatched episode
+					nextEpisode = sb.s.findNextUnwatchedEpisode(seriesDetails, mostRecentEpisode, episodes)
+					if sb.onlyInProgress && seriesDetails != nil {
+						sb.s.enrichContinueWatchingAirtime(sb.ctx, seriesDetails.Title, mostRecentEpisode.ExternalIDs, nextEpisode)
+					}
+					if t.returning && !episodeAiredAfter(nextEpisode, mostRecentEpisode.WatchedAt) {
+						// Outside the recency window only a new season brings a series back,
+						// not older episodes the user left unwatched.
+						if rewatchNext == nil {
+							return
+						}
+						nextEpisode = nil
+					}
+				}
+				if nextEpisode == nil && rewatchNext != nil {
+					nextEpisode, mostRecentEpisode, episodes = rewatchNext, rewatched, lifetime
 				}
 				if nextEpisode == nil && sb.onlyInProgress {
 					// No next episode available and only in-progress requested, skip this series
-					return
-				}
-				if t.returning && !episodeAiredAfter(nextEpisode, mostRecentEpisode.WatchedAt) {
-					// Outside the recency window only a new season brings a series back,
-					// not older episodes the user left unwatched.
 					return
 				}
 

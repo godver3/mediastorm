@@ -77,6 +77,7 @@ type seriesStateBuild struct {
 	seriesInfo                    map[string]models.WatchHistoryItem
 	promotedCorruptedGapsBySeries map[string]map[string]struct{}
 	returningSeries               map[string]bool
+	recentCutoff                  time.Time
 	moviesToProcess               []*models.PlaybackProgress
 	sem                           chan struct{}
 	wg                            sync.WaitGroup
