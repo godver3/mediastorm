@@ -14,6 +14,7 @@ import (
 	"novastream/models"
 	"novastream/services/history"
 	"novastream/services/jellyfin"
+	"novastream/services/localmedia"
 	"novastream/services/plex"
 	"novastream/services/simkl"
 	"novastream/services/trakt"
@@ -34,6 +35,8 @@ type fakeLocalMediaScanner struct {
 	libraries []models.LocalMediaLibrary
 	summaries map[string]models.LocalMediaScanSummary
 	scanned   []string
+	busy      string // the library being scanned already
+	watched   []string
 }
 
 type fakeLivePlaylistWarmer struct {
@@ -51,8 +54,18 @@ func (f *fakeLocalMediaScanner) ListLibraries(ctx context.Context) ([]models.Loc
 }
 
 func (f *fakeLocalMediaScanner) RunScan(ctx context.Context, libraryID string) (models.LocalMediaScanSummary, error) {
+	if libraryID == f.busy {
+		return models.LocalMediaScanSummary{}, localmedia.ErrLibraryScanning
+	}
 	f.scanned = append(f.scanned, libraryID)
 	return f.summaries[libraryID], nil
+}
+
+func (f *fakeLocalMediaScanner) WatchLibraries(_ context.Context, libraries []models.LocalMediaLibrary) {
+	f.watched = nil
+	for _, library := range libraries {
+		f.watched = append(f.watched, library.ID)
+	}
 }
 
 func (f *fakeSchedulerUsersProvider) Exists(id string) bool {

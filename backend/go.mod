@@ -14,6 +14,7 @@ require (
 	github.com/avast/retry-go/v4 v4.7.0
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/dlclark/regexp2 v1.12.0
+	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gabriel-vasile/mimetype v1.4.16
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-pkgz/auth/v2 v2.7.0
