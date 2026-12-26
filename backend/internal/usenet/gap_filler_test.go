@@ -63,13 +63,25 @@ func articleData(id string) []byte {
 	return bytes.Repeat([]byte{'A' + id[1]*10 + id[2]}, gapTestSize)
 }
 
+// openPlayback opens a range as playback does, with nothing held from before.
+func openPlayback(p usenetpool.Pool, ml SegmentLoader, start, end int64, gaps *GapFiller) io.ReadCloser {
+	return NewReadAhead(DefaultReadAheadLimits).Open(context.Background(), ReadAheadFile{
+		Key: "test", Segments: ml, Workers: 4, Label: "test", Gaps: gaps,
+		Pool: func() (usenetpool.Pool, error) { return p, nil },
+	}, start, end)
+}
+
 func gapTestRange(start, end int64) segmentRange {
+	return GetSegmentsInRange(start, end, gapTestLoader())
+}
+
+func gapTestLoader() *mockLoader {
 	ml := &mockLoader{}
 	for i := range gapTestArticles {
 		ml.segments = append(ml.segments, Segment{Id: gapTestID(i), Size: gapTestSize})
 		ml.groups = append(ml.groups, nil)
 	}
-	return GetSegmentsInRange(start, end, ml)
+	return ml
 }
 
 func gapTestFile(holes ...int) []byte {
@@ -85,10 +97,7 @@ func gapTestFile(holes ...int) []byte {
 
 func readRange(t *testing.T, p *articlePool, start, end int64, gaps *GapFiller) ([]byte, error) {
 	t.Helper()
-	r, err := NewPlaybackReader(context.Background(), p, gapTestRange(start, end), 4, "test", gaps)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := openPlayback(p, gapTestLoader(), start, end, gaps)
 	defer r.Close()
 	return io.ReadAll(r)
 }
@@ -105,8 +114,8 @@ func TestPlaybackReaderFillsEmptyArticles(t *testing.T) {
 			t.Fatalf("range %v: %d bytes, %v; want %d with the gaps filled", r, len(got), err, r[1]-r[0]+1)
 		}
 	}
-	if n := p.callCount("a05"); n != 3 {
-		t.Fatalf("empty article asked for %d times in 3 reads, want no retries", n)
+	if n := p.callCount("a05"); n != 4 { // each read looks past its end
+		t.Fatalf("empty article asked for %d times in 4 reads, want no retries", n)
 	}
 	if gap := gaps.gaps["a03"]; gap != (fileGap{3 * s, 4 * s}) {
 		t.Fatalf("gap recorded as %+v, want the whole article", gap)
@@ -251,10 +260,7 @@ func TestPlaybackReaderFillsAtAVolumeEdge(t *testing.T) {
 	const size = gapTestFileSize - 4*header
 	p := &articlePool{errs: map[string]error{"a07": errTestEmpty, "a08": errTestEmpty}}
 	gaps := NewGapFiller(size, testGapLimits, nil)
-	r, err := NewPlaybackReader(context.Background(), p, GetSegmentsInRange(0, size-1, ml), 4, "test", gaps)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := openPlayback(p, ml, 0, size-1, gaps)
 	defer r.Close()
 	got, err := io.ReadAll(r)
 	if err != nil || len(got) != size {

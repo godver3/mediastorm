@@ -64,8 +64,9 @@ var (
 // and has one free. When all candidates are busy it waits for the first slot
 // that frees up on any of them. Providers that are down are skipped while
 // any untried provider is up; when none is, they are asked anyway, so a
-// pool whose only provider had a bad moment keeps working.
-func (p *pool) acquire(ctx context.Context, tried []bool, backups bool) (*provider, error) {
+// pool whose only provider had a bad moment keeps working. avoid, if not nil, is
+// taken only when no other candidate has a slot free.
+func (p *pool) acquire(ctx context.Context, tried []bool, backups bool, avoid *provider) (*provider, error) {
 	for {
 		p.mu.Lock()
 		if p.closed {
@@ -97,7 +98,7 @@ func (p *pool) acquire(ctx context.Context, tried []bool, backups bool) (*provid
 			p.mu.Unlock()
 			return nil, errNoCandidate
 		}
-		for _, pr := range p.orderLocked(candidates, backups) {
+		for _, pr := range putLast(p.orderLocked(candidates, backups), avoid) {
 			if pr.inUse < pr.slots {
 				pr.inUse++
 				p.mu.Unlock()

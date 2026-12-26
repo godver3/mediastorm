@@ -39,14 +39,15 @@ func (p *pool) body(ctx context.Context, msgID string, w io.Writer, hooks *fetch
 	empty := false // a provider answered with an article that holds nothing
 	for _, backups := range []bool{false, true} {
 		for {
-			pr, err := p.acquire(ctx, tried, backups)
+			pr, err := p.acquire(ctx, tried, backups, hooks.avoid())
 			if err != nil {
 				if errors.Is(err, errNoCandidate) {
 					break
 				}
 				return 0, err
 			}
-			res := p.attempt(ctx, pr, id, w, hooks, p.hasAlternative(tried, pr))
+			hooks.noteAttempt(pr)
+			res := p.attempt(ctx, pr, id, w, hooks, !hooks.patient() && p.hasAlternative(tried, pr))
 			err = res.err
 			if err == nil {
 				return res.n, nil
@@ -152,6 +153,7 @@ type fetchHooks struct {
 	onStart func() // an attempt on another provider begins
 	onMeta  func(nntp.YEncMeta)
 	onDone  func(provider string, crcMismatch bool)
+	leg     *backupLeg // set for the requests of BodyWithBackup
 }
 
 const (

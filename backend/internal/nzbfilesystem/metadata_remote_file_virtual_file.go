@@ -36,6 +36,7 @@ type MetadataVirtualFile struct {
 	globalPassword   string
 	globalSalt       string
 	gaps             *usenet.GapFiller // fills articles without data; nil fills none
+	readAhead        *usenet.ReadAhead // shared by all requests for all files
 
 	// Reader state and position tracking
 	reader            io.ReadCloser
@@ -360,59 +361,26 @@ func (mvf *MetadataVirtualFile) getRequestRange() (start, end int64) {
 	}
 }
 
-// createUsenetReader creates a new usenet reader for the specified range using metadata segments
+// createUsenetReader creates a reader for the raw bytes start to end (-1: to the
+// end of the file).
 func (mvf *MetadataVirtualFile) createUsenetReader(ctx context.Context, start, end int64) (io.ReadCloser, error) {
 	if len(mvf.fileMeta.SegmentData) == 0 {
 		return nil, ErrNoNzbData
 	}
-
-	// Get connection pool dynamically from pool manager
-	cp, err := mvf.poolManager.GetPool()
-	if err != nil {
+	// Each article asks for the pool again, which may have been rebuilt since.
+	if _, err := mvf.poolManager.GetPool(); err != nil {
 		return nil, fmt.Errorf("failed to get connection pool: %w", err)
 	}
-
 	if end == -1 {
 		end = mvf.fileMeta.FileSize - 1
 	}
-
-	// CRITICAL FIX: Use limited segment range to prevent memory explosion
-	// For streaming, use a larger window to reduce reader churn and improve performance
-	maxSegments := mvf.maxWorkers * 8 // 8 segments per worker for better streaming
-	if maxSegments > 100 {
-		maxSegments = 100 // Cap at 100 segments max for streaming
-	}
-	if maxSegments < 20 {
-		maxSegments = 20 // Minimum of 20 segments for streaming
-	}
-
-	// PERFORMANCE OPTIMIZATION: For very large files, implement progressive loading
-	// If the requested range is very large, limit it to prevent excessive memory usage
-	requestedRangeSize := end - start + 1
-	maxRangeSize := int64(maxSegments) * 1024 * 1024 // 1MB per segment estimate
-
-	if requestedRangeSize > maxRangeSize {
-		// Limit the end to prevent excessive memory usage
-		newEnd := start + maxRangeSize - 1
-		if newEnd > mvf.fileMeta.FileSize-1 {
-			newEnd = mvf.fileMeta.FileSize - 1
-		}
-		end = newEnd
-	}
-
-	// PERFORMANCE OPTIMIZATION: For streaming, use even larger windows to reduce churn
-	// If this is a streaming request (large range), increase the window size
-	if requestedRangeSize > 50*1024*1024 { // 50MB+ requests are likely streaming
-		maxSegments = mvf.maxWorkers * 12 // 12 segments per worker for streaming
-		if maxSegments > 150 {
-			maxSegments = 150 // Cap at 150 segments for streaming
-		}
-		if maxSegments < 30 {
-			maxSegments = 30 // Minimum of 30 segments for streaming
-		}
-	}
-
-	loader := newMetadataSegmentLoader(mvf.fileMeta.SegmentData)
-	rg := usenet.GetSegmentsInRangeWithLimit(start, end, loader, maxSegments)
-	return usenet.NewPlaybackReader(ctx, cp, rg, mvf.maxWorkers, "Playback: "+mvf.Name(), mvf.gaps)
+	return mvf.readAhead.Open(ctx, usenet.ReadAheadFile{
+		// The first article too: another release can take over the name.
+		Key:      fmt.Sprintf("%s\x00%s\x00%d", mvf.name, mvf.fileMeta.SegmentData[0].Id, mvf.fileMeta.FileSize),
+		Segments: newMetadataSegmentLoader(mvf.fileMeta.SegmentData),
+		Pool:     mvf.poolManager.GetPool,
+		Workers:  mvf.maxWorkers,
+		Label:    "Playback: " + mvf.Name(),
+		Gaps:     mvf.gaps,
+	}, start, end), nil
 }

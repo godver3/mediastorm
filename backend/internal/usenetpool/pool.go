@@ -220,6 +220,11 @@ const (
 	// for every request on that client, not just the connection that got
 	// the 502; the dispatcher keeps away from it meanwhile (markFailure).
 	reconnectDelay = 5 * time.Second
+	// responseTimeout is how long a provider may take to start answering a
+	// request. Left to itself v5 gives up after 2 s and closes the connection,
+	// but some providers now and then take 2 to 3.5 s for an article they do
+	// have. Where another provider can take over, firstByteTimeout is shorter.
+	responseTimeout = 5 * time.Second
 )
 
 // handshakeTimeout bounds dialling, TLS and each read of the login (the
@@ -289,6 +294,7 @@ func v5Provider(pc ProviderConfig, name string) nntp.Provider {
 		Connections:    pc.MaxConnections,
 		IdleTimeout:    pc.IdleTimeout,
 		ReconnectDelay: reconnectDelay,
+		AttemptTimeout: responseTimeout,
 		// A warm floor, as the v2 pool kept: without it every request that
 		// finds no idle connection (at the start of playback, after 10 s
 		// without traffic, or while the last connection drains a cancelled

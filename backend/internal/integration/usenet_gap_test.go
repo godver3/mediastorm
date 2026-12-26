@@ -130,7 +130,8 @@ func TestStreamKeepsBytesInPlaceAcrossAnEmptyArticle(t *testing.T) {
 		}
 	}
 
-	pool.errs[26], pool.errs[27] = errEmptyArticle, errEmptyArticle
+	// Another file system: this one still holds articles 26 and 27.
+	system = gapSystem(t, "movie.mkv", &gapPool{data: data, errs: map[int]error{25: errEmptyArticle, 26: errEmptyArticle, 27: errEmptyArticle}})
 	got, err := readStream(t, system, "movie.mkv", "")
 	var missing *usenet.ArticleNotFoundError
 	if !errors.As(err, &missing) || len(got) != 27*gapArticleSize {
