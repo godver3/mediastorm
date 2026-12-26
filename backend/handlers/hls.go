@@ -287,6 +287,7 @@ func (t *throttledReader) Read(p []byte) (n int, err error) {
 	maxRequested := t.session.MaxSegmentRequested
 	sessionID := t.session.ID
 	outputDir := t.session.OutputDir
+	startSegment := t.session.SegmentStartNumber
 	// TESTING: hasDV/hasHDR unused since we always use .m4s
 	_ = t.session.HasDV
 	_ = t.session.HasHDR
@@ -315,12 +316,10 @@ func (t *throttledReader) Read(p []byte) (n int, err error) {
 	}
 
 	if highestSegment >= 0 {
-		// Treat "no segments requested yet" as requesting segment 0
+		// Until the player requests a segment, it counts as being at the one FFmpeg
+		// started from (0, or a resume point's segment on a whole-title timeline).
 		// This ensures throttling applies uniformly to all sessions including prequeue
-		effectiveMaxRequested := maxRequested
-		if effectiveMaxRequested < 0 {
-			effectiveMaxRequested = 0
-		}
+		effectiveMaxRequested := max(maxRequested, startSegment, 0)
 
 		bufferAhead := highestSegment - effectiveMaxRequested
 
