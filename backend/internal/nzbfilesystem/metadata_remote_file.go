@@ -160,6 +160,7 @@ func (mrf *MetadataRemoteFile) OpenFile(ctx context.Context, name string, r util
 		poolManager:      mrf.poolManager,
 		ctx:              ctx,
 		maxWorkers:       mrf.getMaxDownloadWorkers(),
+		connections:      mrf.configGetter().Streaming.Connections,
 		maxCacheSizeMB:   mrf.getMaxCacheSizeMB(),
 		rcloneCipher:     mrf.rcloneCipher,
 		aesCipher:        mrf.aesCipher,

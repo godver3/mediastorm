@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"math"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -60,6 +61,7 @@ type playedFile struct {
 	spans    []span
 	pool     func() (usenetpool.Pool, error)
 	workers  int
+	conns    int
 	articles map[int]*article // by index in spans
 	cursors  []*cursor
 }
@@ -90,6 +92,7 @@ type ReadAheadFile struct {
 	Segments SegmentLoader
 	Pool     func() (usenetpool.Pool, error)
 	Workers  int    // fetches at a time per reader
+	Conns    int    // connections of all providers, 0 if unknown (see fetchesFor)
 	Label    string // for the activity list
 	Gaps     *GapFiller
 }
@@ -110,7 +113,7 @@ func (c *ReadAhead) Open(ctx context.Context, f ReadAheadFile, start, end int64)
 		file = &playedFile{key: f.Key, spans: spansOf(f.Segments), articles: map[int]*article{}}
 		c.files[f.Key] = file
 	}
-	file.pool, file.workers = f.Pool, f.Workers
+	file.pool, file.workers, file.conns = f.Pool, f.Workers, f.Conns
 	cur := file.cursorAt(start, c.limits.PerStream)
 	c.cursors++
 	r := newAheadReader(ctx, c, file, cur, f, start, end)
@@ -236,8 +239,12 @@ func (c *ReadAhead) schedule(f *playedFile) {
 
 	keep := map[int]bool{}
 	var wants []want
+	allowed := 0 // fetches at a time
 	for _, cur := range f.cursors {
 		ahead := min(limit, max(minAhead, 2*cur.run))
+		if cur.open {
+			allowed += c.fetchesFor(f, f.lead(cur.pos) < limit/2)
+		}
 		for i := f.indexAt(max(cur.pos-behind, 0)); i < len(f.spans); i++ {
 			s := f.spans[i]
 			// The article being read is wanted however small the share is.
@@ -262,7 +269,7 @@ func (c *ReadAhead) schedule(f *playedFile) {
 	}
 	sort.SliceStable(wants, func(a, b int) bool { return wants[a].distance < wants[b].distance })
 	for _, w := range wants {
-		if fetching >= f.workers*max(open, 1) {
+		if fetching >= max(allowed, f.workers) {
 			break
 		}
 		if f.articles[w.index] == nil {
@@ -274,6 +281,30 @@ func (c *ReadAhead) schedule(f *playedFile) {
 		delete(c.files, f.key)
 	}
 	c.shrink()
+}
+
+// fetchesFor returns how many fetches at a time one reader of f gets: Workers,
+// or up to twice that while it is behind. A provider may give a connection only
+// 3 or 4 Mbit/s, too little in 15 of them for a 4K remux. A quarter of the
+// connections stays out of it, for backup requests and for whoever comes next,
+// and the readers share the rest.
+func (c *ReadAhead) fetchesFor(f *playedFile, behind bool) int {
+	if !behind {
+		return f.workers
+	}
+	return max(f.workers, min(2*f.workers, f.conns*3/4/max(c.cursors, 1)))
+}
+
+// lead returns how many bytes from pos on are there without a hole.
+func (f *playedFile) lead(pos int64) int64 {
+	at := pos
+	for i := f.indexAt(pos); i < len(f.spans); i++ {
+		if a := f.articles[i]; a == nil || !a.finished() {
+			return at - pos
+		}
+		at = f.spans[i].end()
+	}
+	return math.MaxInt64 // up to the end of the file
 }
 
 // shrink drops places without a reader, the longest left first, while more than

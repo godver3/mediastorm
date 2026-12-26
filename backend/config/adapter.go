@@ -28,6 +28,7 @@ type RCloneConfig struct {
 type StreamingConfig struct {
 	MaxDownloadWorkers int
 	MaxCacheSizeMB     int
+	Connections        int // of all enabled providers
 	// UsenetPool holds how playback deals with missing articles.
 	UsenetPool UsenetPoolSettings
 }
@@ -134,6 +135,7 @@ func (ca *ConfigAdapter) GetConfig() *AltMountConfig {
 		},
 		Streaming: StreamingConfig{
 			MaxDownloadWorkers: maxWorkers,
+			Connections:        totalConns,
 			MaxCacheSizeMB:     settings.Streaming.MaxCacheSizeMB,
 			UsenetPool:         settings.UsenetPool.Normalized(),
 		},

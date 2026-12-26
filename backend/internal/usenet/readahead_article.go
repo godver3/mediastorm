@@ -259,10 +259,14 @@ func (a *article) try(ctx context.Context, log *slog.Logger, pool func() (usenet
 	w := &resumeWriter{a: a, skip: a.got()}
 	if bf, ok := cp.(usenetpool.BackupFetcher); ok {
 		var res usenetpool.BodyResult
-		res, err = bf.BodyWithBackup(ctx, a.id, w, a.backupDue)
+		playerWaiting := false // when the backup was sent
+		res, err = bf.BodyWithBackup(ctx, a.id, w, func(sent time.Time) bool {
+			playerWaiting = a.waiting() > 0
+			return a.backupDue(sent)
+		})
 		if res.Asked {
 			log.Info("usenet.segment.backup_request", "segment_id", a.id, "backup_won", res.BackupWon,
-				"player_waiting", a.waiting() > 0, "took", time.Since(start).Round(time.Millisecond).String(), "error", err)
+				"player_waiting", playerWaiting, "took", time.Since(start).Round(time.Millisecond).String(), "error", err)
 		}
 	} else {
 		_, err = cp.Body(ctx, a.id, w, a.groups)

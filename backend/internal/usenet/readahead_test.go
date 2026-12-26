@@ -386,3 +386,68 @@ func TestParallelReadersGetTheRightBytes(t *testing.T) {
 		t.Fatalf("%d readers left", c.cursors)
 	}
 }
+
+func TestAReaderThatIsBehindGetsMoreFetches(t *testing.T) {
+	for _, tt := range []struct {
+		name           string
+		conns, readers int
+		want           int // fetches of the first reader's file
+	}{
+		{"plenty of connections", 290, 1, 30},
+		{"few connections", 20, 1, 15},
+		{"some connections", 32, 1, 24},
+		{"shared", 80, 3, 20},
+		{"unknown", 0, 1, 15},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newAheadPool()
+			for i := 20; i < 200; i++ {
+				p.hold[fmt.Sprint(i)] = make(chan struct{})
+			}
+			c := NewReadAhead(ReadAheadLimits{PerStream: 64 << 20, Total: 1 << 30})
+			for i := 1; i < tt.readers; i++ {
+				defer c.Open(context.Background(), aheadFile(newAheadPool(), fmt.Sprint("other", i), 100), 0, 100<<20-1).Close()
+			}
+			f := aheadFile(p, "film", 200)
+			f.Conns = tt.conns
+			r := c.Open(context.Background(), f, 0, 200<<20-1)
+			defer r.Close()
+			readMB(t, r, 0, 19)
+			fetching := func() (n int) {
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				for _, a := range c.files["film"].articles {
+					if !a.finished() {
+						n++
+					}
+				}
+				return n
+			}
+			eventually(t, fmt.Sprintf("%d fetches", tt.want), func() bool { return fetching() == tt.want })
+			time.Sleep(20 * time.Millisecond)
+			if n := fetching(); n != tt.want {
+				t.Fatalf("%d fetches, want %d", n, tt.want)
+			}
+		})
+	}
+}
+
+func TestAReaderThatIsAheadGetsItsNormalShare(t *testing.T) {
+	p := newAheadPool()
+	c := NewReadAhead(DefaultReadAheadLimits)
+	f := aheadFile(p, "film", 400)
+	f.Conns = 290
+	r := c.Open(context.Background(), f, 0, 400<<20-1)
+	defer r.Close()
+	readMB(t, r, 0, 39)
+	eventually(t, "a full window", func() bool { return p.called(100) == 1 })
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	file := c.files["film"]
+	if lead := file.lead(40 << 20); lead < 32<<20 {
+		t.Fatalf("%d MB ahead", lead>>20)
+	}
+	if n := c.fetchesFor(file, file.lead(40<<20) < 32<<20); n != 15 {
+		t.Fatalf("%d fetches", n)
+	}
+}

@@ -30,6 +30,7 @@ type MetadataVirtualFile struct {
 	poolManager      pool.Manager // Pool manager for dynamic pool access
 	ctx              context.Context
 	maxWorkers       int
+	connections      int // of all providers
 	maxCacheSizeMB   int // Maximum cache size in MB for ahead downloads
 	rcloneCipher     encryption.Cipher
 	aesCipher        encryption.Cipher
@@ -380,6 +381,7 @@ func (mvf *MetadataVirtualFile) createUsenetReader(ctx context.Context, start, e
 		Segments: newMetadataSegmentLoader(mvf.fileMeta.SegmentData),
 		Pool:     mvf.poolManager.GetPool,
 		Workers:  mvf.maxWorkers,
+		Conns:    mvf.connections,
 		Label:    "Playback: " + mvf.Name(),
 		Gaps:     mvf.gaps,
 	}, start, end), nil
