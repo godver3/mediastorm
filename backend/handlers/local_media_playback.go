@@ -180,7 +180,8 @@ func (h *LocalMediaHandler) GetPlayback(w http.ResponseWriter, r *http.Request) 
 	}
 
 	mediaType := strings.TrimSpace(item.MatchedMediaType)
-	if mediaType == "" {
+	if mediaType == "" || mediaType == models.LocalMediaClearedMatch {
+		mediaType = ""
 		switch item.LibraryType {
 		case models.LocalMediaLibraryTypeShow:
 			mediaType = "episode"

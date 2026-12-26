@@ -57,12 +57,21 @@ type Service struct {
 
 	mu    sync.Mutex
 	scans map[string]scanState
+	// retryMatch is, by library and item, when an unsure match may be looked up again.
+	retryMatch map[string]map[string]time.Time
+	// failedMatches are, by library, the items whose lookup failed while the provider was offline.
+	failedMatches map[string][]string
+	matchMu       sync.Mutex // held while an item's match is changed
 }
 
 type scanMetadataCache struct {
 	mu            sync.Mutex
 	details       map[string]*models.Title
 	byExternalIDs map[string]localMediaMatch
+	searches      map[string]titleSearch   // by media type and name
+	seasons       map[string]seriesSeasons // by title ID
+	// failedTries are the unchanged items that could not be looked up, in a row.
+	failedTries []string
 }
 
 const parseBatchSize = 200
@@ -334,6 +343,7 @@ func (s *Service) DeleteLibrary(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
 		return ErrLibraryNotFound
 	}
+	s.forgetMatchTries(id)
 	return s.repo.DeleteLibrary(ctx, id)
 }
 
