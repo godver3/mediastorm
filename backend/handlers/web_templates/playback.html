@@ -1466,6 +1466,9 @@
     // True while the session is a stable copy: one playlist over the whole
     // title, media time = title time, seeks stay inside it (no new session).
     let webPlayerStableTimeline = false;
+    // Where a stable copy is to start, until its media gets there: the video
+    // element reports 0 until the first segment at the start is buffered.
+    let webPlayerPendingStartPosition = null;
     let webPlayerClientCapsCache;
     // The source whose copied video failed to decode: its sessions ask the
     // server to transcode instead (noVideoCopy).
@@ -2986,6 +2989,7 @@
         hlsInstance.destroy();
         hlsInstance = null;
       }
+      webPlayerPendingStartPosition = startPosition > 0 ? startPosition : null;
 
       if (window.Hls && window.Hls.isSupported()) {
         // A timeshift playlist begins up to the whole window in the past: it starts where the
@@ -3114,7 +3118,7 @@
       }
       if (startPosition > 0 && !hlsInstance) {
         video.addEventListener('loadedmetadata', () => {
-          video.currentTime = startPosition;
+          if (webPlayerPendingStartPosition !== null) video.currentTime = webPlayerPendingStartPosition;
         }, { once: true });
       }
 
@@ -3406,7 +3410,7 @@
       if (!hlsSessionId || webPlayerStableTimeline) {
         // A stable copy holds the whole title: the player seeks inside it and
         // the server cuts from the segment it asks for next.
-        video.currentTime = absoluteTarget;
+        if (!moveWebPlayerPendingStart(video, absoluteTarget)) video.currentTime = absoluteTarget;
         webPlayerDisplayedSeekTarget = null;
         updateControls();
         if (webPlayerStableTimeline) {
@@ -3502,11 +3506,31 @@
       }
     }
 
+    // The video's position in its media, or where it is about to start.
+    function webPlayerMediaTime(video) {
+      const mediaTime = Number(video?.currentTime || 0);
+      if (webPlayerPendingStartPosition === null) return mediaTime;
+      if (mediaTime <= 0) return webPlayerPendingStartPosition;
+      webPlayerPendingStartPosition = null;
+      return mediaTime;
+    }
+
+    // A seek before the media reached its start moves the start: hls.js would
+    // jump to the old one once it has buffered. False when already started.
+    function moveWebPlayerPendingStart(video, target) {
+      webPlayerMediaTime(video);
+      if (webPlayerPendingStartPosition === null) return false;
+      webPlayerPendingStartPosition = target;
+      if (hlsInstance) {
+        hlsInstance.config.startPosition = target;
+        hlsInstance.startLoad(target);
+      }
+      return true;
+    }
+
     function currentAbsoluteTime() {
-      const video = document.getElementById('webPlayer');
-      const position = hlsSessionId
-        ? hlsPlaybackOffset + Number(video?.currentTime || 0)
-        : Number(video?.currentTime || 0);
+      const mediaTime = webPlayerMediaTime(document.getElementById('webPlayer'));
+      const position = hlsSessionId ? hlsPlaybackOffset + mediaTime : mediaTime;
       rememberPositivePosition(position);
       return position;
     }
@@ -6080,6 +6104,7 @@
         hlsInstance.destroy();
         hlsInstance = null;
       }
+      webPlayerPendingStartPosition = null;
       webPlayerStableTimeline = false;
       if (hlsSessionId) {
         const id = hlsSessionId;
