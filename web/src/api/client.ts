@@ -111,6 +111,8 @@ export interface RequestOptions {
   query?: Record<string, QueryValue>;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** Let the request finish after the page is left (bodies up to 64 KB). */
+  keepalive?: boolean;
   /** Skip the refresh-and-retry behaviour (used by the auth endpoints themselves). */
   noAuthRecovery?: boolean;
 }
@@ -169,6 +171,7 @@ async function performRequest<T>(endpoint: string, opts: RequestOptions): Promis
     headers,
     body,
     signal: opts.signal,
+    ...(opts.keepalive ? { keepalive: true } : {}),
   });
   const data = await parseBody(response);
   if (!response.ok) {

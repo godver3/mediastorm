@@ -542,3 +542,51 @@ export async function getDetailsPlaybackSettings(
 export const playbackKeys = {
   detailsSettings: (profileId: string) => ['playback', profileId, 'detailsSettings'] as const,
 };
+
+const prequeueMemoryKey = (profileId: string, titleId: string, ep?: PrequeueEpisode) =>
+  `mediastorm.prequeue|${profileId}|${titleId}|${ep ? `${ep.seasonNumber}x${ep.episodeNumber}` : ''}`;
+
+type PrequeueEpisode = { seasonNumber: number; episodeNumber: number };
+
+/**
+ * Remembers the prequeue Play reuses for a movie or episode. In sessionStorage: the player is
+ * another page, so the app reloads between playbacks.
+ */
+export function rememberPrequeue(profileId: string, titleId: string, status: PrequeueStatus) {
+  try {
+    sessionStorage.setItem(
+      prequeueMemoryKey(profileId, titleId, status.targetEpisode),
+      status.prequeueId,
+    );
+  } catch {
+    // Storage off or full: a picked source just isn't handed to the prequeue.
+  }
+}
+
+/**
+ * A source picked by hand replaces the stream the title's prequeue hands out, so the next Play
+ * resumes the pick rather than the stream from before. Best effort, and it outlives the page:
+ * the player opens right after.
+ */
+export function adoptPickedSource(
+  profileId: string,
+  titleId: string,
+  episode: PrequeueEpisode | undefined,
+  streamPath: string,
+  result: SourceResult,
+) {
+  let id: string | null;
+  try {
+    id = sessionStorage.getItem(prequeueMemoryKey(profileId, titleId, episode));
+  } catch {
+    return;
+  }
+  if (!id) return;
+  void apiRequest(`/playback/prequeue/${encodeURIComponent(id)}/adopt-migration`, {
+    method: 'POST',
+    keepalive: true,
+    // Sent at once, before the page goes: the resolve just before already renewed the session.
+    noAuthRecovery: true,
+    body: { streamPath, result: result.raw, selectedResultIndex: result.index },
+  }).catch(() => undefined);
+}

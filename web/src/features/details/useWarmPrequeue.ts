@@ -5,6 +5,7 @@ import {
   getDetailsPlaybackSettings,
   getPrequeueStatus,
   playbackKeys,
+  rememberPrequeue,
   startPrequeue,
   type PrequeueStatus,
 } from '@/api/playback';
@@ -108,6 +109,7 @@ export function useWarmPrequeue(
       while (Date.now() < deadline && !signal.aborted) {
         try {
           const status = await getPrequeueStatus(id, signal);
+          rememberPrequeue(profileId, title.titleId, status);
           if (status.status === 'ready' && status.streamPath)
             return setWarm({ phase: 'ready', id, status });
           if (status.status === 'failed' || status.status === 'expired') break;

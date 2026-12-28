@@ -9,8 +9,10 @@ import type { EpisodeNumbering, LibraryVersion } from '@/api/details';
 import { libraryPlayback } from '@/api/details';
 import {
   abortableSleep,
+  adoptPickedSource,
   describePrequeueStage,
   getPrequeueStatus,
+  rememberPrequeue,
   resolveSource,
   startPrequeue,
   type PrequeueBody,
@@ -189,6 +191,8 @@ export async function resolvePlayback(
       startSeconds(req.start),
       ctx.signal,
     );
+    if (!ctx.signal?.aborted)
+      adoptPickedSource(ctx.profileId, req.title.titleId, req.episode, resolved.path, req.source);
     params = vodPlaybackParams(
       req.title,
       {
@@ -210,6 +214,7 @@ export async function resolvePlayback(
         (await startPrequeue(ctx.profileId, prequeueBody(req), ctx.signal)).prequeueId,
         ctx,
       ));
+    rememberPrequeue(ctx.profileId, req.title.titleId, status);
     // The server picks the next-up episode when none was asked for.
     const target = status.targetEpisode;
     const episode =
