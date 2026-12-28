@@ -3,6 +3,7 @@ import {
   fetchSchedule,
   guideKey,
   livePlaybackParams,
+  liveRecordParams,
   liveStartErrorMessage,
   liveStartQuery,
   mapChannel,
@@ -135,6 +136,15 @@ describe('live tuning', () => {
     expect(direct.movie).toBe('/live/stream?x=1');
     expect(direct.hlsSessionId).toBeUndefined();
     expect(() => livePlaybackParams(channel, {})).toThrow();
+  });
+
+  it('names the channel the player can record', () => {
+    expect(liveRecordParams(channel)).toEqual({
+      recordChannelId: channel.id,
+      recordChannelName: channel.name,
+      recordSourceUrl: channel.url,
+      recordGuideKey: 'bbc1.uk',
+    });
   });
 
   it('tells the player whether the session keeps a timeshift window', () => {

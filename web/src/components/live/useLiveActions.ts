@@ -5,6 +5,7 @@ import {
   fetchCatchup,
   liveStartErrorMessage,
   livePlaybackParams,
+  liveRecordParams,
   liveStartQuery,
   startLive,
   type EPGProgram,
@@ -58,6 +59,7 @@ export function useTuneChannel(profileId: string, profileName?: string) {
       );
       openPlayback({
         ...livePlaybackParams(channel, start),
+        ...liveRecordParams(channel),
         profileName,
         returnTo: hereReturnPath(),
       });

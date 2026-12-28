@@ -544,6 +544,19 @@ export function livePlaybackParams(channel: LiveChannel, start: LiveStart) {
   };
 }
 
+/**
+ * What playback.html needs to record the channel it plays (its Record button). Only for the
+ * channel live: an archive's `liveSourceUrl` is the archive's.
+ */
+export function liveRecordParams(channel: LiveChannel) {
+  return {
+    recordChannelId: channel.id,
+    recordChannelName: channel.name,
+    recordSourceUrl: channel.url,
+    recordGuideKey: guideKey(channel),
+  };
+}
+
 /** Readable message for a failed tune; 429 carries the provider's stream limit (as Expo). */
 export function liveStartErrorMessage(err: unknown): string {
   const e = err as { status?: number; body?: unknown; message?: string } | null;

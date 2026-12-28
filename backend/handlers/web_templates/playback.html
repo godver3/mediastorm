@@ -787,6 +787,24 @@
       animation: live-pulse 2s infinite;
     }
 
+    .record-btn.is-recording { color: #ff3b30; }
+    .record-prompt {
+      position: absolute;
+      left: 50%;
+      bottom: 9.5rem;
+      transform: translateX(-50%);
+      z-index: 6;
+      width: min(26rem, calc(100% - 2rem));
+      padding: 1rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .record-prompt strong { display: block; margin-bottom: 0.35rem; }
+    .record-prompt-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.85rem; }
+
     /* Live timeshift: behind the live edge the badge shows the delay and returns to live on click. */
     .controls [hidden] { display: none !important; }
     .time.live-indicator.is-dvr { cursor: pointer; background: none; border: 0; padding: 0; font: inherit; font-size: 0.82rem; }
@@ -991,6 +1009,9 @@
       .controls .tracks-btn {
         margin-left: auto;
       }
+
+      /* Above the live controls' two rows. */
+      #videoHost.is-live .status { bottom: calc(clamp(0.75rem, 2.5vw, 1.6rem) + 6.5rem); }
 
       .seek,
       .seek-wrap {
@@ -1606,6 +1627,7 @@
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
+        closeLiveRecordPrompt(false);
         closeShareDialog();
         closeTrackSheet();
         setFullscreen(false);
@@ -2755,6 +2777,9 @@
             <span id="volumeIcon" class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></span>
           </button>
           <input id="volumeSlider" class="volume-slider desktop-only" type="range" min="0" max="1" step="0.05" value="${webPlayerMuted ? 0 : webPlayerVolume}" oninput="setWebPlayerVolume(this.value)" aria-label="Volume" title="Volume">
+          ${canRecordLive() ? `<button id="recordButton" class="btn icon-btn record-btn" onclick="toggleLiveRecording()" aria-label="Record" title="Record">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></svg></span>
+          </button>` : ''}
           ${isLive ? '' : `<button class="btn icon-btn tracks-btn" onclick="openTrackSheet()" aria-label="Audio & subtitles" title="Audio & subtitles">
             <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4"/><path d="M14 15h3"/><path d="M7 11h2"/><path d="M12 11h5"/></svg></span>
           </button>`}
@@ -2784,6 +2809,7 @@
           </div>
           ${renderTrackSelectors()}
         </div>`}
+        <div id="recordPrompt" class="record-prompt" role="alertdialog" aria-labelledby="recordPromptTitle" hidden></div>
         <div id="status" class="status"></div>
       `;
 
@@ -2805,6 +2831,7 @@
       installMediaSession(video);
       installControlsAutoHide(host);
       if (isLive) updateLiveStreamInfoFromVideo(video);
+      if (canRecordLive()) startLiveRecordingWatch();
 
       // On mobile the immersive (fullscreen) view is the default and only layout.
       // Apply the CSS fill directly — the real Fullscreen API needs a user gesture,
@@ -2818,6 +2845,133 @@
       syncWebAutoSkipControls();
       syncUpNextUi();
       ensureNextEpisodeInfo().then(() => syncUpNextUi());
+    }
+
+    // Recording the live channel from the player (native LiveChannelRecorder): the programme on now
+    // to its end, or two hours without guide data. The server records over its own connection to
+    // the source, so one at its stream limit asks first; stopping asks too, as it can't be resumed.
+    const LIVE_RECORD_BLOCK_MS = 2 * 60 * 60 * 1000;
+    let liveRecording = null;
+    let liveRecordingBusy = false;
+    let liveRecordingTimer = null;
+    let liveRecordPromptAction = null;
+
+    // The endpoints need the web client's token; a share or watch party plays someone else's tune.
+    function canRecordLive() {
+      return Boolean(playbackMeta.isLive && !SHARE_MODE && !WATCH_PARTY_MODE && AUTH_TOKEN && activeProfileId &&
+        routeParam('recordChannelId') && routeParam('recordSourceUrl'));
+    }
+
+    function startLiveRecordingWatch() {
+      if (liveRecordingTimer) window.clearInterval(liveRecordingTimer);
+      liveRecordingTimer = window.setInterval(() => refreshLiveRecording(), 10000);
+      renderLiveRecording();
+      refreshLiveRecording();
+    }
+
+    async function refreshLiveRecording() {
+      try {
+        const query = new URLSearchParams({ profileId: activeProfileId, status: 'pending,starting,running' });
+        const result = await apiCall(`/live/recordings?${query}`);
+        const now = Date.now();
+        const here = (result?.recordings || []).filter((r) => r.channelId === routeParam('recordChannelId') &&
+          Date.parse(r.startAt) <= now && Date.parse(r.endAt) > now);
+        liveRecording = here.find((r) => r.status === 'running') || here[0] || null;
+        renderLiveRecording();
+      } catch {} // Keeps what was last known.
+    }
+
+    function renderLiveRecording() {
+      const button = document.getElementById('recordButton');
+      if (!button) return;
+      const label = liveRecording ? 'Stop recording' : 'Record';
+      button.classList.toggle('is-recording', Boolean(liveRecording));
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+
+    function toggleLiveRecording() {
+      if (liveRecordingBusy) return;
+      if (liveRecording) {
+        const id = liveRecording.id;
+        showLiveRecordPrompt('Stop recording?', 'What has been recorded so far is kept.', 'Stop recording', () => runLiveRecording(async () => {
+          await apiCall(`/live/recordings/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+          setTransientStatus('Recording stopped.');
+        }));
+        return;
+      }
+      runLiveRecording(async () => {
+        const query = new URLSearchParams({ profileId: activeProfileId });
+        if (routeParam('liveSourceId')) query.set('sourceId', routeParam('liveSourceId'));
+        // Without an answer the recording goes ahead, as from the guide.
+        const usage = await apiCall(`/live/usage?${query}`).catch(() => null);
+        if (usage && usage.maxStreams > 0 && usage.currentStreams >= usage.maxStreams) {
+          showLiveRecordPrompt('Stream limit reached',
+            `This source has ${usage.currentStreams} of ${usage.maxStreams} streams in use. Recording opens one more, so it may fail or interrupt what you are watching.`,
+            'Record anyway', () => runLiveRecording(createLiveRecording));
+          return;
+        }
+        await createLiveRecording();
+      });
+    }
+
+    async function createLiveRecording() {
+      const key = routeParam('recordGuideKey') || routeParam('recordChannelId');
+      const now = Date.now();
+      const guide = await apiCall(`/live/epg/now?${new URLSearchParams({ profileId: activeProfileId })}`, {
+        method: 'POST', body: JSON.stringify({ channels: [key] }),
+      }).catch(() => null);
+      const program = (Array.isArray(guide) ? guide : []).find((g) => g.channelId === key)?.current;
+      const airing = program && Date.parse(program.start) <= now && Date.parse(program.stop) > now;
+      const name = routeParam('recordChannelName') || playbackMeta.title;
+      const stop = airing ? Date.parse(program.stop) : now + LIVE_RECORD_BLOCK_MS;
+      const body = {
+        profileId: activeProfileId,
+        channelId: routeParam('recordChannelId'),
+        channelName: name,
+        sourceUrl: routeParam('recordSourceUrl'),
+        title: airing ? program.title : `${name} Live Block`,
+        start: new Date(airing ? Date.parse(program.start) : now).toISOString(),
+        stop: new Date(stop).toISOString(),
+      };
+      if (routeParam('tvgId')) body.tvgId = routeParam('tvgId');
+      if (airing && program.description) body.description = program.description;
+      await apiCall(airing ? '/live/recordings/epg' : '/live/recordings/time-block', { method: 'POST', body: JSON.stringify(body) });
+      const until = new Date(stop).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      setTransientStatus(`Recording “${airing ? program.title : name}” until ${until}.`);
+    }
+
+    async function runLiveRecording(action) {
+      if (liveRecordingBusy) return;
+      liveRecordingBusy = true;
+      try {
+        await action();
+      } catch (err) {
+        setStatus(String(err?.message || 'The recording could not be changed.').trim(), true);
+      }
+      await refreshLiveRecording();
+      liveRecordingBusy = false;
+    }
+
+    function showLiveRecordPrompt(title, detail, confirmLabel, action) {
+      const prompt = document.getElementById('recordPrompt');
+      if (!prompt) return;
+      liveRecordPromptAction = action;
+      prompt.innerHTML = `<strong id="recordPromptTitle">${escapeHtml(title)}</strong>${escapeHtml(detail)}
+        <div class="record-prompt-actions">
+          <button class="btn" type="button" onclick="closeLiveRecordPrompt(false)">Cancel</button>
+          <button class="btn btn-primary" type="button" onclick="closeLiveRecordPrompt(true)">${escapeHtml(confirmLabel)}</button>
+        </div>`;
+      prompt.hidden = false;
+      prompt.querySelector('button')?.focus();
+    }
+
+    function closeLiveRecordPrompt(confirmed) {
+      const action = liveRecordPromptAction;
+      liveRecordPromptAction = null;
+      const prompt = document.getElementById('recordPrompt');
+      if (prompt) prompt.hidden = true;
+      if (confirmed && action) action();
     }
 
     function isMobileViewport() {

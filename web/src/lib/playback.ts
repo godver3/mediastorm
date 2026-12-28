@@ -56,6 +56,11 @@ export interface PlaybackParams {
   /** Live TV / recordings. */
   liveSourceUrl?: string;
   tvgId?: string;
+  /** The live channel the player can record (`liveRecordParams`). */
+  recordChannelId?: string;
+  recordChannelName?: string;
+  recordSourceUrl?: string;
+  recordGuideKey?: string;
   growingRecording?: string;
   recordingEndsAt?: string;
   /** Watch party / share modes. */
