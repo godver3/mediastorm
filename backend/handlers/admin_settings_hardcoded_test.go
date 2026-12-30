@@ -38,3 +38,28 @@ func TestPageHiddenSettingsExistAndAreHidden(t *testing.T) {
 		}
 	}
 }
+
+// The early-resolution switch is a real choice, so it is shown under Advanced while the two
+// settings that only tune the race stay hidden.
+func TestResolveCandidatesEarlyIsShownAsAdvanced(t *testing.T) {
+	section := SettingsSchema["streaming"].(map[string]interface{})
+	field := section["fields"].(map[string]interface{})["resolveFirstReadySource"].(map[string]interface{})
+	if field["unused"] == true || field["hidden"] == true {
+		t.Error("resolveFirstReadySource is hidden from the settings page")
+	}
+	if field["advanced"] != true {
+		t.Error("resolveFirstReadySource is not marked advanced")
+	}
+	for _, category := range SettingsLayout {
+		for _, panel := range category.Panels {
+			for _, item := range panel.Items {
+				for _, path := range item.Fields {
+					if path == "streaming.resolveFirstReadySource" {
+						return
+					}
+				}
+			}
+		}
+	}
+	t.Error("resolveFirstReadySource is missing from the settings layout")
+}

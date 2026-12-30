@@ -6,8 +6,9 @@ package handlers
 // a value edited there by hand still applies. Each entry is {schema section, field key}; the
 // section may be an array section such as "live.sources".
 var pageHiddenSettings = [][2]string{
-	// Stream resolution race tuning.
-	{"streaming", "resolveFirstReadySource"},
+	// Stream resolution race tuning. The race itself (resolveFirstReadySource) stays visible
+	// under Advanced: it trades strict ranking for speed, and installs from when it defaulted
+	// to off still have that saved.
 	{"streaming", "resolutionEndRaceEarly"},
 	{"streaming", "resolutionSettleWindowMs"},
 	{"streaming", "usenetResolutionTimeoutSec"},

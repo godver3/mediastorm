@@ -12,7 +12,7 @@ var settingsSchemaStreaming = map[string]interface{}{
 		"resolveFirstReadySource": map[string]interface{}{
 			"type":        "boolean",
 			"label":       "Resolve candidates early",
-			"description": "Off resolves the combined, globally ranked candidates one at a time. On starts a concurrent resolution race as soon as either Usenet or debrid search finishes, reducing startup time at the cost of strict ranked selection.",
+			"description": "Off resolves the combined, globally ranked candidates one at a time. On starts a concurrent resolution race as soon as either Usenet or debrid search finishes, reducing startup time at the cost of strict ranked selection. Not used when a profile or device sets its own audio language, or when Prefer Same Release applies.",
 			"globalOnly":  true,
 			"order":       1,
 		},
