@@ -276,8 +276,28 @@ func (s *Service) scanLibrary(ctx context.Context, library models.LocalMediaLibr
 	return summary, nil
 }
 
+// checkEmptyRoots fails for a root folder with nothing at all in it although the
+// library lists files there. That is what the folder a drive is mounted on looks
+// like without the drive: a scan would take every file for deleted, and matches
+// made by hand would be lost.
+func checkEmptyRoots(emptyRoots []string, existingItems []models.LocalMediaItem) error {
+	for _, root := range emptyRoots {
+		listed := 0
+		for _, item := range existingItems {
+			if pathWithinRoot(root, item.FilePath) {
+				listed++
+			}
+		}
+		if listed > 0 {
+			return fmt.Errorf("library root %s is empty, but the library lists %d files in it; is the media mounted? If it was emptied on purpose, create a folder in it and scan again", root, listed)
+		}
+	}
+	return nil
+}
+
 func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMediaLibrary, scanID string) (models.LocalMediaScanSummary, error) {
 	var candidates []scanFileCandidate
+	var emptyRoots []string
 	for index, root := range libraryRoots(library) {
 		if info, err := os.Stat(root); err != nil || !info.IsDir() {
 			return models.LocalMediaScanSummary{}, fmt.Errorf("library root unavailable: %s", root)
@@ -285,6 +305,15 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 		found, err := collectVideoFiles(root)
 		if err != nil {
 			return models.LocalMediaScanSummary{}, err
+		}
+		if len(found) == 0 {
+			entries, err := os.ReadDir(root)
+			if err != nil {
+				return models.LocalMediaScanSummary{}, fmt.Errorf("read library root %s: %w", root, err)
+			}
+			if len(entries) == 0 {
+				emptyRoots = append(emptyRoots, root)
+			}
 		}
 		if index > 0 {
 			prefix := fmt.Sprintf("@root-%x", sha256.Sum256([]byte(root)))[:19]
@@ -331,6 +360,9 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 	metadataCache := &scanMetadataCache{details: make(map[string]*models.Title)}
 	existingItems, err := s.repo.ListAllItemsByLibrary(ctx, library.ID)
 	if err != nil {
+		return models.LocalMediaScanSummary{}, err
+	}
+	if err := checkEmptyRoots(emptyRoots, existingItems); err != nil {
 		return models.LocalMediaScanSummary{}, err
 	}
 	existingByRelativePath := make(map[string]models.LocalMediaItem, len(existingItems))
