@@ -105,6 +105,9 @@ func (m *HLSManager) Seek(w http.ResponseWriter, r *http.Request, sessionID stri
 	session.EarliestBufferedSegment = 0
 	session.PlaybackTarget = playbackTarget
 	session.SubtitleTrackIndex = subtitleTrackIndex
+	if !session.StableCopy {
+		session.SegmentStartNumber = 0 // a recovery or restart on the Cast timeline may have moved it
+	}
 	session.RecoveryAttempts = 0 // Reset recovery attempts for new seek position
 	session.sourceHealth.restarted()
 	session.SeekInProgress = false // Clear seek flag now that we're starting fresh

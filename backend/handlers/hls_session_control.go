@@ -17,6 +17,12 @@ import (
 // findHighestSegmentNumber scans the output directory for segment files and returns the highest segment number found
 // Returns -1 if no segments are found
 func (m *HLSManager) findHighestSegmentNumber(session *HLSSession) int {
+	return m.highestSegmentSince(session, time.Time{})
+}
+
+// highestSegmentSince does the same for segments written since then. Runs of a
+// Cast session before a seek may have left higher ones.
+func (m *HLSManager) highestSegmentSince(session *HLSSession, since time.Time) int {
 	highest := -1
 
 	// Check for both .ts and .m4s segment files
@@ -37,9 +43,15 @@ func (m *HLSManager) findHighestSegmentNumber(session *HLSSession) int {
 			// Extract number from "segment<N>.ts" or "segment<N>.m4s"
 			var num int
 			_, err = fmt.Sscanf(base, "segment%d.", &num)
-			if err == nil && num > highest {
-				highest = num
+			if err != nil || num <= highest {
+				continue
 			}
+			if !since.IsZero() {
+				if info, statErr := os.Stat(match); statErr != nil || info.ModTime().Before(since) {
+					continue
+				}
+			}
+			highest = num
 		}
 	}
 

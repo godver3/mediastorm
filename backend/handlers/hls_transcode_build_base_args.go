@@ -131,6 +131,11 @@ func (tr *transcodeRun) buildBaseArgs() {
 		!tr.stableCastMode &&
 		!tr.stableCopyMode
 
+	// A recovery of copied video goes on at a keyframe. An output seek would drop
+	// everything up to the next one.
+	atKeyframe := tr.resumesCopiedVideo(videoWillTranscode)
+	useOutputSeeking = useOutputSeeking && !atKeyframe
+
 	// For INPUT seeking, add -ss before -i.
 	// -noaccurate_seek is only for pure video-copy: first packet must be a keyframe.
 	// Whenever we decode (transcode, web mid-file PTS reset, same-pass subs, cast),
@@ -144,16 +149,16 @@ func (tr *transcodeRun) buildBaseArgs() {
 			tr.args = append(tr.args, "-skip_initial_bytes", strconv.FormatInt(tr.growingSkip, 10),
 				"-itsoffset", strconv.FormatFloat(-tr.growingStart, 'f', 6, 64))
 			log.Printf("[hls] session %s: growing copy run starts at byte %d (segment %d, %.3fs)", tr.session.ID, tr.growingSkip, tr.session.SegmentStartNumber, tr.session.TranscodingOffset)
-		} else if tr.stableCopyMode {
-			// The offset is an indexed keyframe. FFmpeg pulls keyframe seeks back
+		} else if tr.stableCopyMode || atKeyframe {
+			// The offset is a keyframe. FFmpeg pulls keyframe seeks back
 			// (by ~0.13s for video with B-frames, plus the container start time),
 			// so aim just past the keyframe to land exactly on it.
 			seekTarget := tr.session.TranscodingOffset + stableCopySeekLead
-			if tr.session.ProbeData != nil && tr.session.ProbeData.MPEGTS || tr.session.ProbeData == nil && (isMPEGTSPath(tr.session.Path) || isMPEGTSPath(tr.session.OriginalPath)) {
+			if tr.session.isMPEGTS() {
 				seekTarget = math.Max(tr.session.TranscodingOffset-stableCopyTSSeekBack, 0)
 			}
 			tr.args = append(tr.args, "-noaccurate_seek", "-ss", fmt.Sprintf("%.3f", seekTarget))
-			log.Printf("[hls] session %s: stable copy INPUT seek to keyframe %.3fs (target %.3fs)", tr.session.ID, tr.session.TranscodingOffset, seekTarget)
+			log.Printf("[hls] session %s: copy INPUT seek to keyframe %.3fs (target %.3fs)", tr.session.ID, tr.session.TranscodingOffset, seekTarget)
 		} else if !tr.session.NoVideoEncode && useAccurateHLSInputSeek(tr.session.PlaybackTarget, tr.session.TranscodingOffset, videoWillTranscode, subtitleRenditionWanted, tr.stableCastMode) {
 			tr.args = append(tr.args, "-ss", fmt.Sprintf("%.3f", tr.session.TranscodingOffset))
 			log.Printf("[hls] session %s: using accurate INPUT seeking to %.3fs", tr.session.ID, tr.session.TranscodingOffset)
@@ -202,6 +207,9 @@ func (tr *transcodeRun) buildBaseArgs() {
 	// point, and the run must reach the end of the title anyway.
 	if tr.session.TranscodingOffset > 0 && tr.session.Duration > 0 && !tr.stableCopyMode {
 		remainingDuration := tr.session.Duration - tr.session.TranscodingOffset
+		if atKeyframe {
+			remainingDuration += stableCopySeekLead // it may count from before the keyframe
+		}
 		if remainingDuration > 0 {
 			tr.args = append(tr.args, "-t", fmt.Sprintf("%.3f", remainingDuration))
 			log.Printf("[hls] session %s: limiting duration to remaining %.3fs (total=%.3fs, offset=%.3fs)",

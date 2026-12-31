@@ -164,30 +164,32 @@ type transcodeRun struct {
 	webEncodePlan                         videoEncodePlan
 	useWebEncodePlan                      bool
 	castSegmentStartNumber                int
+	firstSegment                          int // number of the first segment this run makes
 	mappedSpecificAudio                   bool
 	webSubtitleRendition                  bool
 	webSubtitleAbsIndex                   int
 	needsVideoTranscode                   bool
-	videoCodec                            string
-	segmentExt                            string
-	needsFmp4                             bool
-	castPlanAudioCodec                    string
-	castPlanAudioChannels                 int
-	audioCopied                           bool
-	cmd                                   *exec.Cmd
-	stderr                                io.ReadCloser
-	err                                   error
-	dvErrorCh                             chan struct{}
-	dvErrorDetected                       bool
-	hdrMetadataErrorCh                    chan struct{}
-	hdrMetadataErrorDetected              bool
-	inputErrorDetected                    bool
-	perfDone                              chan struct{}
-	idleTimeout                           time.Duration
-	idleDone                              chan struct{}
-	completionTime                        time.Duration
-	hdrMetadataWasDisabled                bool
-	ret0                                  error
+
+	videoCodec               string
+	segmentExt               string
+	needsFmp4                bool
+	castPlanAudioCodec       string
+	castPlanAudioChannels    int
+	audioCopied              bool
+	cmd                      *exec.Cmd
+	stderr                   io.ReadCloser
+	err                      error
+	dvErrorCh                chan struct{}
+	dvErrorDetected          bool
+	hdrMetadataErrorCh       chan struct{}
+	hdrMetadataErrorDetected bool
+	inputErrorDetected       bool
+	perfDone                 chan struct{}
+	idleTimeout              time.Duration
+	idleDone                 chan struct{}
+	completionTime           time.Duration
+	hdrMetadataWasDisabled   bool
+	ret0                     error
 
 	// burn is the picture subtitle drawn into the video, decided with the
 	// input (the -map of the video) and drawn with the video arguments.

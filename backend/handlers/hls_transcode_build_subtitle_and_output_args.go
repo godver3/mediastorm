@@ -72,25 +72,27 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 	tr.segmentPattern = filepath.Join(tr.session.OutputDir, "segment%d"+tr.segmentExt)
 
 	// Determine segment start number - normally 0, but for recovery we continue from where we left off
-	segmentStartNum := "0"
+	tr.firstSegment = 0
 	tr.session.mu.RLock()
 	isRecovery := tr.session.RecoveryAttempts > 0
 	configuredSegmentStart := tr.session.SegmentStartNumber
 	tr.session.mu.RUnlock()
 
-	if (tr.stableCastMode && configuredSegmentStart > 0) || tr.stableCopyMode {
-		// Stable copy numbering always follows the plan, including a recovery
-		// restart at segment 0 (the half-written segment0 file must not shift it).
-		segmentStartNum = strconv.Itoa(configuredSegmentStart)
-		log.Printf("[hls] session %s: stable cast timeline - starting from logical segment %s", tr.session.ID, segmentStartNum)
+	if tr.stableCastMode || tr.stableCopyMode {
+		// The numbering always follows the plan, including a recovery restart at
+		// segment 0: neither a half-written segment0 file nor what a run before a
+		// seek has left may shift it.
+		tr.firstSegment = configuredSegmentStart
+		log.Printf("[hls] session %s: stable cast timeline - starting from logical segment %d", tr.session.ID, tr.firstSegment)
 	} else if isRecovery {
 		// Find highest existing segment and start from the next one
 		highestSegment := tr.m.findHighestSegmentNumber(tr.session)
 		if highestSegment >= 0 {
-			segmentStartNum = strconv.Itoa(highestSegment + 1)
-			log.Printf("[hls] session %s: recovery mode - starting from segment %s", tr.session.ID, segmentStartNum)
+			tr.firstSegment = highestSegment + 1
+			log.Printf("[hls] session %s: recovery mode - starting from segment %d", tr.session.ID, tr.firstSegment)
 		}
 	}
+	segmentStartNum := strconv.Itoa(tr.firstSegment)
 
 	// Increase muxing queue size to prevent A/V desync under load
 	// Default is 8 packets which can cause sync issues with variable bitrate streams
