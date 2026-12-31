@@ -264,6 +264,13 @@ func (app *serverApp) initLiveSportsScheduler() {
 		app.latencyAdmin,
 		api.WithProfileUnlocks(profileUnlockService, api.CachedSecuritySettings(app.cfgManager, 3*time.Second)),
 		api.WithQualityPresets(app.qualityPresetsHandler),
+		api.WithProfileStreamLimits(func(profileID string) int {
+			settings, err := app.userSettingsService.Get(profileID)
+			if err != nil || settings == nil || settings.Playback.MaxConcurrentStreams == nil {
+				return 0
+			}
+			return *settings.Playback.MaxConcurrentStreams
+		}),
 	)
 	log.Printf("[startup] phase=primary-api-routes duration=%s", time.Since(app.startupPhaseStarted))
 	app.startupPhaseStarted = time.Now()

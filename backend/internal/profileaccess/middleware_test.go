@@ -97,3 +97,40 @@ func TestProfileOwnershipMasterAndScopedStream(t *testing.T) {
 		})
 	}
 }
+
+// Handlers must not take a padded id for a profile of its own.
+func TestMiddlewareTrimsQuerySelectors(t *testing.T) {
+	var seen string
+	handler := Middleware(func(profileID, _ string) bool { return profileID == "own" })(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen = r.URL.RawQuery
+	}))
+	for query, want := range map[string]string{
+		"path=/b%20c.mkv&profileId=own":       "path=/b%20c.mkv&profileId=own",
+		"path=/b%20c.mkv&profileId=own%20%20": "path=%2Fb+c.mkv&profileId=own",
+		"userId=%09own":                       "userId=own",
+	} {
+		if handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/video/stream?"+query, nil)); seen != want {
+			t.Errorf("%s reached the handler as %s, want %s", query, seen, want)
+		}
+	}
+}
+
+// A repeated field must not hide the profile the handler ends up with.
+func TestMiddlewareSeesRepeatedSelectors(t *testing.T) {
+	handler := Middleware(func(profileID, _ string) bool { return profileID == "own" })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for body, want := range map[string]int{
+		`{"profileId":"own"}`:                      http.StatusNoContent,
+		`{"profileId":null}`:                       http.StatusNoContent,
+		`{"profileId":"foreign","profileId":null}`: http.StatusNotFound,
+		`{"userId":"foreign","USERID":"own"}`:      http.StatusNotFound,
+		`{"nested":{"userId":"foreign"}}`:          http.StatusNoContent,
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/live/channels", strings.NewReader(body)))
+		if rec.Code != want {
+			t.Errorf("%s: HTTP %d, want %d", body, rec.Code, want)
+		}
+	}
+}

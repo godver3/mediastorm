@@ -37,7 +37,7 @@ func TestDefaultKidsProfileInjectsUserID(t *testing.T) {
 		"kidsOnly": {{ID: "kid", IsKidsProfile: true, KidsMode: "rating", KidsMaxRating: "G"}},
 		"family":   {{ID: "kid", IsKidsProfile: true}, {ID: "parent"}},
 	}
-	mw := DefaultKidsProfile(func(accountID string) []models.User { return profiles[accountID] })
+	mw := DefaultKidsProfile(func(accountID string) []models.User { return profiles[accountID] }, nil)
 	var seen string
 	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = r.URL.Query().Get("userId")
@@ -58,6 +58,20 @@ func TestDefaultKidsProfileInjectsUserID(t *testing.T) {
 	}
 	if got := run("/api/discover/new?userId=other", "kidsOnly", false); got != "other" {
 		t.Fatalf("explicit userId must be kept: got %q", got)
+	}
+	for _, account := range []string{"kidsOnly", "family"} {
+		if got := run("/api/discover/new?profileId=kid", account, false); got != "kid" {
+			t.Fatalf("%s: a kid named as profileId must reach the userId readers: got %q", account, got)
+		}
+	}
+	if got := run("/api/discover/new?profileId=parent", "family", false); got != "" {
+		t.Fatalf("an adult named as profileId: got %q", got)
+	}
+	if got := run("/api/dashboard/shelf", "kidsOnly", false); got != "kid" {
+		t.Fatalf("dashboard shelf: got %q", got)
+	}
+	if got := run("/api/live/channels", "kidsOnly", false); got != "" {
+		t.Fatalf("live TV rewritten without PIN enforcement: got %q", got)
 	}
 	if got := run("/api/discover/new", "family", false); got != "" {
 		t.Fatalf("family account must not be rewritten: got %q", got)

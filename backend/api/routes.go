@@ -106,6 +106,7 @@ type registerOptions struct {
 	unlocks        *profileunlock.Service
 	security       SecuritySettingsFunc
 	qualityPresets *handlers.QualityPresetsHandler
+	streamLimit    func(profileID string) int
 }
 
 // WithQualityPresets lets apps list quality presets (for a picker while
@@ -122,6 +123,14 @@ func WithProfileUnlocks(unlocks *profileunlock.Service, security SecuritySetting
 	return func(o *registerOptions) {
 		o.unlocks = unlocks
 		o.security = security
+	}
+}
+
+// WithProfileStreamLimits tells the routes each profile's concurrent stream
+// limit (0 for none), so a playback that names no profile cannot skip it.
+func WithProfileStreamLimits(limit func(profileID string) int) RegisterOption {
+	return func(o *registerOptions) {
+		o.streamLimit = limit
 	}
 }
 

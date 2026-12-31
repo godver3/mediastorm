@@ -207,10 +207,8 @@ func (h *RecordingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), status)
 		return
 	}
-	if !auth.IsMaster(r) {
-		if _, ok := h.requireProfileOwnership(w, r, recording.UserID); !ok {
-			return
-		}
+	if !h.requireStoredProfile(w, r, recording.UserID) {
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(h.recordingResponse(*recording))
@@ -323,10 +321,8 @@ func (h *RecordingsHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), status)
 		return
 	}
-	if !auth.IsMaster(r) {
-		if _, ok := h.requireProfileOwnership(w, r, recording.UserID); !ok {
-			return
-		}
+	if !h.requireStoredProfile(w, r, recording.UserID) {
+		return
 	}
 	if err := h.service.Cancel(recordingID); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -350,10 +346,8 @@ func (h *RecordingsHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), status)
 		return
 	}
-	if !auth.IsMaster(r) {
-		if _, ok := h.requireProfileOwnership(w, r, recording.UserID); !ok {
-			return
-		}
+	if !h.requireStoredProfile(w, r, recording.UserID) {
+		return
 	}
 	if err := h.service.Delete(recordingID); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -377,10 +371,8 @@ func (h *RecordingsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), status)
 		return
 	}
-	if !auth.IsMaster(r) {
-		if _, ok := h.requireProfileOwnership(w, r, recording.UserID); !ok {
-			return
-		}
+	if !h.requireStoredProfile(w, r, recording.UserID) {
+		return
 	}
 	switch recording.Status {
 	case models.RecordingStatusCompleted,

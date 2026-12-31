@@ -1,9 +1,6 @@
 package api
 
 import (
-	"bytes"
-	"encoding/json"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -18,6 +15,7 @@ import (
 	"novastream/internal/profileaccess"
 	"novastream/models"
 	"novastream/services/profileunlock"
+	"novastream/services/users"
 )
 
 // ProfileUnlockHeader and ProfileUnlockQueryParam carry profile unlock tokens;
@@ -30,16 +28,8 @@ const (
 // enters a request. "userId" is the legacy name for the same thing.
 var profileIDQueryParams = []string{"profileId", "userId"}
 
-// profileIDBodyFields are the top-level JSON body fields carrying a profile id.
-var profileIDBodyFields = []string{"profileId", "userId"}
-
 // profileIDPathVars are the mux route variables that name a profile.
 var profileIDPathVars = []string{"userID", "profileID"}
-
-// maxProfileBodyPeekBytes bounds how much of a JSON body the PIN middleware
-// buffers to look for a profile id. Larger bodies (bulk imports) are passed
-// through unchanged; their profile id is in the path.
-const maxProfileBodyPeekBytes = 1 << 20
 
 type profilePinUsers interface {
 	BelongsToAccount(profileID, accountID string) bool
@@ -49,6 +39,46 @@ type profilePinUsers interface {
 
 type profileUnlockValidator interface {
 	Validate(unlockTokens []string, sessionToken, profileID, pinFingerprint string) bool
+	Unlocked(sessionToken, profileID, pinFingerprint string) bool
+}
+
+// ProfileMiddlewares returns, in order, the checks every authenticated route
+// runs on the profile a request names or leaves out. They must follow
+// AccountAuthMiddleware. unlocks, policy and streamLimit may be nil.
+func ProfileMiddlewares(usersSvc *users.Service, unlocks *profileunlock.Service, policy SecuritySettingsFunc, streamLimit func(profileID string) int) []mux.MiddlewareFunc {
+	pins := unlocks != nil && policy != nil
+	var usable profileaccess.Usable
+	if pins {
+		usable = UsableProfiles(usersSvc, unlocks, policy)
+	}
+	chain := []mux.MiddlewareFunc{
+		profileaccess.RequireUsableProfile(usersSvc.ListForAccount, usable),
+		profileaccess.DefaultKidsProfile(usersSvc.ListForAccount, usable),
+		profileaccess.DefaultLimitedProfile(usersSvc.ListForAccount, usable, streamLimit),
+		profileaccess.Middleware(usersSvc.BelongsToAccount),
+		profileaccess.BlockKidsFromLiveTV(func(profileID string) bool {
+			profile, ok := usersSvc.Get(profileID)
+			return ok && profile.IsKidsProfile
+		}),
+	}
+	if pins {
+		chain = append(chain, ProfilePinMiddleware(usersSvc, unlocks, policy))
+	}
+	return chain
+}
+
+// UsableProfiles tells which profiles a session may use while the server
+// enforces PINs: those without a PIN and those unlocked in this session.
+func UsableProfiles(usersSvc profilePinUsers, unlocks profileUnlockValidator, policy SecuritySettingsFunc) profileaccess.Usable {
+	return func(r *http.Request) func(models.User) bool {
+		if !policy().EnforceProfilePins {
+			return nil
+		}
+		session, _ := r.Context().Value(auth.ContextKeySession).(models.Session)
+		return func(p models.User) bool {
+			return !p.HasPin() || unlocks.Unlocked(session.Token, p.ID, usersSvc.PinFingerprint(p.ID))
+		}
+	}
 }
 
 // SecuritySettingsFunc returns the current security policy.
@@ -94,6 +124,8 @@ func CachedSecuritySettings(manager *config.Manager, ttl time.Duration) Security
 // profile has a PIN, the request must carry a valid unlock token for it
 // (X-Profile-Unlock header or profileUnlock query parameter), otherwise it is
 // rejected with 403 {"error": "profile is locked", "code": "profile_locked"}.
+// For a profile the server filled in (profileaccess.AssumedProfile) an unlock
+// in this session is enough, because the client does not know about it.
 //
 // Exempt: CORS preflight, PIN verification, device registration, diagnostics
 // log uploads, stream-scoped share
@@ -144,6 +176,9 @@ func ProfilePinMiddleware(usersSvc profilePinUsers, unlocks profileUnlockValidat
 
 			tokens := profileunlock.RequestTokens(r)
 			for _, id := range locked {
+				if id == profileaccess.AssumedProfile(r) && unlocks.Unlocked(session.Token, id, usersSvc.PinFingerprint(id)) {
+					continue
+				}
 				if !unlocks.Validate(tokens, session.Token, id, usersSvc.PinFingerprint(id)) {
 					apierror.Write(w, http.StatusForbidden, apierror.CodeProfileLocked, "profile is locked",
 						map[string]string{"profileId": id})
@@ -200,57 +235,8 @@ func requestProfileIDs(r *http.Request) []string {
 			add(value)
 		}
 	}
-	for _, value := range jsonBodyProfileIDs(r) {
+	for _, value := range profileaccess.BodyProfileIDs(r) {
 		add(value)
 	}
 	return ids
-}
-
-// jsonBodyProfileIDs peeks at a JSON request body for top-level profile id
-// fields and restores the body so the handler can read it unchanged.
-func jsonBodyProfileIDs(r *http.Request) []string {
-	if r.Body == nil || r.Body == http.NoBody {
-		return nil
-	}
-	switch r.Method {
-	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-	default:
-		return nil
-	}
-	if !strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "json") {
-		return nil
-	}
-
-	peeked, err := io.ReadAll(io.LimitReader(r.Body, maxProfileBodyPeekBytes+1))
-	original := r.Body
-	if len(peeked) > maxProfileBodyPeekBytes {
-		r.Body = readCloser{Reader: io.MultiReader(bytes.NewReader(peeked), original), Closer: original}
-		return nil
-	}
-	r.Body = readCloser{Reader: bytes.NewReader(peeked), Closer: original}
-	if err != nil || len(peeked) == 0 {
-		return nil
-	}
-
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(peeked, &fields) != nil {
-		return nil
-	}
-	var ids []string
-	for _, key := range profileIDBodyFields {
-		raw, ok := fields[key]
-		if !ok {
-			continue
-		}
-		var value string
-		if json.Unmarshal(raw, &value) == nil && strings.TrimSpace(value) != "" {
-			ids = append(ids, value)
-		}
-	}
-	return ids
-}
-
-type readCloser struct {
-	io.Reader
-	io.Closer
 }

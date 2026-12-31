@@ -21,7 +21,8 @@ export const searchKeys = {
   all: ['search'] as const,
   query: (profileId: string, q: string) => [...searchKeys.all, profileId, 'q', q] as const,
   topTen: (profileId: string) => [...searchKeys.all, profileId, 'top-ten'] as const,
-  person: (id: number) => [...searchKeys.all, 'person', id] as const,
+  person: (profileId: string, id: number) =>
+    [...searchKeys.all, profileId, 'person', id] as const,
 };
 
 /** GET /api/search?q=&type=&userId= (the server drops people for kids profiles). */
@@ -58,8 +59,8 @@ export interface PersonDetails {
   filmography?: Title[] | null;
 }
 
-export const getPerson = (id: number, signal?: AbortSignal) =>
-  apiRequest<PersonDetails>('/metadata/person', { query: { id }, signal });
+export const getPerson = (profileId: string, id: number, signal?: AbortSignal) =>
+  apiRequest<PersonDetails>('/metadata/person', { query: { id, userId: profileId }, signal });
 
 /** NFKC, trimmed, inner whitespace collapsed, lower-cased. */
 export const normalizedName = (name: string) =>

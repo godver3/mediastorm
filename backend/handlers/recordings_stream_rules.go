@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"novastream/internal/auth"
+	"novastream/internal/profileaccess"
 	"novastream/models"
 	"novastream/services/recordings"
 
@@ -342,10 +343,26 @@ func (h *RecordingsHandler) authorizedRule(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "recording rule not found", http.StatusNotFound)
 		return nil, false
 	}
-	if _, ok := h.requestProfile(w, r, rule.UserID); !ok {
+	if auth.IsMaster(r) && !h.requireExistingProfile(w, rule.UserID) || !h.requireStoredProfile(w, r, rule.UserID) {
 		return nil, false
 	}
 	return rule, true
+}
+
+// requireStoredProfile checks access to the profile a recording or rule belongs
+// to. That one may be locked by a PIN although the request names another
+// profile, or none.
+func (h *RecordingsHandler) requireStoredProfile(w http.ResponseWriter, r *http.Request, profileID string) bool {
+	if auth.IsMaster(r) {
+		return true
+	}
+	if _, ok := h.requireProfileOwnership(w, r, profileID); !ok {
+		return false
+	}
+	if session, ok := auth.GetSession(r); ok && session.Scope == models.SessionScopeStream {
+		return true // bound to its source where the request came in
+	}
+	return profileaccess.CheckResource(w, r, profileID, "")
 }
 
 func (h *RecordingsHandler) requestProfile(w http.ResponseWriter, r *http.Request, rawProfileID string) (string, bool) {

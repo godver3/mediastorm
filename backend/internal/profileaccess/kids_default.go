@@ -2,6 +2,7 @@ package profileaccess
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -24,7 +25,7 @@ func KidsContentPath(path string) bool {
 			return true
 		}
 	}
-	for _, exact := range []string{"/search", "/recommendations"} {
+	for _, exact := range []string{"/search", "/recommendations", "/dashboard/shelf"} {
 		if path == exact || strings.HasPrefix(path, exact+"/") {
 			return true
 		}
@@ -34,39 +35,67 @@ func KidsContentPath(path string) bool {
 
 // DefaultKidsProfile closes the "omit userId" hole in kids-profile limits.
 // Sessions are account-scoped (they do not record an active profile), so the
-// only authenticated fact available is the account. When a content request
-// names no profile (no userId/profileId query or profile path variable) and
-// every profile the account owns is a kids profile, the request is treated as
-// coming from that account's most restrictive kids profile: its ID is set as
-// the userId query parameter so every downstream kids filter applies.
-// Master accounts, share links and accounts owning any non-kids profile are
-// untouched; for those, profile PINs remain what stops a child from selecting
-// an adult profile.
-func DefaultKidsProfile(list func(accountID string) []models.User) mux.MiddlewareFunc {
+// only authenticated facts are the account and, while the server enforces
+// PINs, which profiles this session may use (see Usable). When a content
+// request names no profile (no userId/profileId query or profile path
+// variable) and every profile the caller could name is a kids profile, the
+// request is treated as coming from the most restrictive of them: its ID is
+// set as the userId query parameter so every downstream kids filter applies.
+// Master accounts, share links and callers who could name a non-kids profile
+// are untouched. While PINs are not enforced a child can name any profile of
+// the account, so only accounts made up of kids profiles are covered then.
+//
+// A kids profile named as profileId alone is passed on as userId too: most
+// listings read only that, and would take it for a request without a profile.
+func DefaultKidsProfile(list func(accountID string) []models.User, usable Usable) mux.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		if list == nil {
 			return next
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodOptions || auth.IsMaster(r) || auth.IsShareLinkRequest(r) || !KidsContentPath(r.URL.Path) || namesProfile(r) {
+			if r.Method == http.MethodOptions || auth.IsMaster(r) || auth.IsShareLinkRequest(r) {
 				next.ServeHTTP(w, r)
 				return
 			}
+			allowed := usable.forRequest(r)
+			// Live TV has no filter, only a refusal; it is covered while PINs
+			// are enforced, like naming the kids profile would be.
+			content := KidsContentPath(r.URL.Path)
+			if !content && (allowed == nil || !KidsLiveTVPath(r.URL.Path)) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			q := r.URL.Query()
+			onlyProfileID := content && strings.TrimSpace(q.Get("userId")) == "" && strings.TrimSpace(q.Get("profileId")) != ""
 			accountID := auth.GetAccountID(r)
-			if accountID == "" {
+			if accountID == "" || (namesProfile(r) && !onlyProfileID) {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if id := MostRestrictiveKidsProfile(list(accountID)); id != "" {
-				q := r.URL.Query()
+			profiles := list(accountID)
+			if onlyProfileID {
+				named := strings.TrimSpace(q.Get("profileId"))
+				if slices.ContainsFunc(profiles, func(p models.User) bool { return p.ID == named && p.IsKidsProfile }) {
+					q.Set("userId", named)
+					r.URL.RawQuery = q.Encode()
+				}
+			} else if id := defaultKidsProfileID(profiles, allowed); id != "" {
 				q.Del("userId")
 				q.Del("profileId")
 				q.Set("userId", id)
 				r.URL.RawQuery = q.Encode()
+				r = withAssumedProfile(r, id)
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// defaultKidsProfileID picks the kids profile a request naming none counts as,
+// or "" when the caller could name a profile without kids limits. Callers who
+// can use no profile at all are turned away by RequireUsableProfile.
+func defaultKidsProfileID(profiles []models.User, allowed func(models.User) bool) string {
+	return MostRestrictiveKidsProfile(usableOnly(profiles, allowed))
 }
 
 func namesProfile(r *http.Request) bool {

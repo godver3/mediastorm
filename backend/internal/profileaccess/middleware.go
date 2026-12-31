@@ -55,12 +55,20 @@ func Middleware(owns func(profileID, accountID string) bool) mux.MiddlewareFunc 
 					return
 				}
 			}
+			query, padded := r.URL.Query(), false
 			for _, key := range []string{"profileId", "userId"} {
-				for _, id := range r.URL.Query()[key] {
+				for i, id := range query[key] {
 					if !check(id) {
 						return
 					}
+					query[key][i] = strings.TrimSpace(id)
+					padded = padded || query[key][i] != id
 				}
+			}
+			if padded {
+				// Some handlers compare the id as it is. With a space it would
+				// be a profile of its own to them, with stream slots of its own.
+				r.URL.RawQuery = query.Encode()
 			}
 			// Profile-path handlers use that path as the destination. In particular,
 			// large watch-history imports need not be buffered or size-limited here.
@@ -137,11 +145,7 @@ func checkBody(w http.ResponseWriter, r *http.Request, check func(string) bool) 
 		apierror.Write(w, http.StatusBadRequest, "invalid_request", "invalid JSON request body")
 		return false
 	}
-	for key, raw := range fields {
-		// encoding/json also accepts case-insensitive struct field names.
-		if !strings.EqualFold(key, "profileId") && !strings.EqualFold(key, "userId") {
-			continue
-		}
+	for _, raw := range bodySelectors(peeked) {
 		var id string
 		if json.Unmarshal(raw, &id) != nil {
 			apierror.Write(w, http.StatusBadRequest, "invalid_request", "profile selector must be a string")
@@ -152,6 +156,61 @@ func checkBody(w http.ResponseWriter, r *http.Request, check func(string) bool) 
 		}
 	}
 	return true
+}
+
+// bodySelectors returns every value the top-level profileId/userId fields of a
+// JSON object take, matched the way encoding/json fills a struct: field names
+// in any casing, and each occurrence of a repeated field, because a later null
+// leaves the earlier value in place.
+func bodySelectors(body []byte) []json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return nil
+	}
+	var values []json.RawMessage
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			break
+		}
+		var raw json.RawMessage
+		if dec.Decode(&raw) != nil {
+			break
+		}
+		if key, _ := token.(string); strings.EqualFold(key, "profileId") || strings.EqualFold(key, "userId") {
+			values = append(values, raw)
+		}
+	}
+	return values
+}
+
+// BodyProfileIDs returns the profile ids in the top-level profileId/userId
+// fields of a JSON object body and leaves the body readable for the handler.
+// Like the handlers, it reads JSON whatever the Content-Type says. It finds
+// nothing in bodies over 1 MiB (bulk imports).
+func BodyProfileIDs(r *http.Request) []string {
+	if r.Body == nil || r.Body == http.NoBody {
+		return nil
+	}
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+	default:
+		return nil
+	}
+	original := r.Body
+	peeked, err := io.ReadAll(io.LimitReader(original, maxProfileBodyBytes+1))
+	r.Body = restoredBody{Reader: io.MultiReader(bytes.NewReader(peeked), original), Closer: original}
+	if err != nil || len(peeked) > maxProfileBodyBytes {
+		return nil
+	}
+	var ids []string
+	for _, raw := range bodySelectors(peeked) {
+		var id string
+		if json.Unmarshal(raw, &id) == nil && strings.TrimSpace(id) != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 type restoredBody struct {
