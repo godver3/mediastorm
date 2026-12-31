@@ -26,10 +26,13 @@ type FileDiscoveryCallback func(file rarContent) bool
 type RarProcessor interface {
 	// AnalyzeRarContentFromNzb analyzes a RAR archive directly from NZB data
 	// without downloading. Returns an array of RarContent with file metadata and segments.
+	// A release may hold several archives, for example one per episode. If only some of
+	// them can be read, the contents of those come with a *brokenArchivesError.
 	AnalyzeRarContentFromNzb(ctx context.Context, rarFiles []ParsedFile) ([]rarContent, error)
 	// AnalyzeRarContentFromNzbProgressive analyzes a RAR archive progressively, calling
 	// the callback for each file discovered. This allows for early playback of the first
-	// video file while analysis continues in the background.
+	// video file while analysis continues in the background. Broken archives are reported
+	// as by AnalyzeRarContentFromNzb.
 	AnalyzeRarContentFromNzbProgressive(ctx context.Context, rarFiles []ParsedFile, callback FileDiscoveryCallback) ([]rarContent, error)
 	// CreateFileMetadataFromRarContent creates FileMetadata from RarContent for the metadata
 	// system. This is used to convert RarContent into the protobuf format used by the metadata system.
@@ -45,6 +48,8 @@ type rarContent struct {
 	AesKey       []byte                `json:"-"`                      // Derived archive key; never log or expose
 	AesIV        []byte                `json:"-"`                      // Derived archive IV; never log or expose
 	IsDirectory  bool                  `json:"is_directory,omitempty"` // Indicates if this is a directory
+	ArchiveSet   string                `json:"archive_set,omitempty"`  // Folder of the file's archive, if the release holds several
+	incomplete   bool                  // The archive does not hold all bytes of this file in a streamable form
 }
 
 // rarProcessor handles RAR archive analysis and content extraction
@@ -107,57 +112,71 @@ func (rh *rarProcessor) CreateFileMetadataFromRarContent(
 	return meta
 }
 
-// AnalyzeRarContentFromNzb analyzes a RAR archive directly from NZB data without downloading
-// This implementation uses rarlist with UsenetFileSystem to analyze RAR structure and stream data from Usenet
-// Returns an array of files to be added to the metadata with all the info and segments for each file
+// AnalyzeRarContentFromNzb analyzes the RAR archives of a release directly from NZB data without downloading
 func (rh *rarProcessor) AnalyzeRarContentFromNzb(ctx context.Context, rarFiles []ParsedFile) ([]rarContent, error) {
-	if rh.poolManager == nil {
-		return nil, NewNonRetryableError("no pool manager available", nil)
-	}
-
-	// Rename RAR files to match the first file's base name that will allow parse rar that have different files name
-	sortFiles := renameRarFilesAndSort(rarFiles)
-
-	cp, err := rh.poolManager.GetPool()
-	if err != nil {
-		return nil, NewNonRetryableError("no connection pool available", err)
-	}
-
-	// Extract filenames for first part detection
-	fileNames := make([]string, len(sortFiles))
-	for i, file := range sortFiles {
-		fileNames[i] = file.Filename
-	}
-
-	// Find the first RAR part using intelligent detection
-	mainRarFile, err := rh.getFirstRarPart(fileNames)
-	if err != nil {
-		return nil, err
-	}
-
-	rh.log.Info("Starting RAR analysis",
-		"main_file", mainRarFile,
-		"total_parts", len(sortFiles),
-		"rar_files", len(rarFiles),
-		"access_mode", "bounded-range")
-
-	// Header indexing does not require archive-sized resident data. Always use
-	// the seekable Usenet filesystem so large RAR sets cannot exhaust the host.
-	return rh.analyzeRarWithStreaming(ctx, cp, sortFiles, mainRarFile)
+	return rh.AnalyzeRarContentFromNzbProgressive(ctx, rarFiles, nil)
 }
 
-// AnalyzeRarContentFromNzbProgressive analyzes a RAR archive progressively with callbacks
-// This allows discovering and returning the first video file early while continuing analysis in background
+// AnalyzeRarContentFromNzbProgressive analyzes the RAR archives of a release and passes every file to callback.
+// The files of a single archive are passed as they are found, those of several archives once all have been read.
 func (rh *rarProcessor) AnalyzeRarContentFromNzbProgressive(ctx context.Context, rarFiles []ParsedFile, callback FileDiscoveryCallback) ([]rarContent, error) {
 	if rh.poolManager == nil {
 		return nil, NewNonRetryableError("no pool manager available", nil)
 	}
 
+	sets := withoutSamples(splitArchiveSets(rarFiles, parseRarVolumeName))
+	if len(sets) == 1 {
+		files := sets[0].files
+		if err := brokenVolume(files); err != nil {
+			return nil, err
+		}
+		return trackFetches(ctx, func(ctx context.Context) ([]rarContent, error) { return rh.analyzeRarSet(ctx, files, callback) })
+	}
+	rh.log.Info("Release holds several RAR archives", "archives", len(sets), "rar_files", len(rarFiles))
+
+	reader := *rh
+	reader.maxWorkers = max(rh.maxWorkers/min(len(sets), maxParallelArchiveSets), 1)
+	perSet, err := analyzeArchiveSets(ctx, sets, func(ctx context.Context, set archiveSet) ([]rarContent, error) {
+		contents, err := reader.analyzeRarSet(ctx, set.files, nil)
+		if err != nil {
+			return nil, err
+		}
+		complete := contents[:0]
+		var lost lostFilesError
+		for _, content := range contents {
+			if content.incomplete {
+				lost.error = NewNonRetryableError(fmt.Sprintf("%s is compressed, encrypted or lacks a volume", content.Filename), nil)
+				lost.size += content.Size
+				continue
+			}
+			content.ArchiveSet = set.name
+			complete = append(complete, content)
+		}
+		if lost.error != nil {
+			return complete, &lost
+		}
+		return complete, nil
+	})
+	var all []rarContent
+	for _, contents := range perSet {
+		for _, content := range contents {
+			all = append(all, content)
+			if callback != nil && !callback(content) {
+				return all, err
+			}
+		}
+	}
+	return all, err
+}
+
+// analyzeRarSet analyzes the volumes of one RAR archive.
+func (rh *rarProcessor) analyzeRarSet(ctx context.Context, rarFiles []ParsedFile, callback FileDiscoveryCallback) ([]rarContent, error) {
 	// Rename RAR files to match the first file's base name
 	sortFiles := renameRarFilesAndSort(rarFiles)
 
 	cp, err := rh.poolManager.GetPool()
 	if err != nil {
+		noteFetchError(ctx, err)
 		return nil, NewNonRetryableError("no connection pool available", err)
 	}
 

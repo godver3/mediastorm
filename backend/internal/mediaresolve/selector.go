@@ -59,6 +59,13 @@ var (
 	episodeNumberPattern   = regexp.MustCompile(`(?i)[-_\s/](\d{1,3})[-_\s\[\.]`)  // Matches " - 01 - ", "_01_", "_01[", "_01.", "/01 ", " - 001 - " for season packs
 	seasonIndicatorPattern = regexp.MustCompile(`(?i)season[\s._-]*(\d{1,2})`)     // Matches "Season 02", "Season.02", "season_02"
 
+	// endsInEpisodePattern matches folders whose last word is an episode, such as
+	// "Show - 05" and "Show Ep 5", but not "Babylon 5" or "Disc 2".
+	endsInEpisodePattern = regexp.MustCompile(`(?i)(?:[-–][\s_]*|(?:^|[^\p{L}])e(?:p(?:isode)?)?[\s._]*)\d{1,4}(?:v\d)?$`)
+
+	// bracketedSlashPattern matches a slash that is part of a tag, "[HEVC/10-bit]".
+	bracketedSlashPattern = regexp.MustCompile(`([\[(][^\[\]()/\\]*)[/\\]([^\[\]()/\\]*[\])])`)
+
 	// Portuguese/Spanish labels mark the season as T (Temporada): "T07·E09",
 	// "T07E09", "T7 E9". The T must start a token so words ending in t
 	// ("Part2 E05") don't parse as a season.
@@ -94,8 +101,9 @@ var (
 	seasonAbsoluteEpisodePattern = regexp.MustCompile(`(?i)s\d{1,2}e(\d{3,4})(?:\s|$|[\.\-\[\(])`)
 
 	// Negative patterns to avoid false positives
-	resolutionPattern = regexp.MustCompile(`(?i)(\d{3,4})p`)      // 1080p, 720p, 480p
-	yearPattern       = regexp.MustCompile(`[\(\[](\d{4})[\)\]]`) // (2024), [2024]
+	hexNamePattern    = regexp.MustCompile(`(?i)^[/\\]?[0-9a-f]*\d[0-9a-f]*e\d{1,4}(?:\.\w{2,4})?\s*$`) // a random name such as 3f9a7c4be12.mkv, not DecadeE05.mkv
+	resolutionPattern = regexp.MustCompile(`(?i)(\d{3,4})p`)                                            // 1080p, 720p, 480p
+	yearPattern       = regexp.MustCompile(`[\(\[](\d{4})[\)\]]`)                                       // (2024), [2024]
 	// Daily show date patterns
 	// Matches: "2026.01.21", "2026-01-21", "2026 01 21", "2026_01_21",
 	// and non-zero-padded month/day variants used by some indexer titles.
@@ -152,15 +160,9 @@ func SelectBestCandidate(candidates []Candidate, hints SelectionHints) (int, str
 
 	if hasEpisode {
 		fmt.Printf("[selector] Looking for episode S%02dE%02d among %d candidates\n", targetEpisode.Season, targetEpisode.Episode, len(candidates))
-		var matching []int
-		for idx, cand := range candidates {
-			matches := CandidateMatchesEpisode(cand.Label, targetEpisode)
-			fmt.Printf("[selector]   Candidate[%d]: %q - matches=%v\n", idx, cand.Label, matches)
-			if matches {
-				matching = append(matching, idx)
-			}
-		}
-
+		matching := matchingCandidates(candidates, func(label string) (own, folder bool) {
+			return labelNamesEpisode(label, targetEpisode)
+		}, func(label string) bool { return fileCovers(label, targetEpisode) })
 		fmt.Printf("[selector] Found %d matching candidates for S%02dE%02d\n", len(matching), targetEpisode.Season, targetEpisode.Episode)
 
 		if len(matching) == 1 {
@@ -178,11 +180,9 @@ func SelectBestCandidate(candidates []Candidate, hints SelectionHints) (int, str
 		}
 
 		if len(matching) == 0 && len(hints.AlternateEpisodes) > 0 {
-			for idx, cand := range candidates {
-				if CandidateMatchesEpisodeAlias(cand.Label, hints.AlternateEpisodes) {
-					matching = append(matching, idx)
-				}
-			}
+			matching = matchingCandidates(candidates, func(label string) (own, folder bool) {
+				return labelNamesAlias(label, hints.AlternateEpisodes)
+			}, func(label string) bool { return aliasCovers(label, hints.AlternateEpisodes) })
 			if len(matching) > 0 {
 				idx := pickBestPriorityIndex(candidates, matching)
 				return idx, "matched verified episode numbering alias"

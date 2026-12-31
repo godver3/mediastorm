@@ -1,58 +1,15 @@
 package importer
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	metapb "novastream/internal/nzb/metadata/proto"
 
 	"github.com/javi11/rarlist"
-	"novastream/internal/usenetpool"
 )
-
-// analyzeRarWithStreaming analyzes RAR archive using the original streaming approach
-func (rh *rarProcessor) analyzeRarWithStreaming(ctx context.Context, cp usenetpool.Pool, sortFiles []ParsedFile, mainRarFile string) ([]rarContent, error) {
-	rh.log.Info("Using streaming approach for RAR analysis")
-
-	// Create Usenet filesystem for RAR access - this enables rarlist to access
-	// RAR part files directly from Usenet without downloading
-	ufs := NewUsenetFileSystem(ctx, cp, sortFiles, rh.maxWorkers, rh.maxCacheSizeMB)
-
-	if rar3, err := isRar3Archive(ufs, mainRarFile); err != nil {
-		return nil, err
-	} else if rar3 {
-		return rh.analyzeRarWithDecoder(ctx, ufs, sortFiles, mainRarFile, archivePassword(sortFiles), nil)
-	}
-
-	analysisStart := time.Now()
-	aggregatedFiles, err := rarlist.ListFilesFS(ufs, mainRarFile)
-	if err != nil {
-		return nil, NewNonRetryableError("failed to aggregate RAR files", err)
-	}
-
-	analysisDuration := time.Since(analysisStart)
-
-	if len(aggregatedFiles) == 0 {
-		return nil, NewNonRetryableError("no valid files found in RAR archive. Compressed or encrypted RARs are not supported", nil)
-	}
-
-	rh.log.Info("Successfully analyzed RAR archive via streaming",
-		"main_file", mainRarFile,
-		"files_found", len(aggregatedFiles),
-		"analysis_duration", analysisDuration)
-
-	// Convert rarlist results to RarContent
-	rarContents, err := rh.convertAggregatedFilesToRarContent(aggregatedFiles, sortFiles)
-	if err != nil {
-		return nil, NewNonRetryableError("failed to convert rarlist results to RarContent", err)
-	}
-
-	return rarContents, nil
-}
 
 // getFirstRarPart finds and returns the filename of the first part of a RAR archive
 // This method prioritizes .rar files over .part001.rar over .r00 files
@@ -254,6 +211,10 @@ func (rh *rarProcessor) convertAggregatedFilesToRarContent(aggregatedFiles []rar
 			rh.log.Warn("Aggregated file coverage mismatch", "file", af.Name, "expected", af.TotalPackedSize, "got", sum)
 		}
 		rc.Segments = fileSegments
+		// Without an unpacked size there is nothing to compare: a directory, an
+		// empty file or one packed from a stream.
+		rc.incomplete = af.TotalUnpackedSize > 0 &&
+			(!af.AllStored || af.AnyEncrypted || sum != af.TotalPackedSize || sum != af.TotalUnpackedSize)
 		out = append(out, rc)
 	}
 
@@ -262,8 +223,9 @@ func (rh *rarProcessor) convertAggregatedFilesToRarContent(aggregatedFiles []rar
 
 // slicePartSegments returns the slice of segment ranges (cloned and trimmed) covering
 // [dataOffset, dataOffset+length-1] within a part file represented by ordered segments.
-// Assumes each segment's Start/End offsets are relative to the segment itself starting at 0
-// and that segments are contiguous in the original order. Returns covered bytes actually found.
+// Each segment contributes the bytes StartOffset..EndOffset of its article, which is not the
+// whole article when the part itself lies inside another archive. Segments are contiguous in
+// the given order. Returns covered bytes actually found.
 func slicePartSegments(segments []*metapb.SegmentData, dataOffset int64, length int64) ([]*metapb.SegmentData, int64, error) {
 	if length <= 0 {
 		return nil, 0, nil
@@ -284,8 +246,8 @@ func slicePartSegments(segments []*metapb.SegmentData, dataOffset int64, length 
 		if segSize <= 0 {
 			continue
 		}
-		segAbsStart := absPos + seg.StartOffset // usually absPos
-		segAbsEnd := absPos + seg.EndOffset
+		segAbsStart := absPos
+		segAbsEnd := absPos + segSize - 1
 
 		// If segment ends before target range starts, skip
 		if segAbsEnd < targetStart {

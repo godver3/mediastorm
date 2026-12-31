@@ -155,8 +155,16 @@ func (proc *Processor) ensureRarProcessorConfig() {
 	}
 }
 
-// ProcessNzbFileWithRelativePath processes an NZB or STRM file maintaining the folder structure relative to relative path
+// ProcessNzbFile processes an NZB or STRM file maintaining the folder structure relative to relative path
 func (proc *Processor) ProcessNzbFile(ctx context.Context, filePath, relativePath string) (string, error) {
+	storagePath, _, err := proc.importNzbFile(ctx, filePath, relativePath)
+	return storagePath, err
+}
+
+// importNzbFile is ProcessNzbFile that also reports whether another import of
+// the file may hold more, because an archive was left out or not recognized for
+// a reason that may pass.
+func (proc *Processor) importNzbFile(ctx context.Context, filePath, relativePath string) (storagePath string, retryable bool, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -164,7 +172,7 @@ func (proc *Processor) ProcessNzbFile(ctx context.Context, filePath, relativePat
 	// Check for context cancellation before starting
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", false, ctx.Err()
 	default:
 	}
 
@@ -173,7 +181,7 @@ func (proc *Processor) ProcessNzbFile(ctx context.Context, filePath, relativePat
 	// Open and parse the file
 	file, err := os.Open(filePath)
 	if err != nil {
-		return "", NewNonRetryableError("failed to open file", err)
+		return "", false, NewNonRetryableError("failed to open file", err)
 	}
 	defer file.Close()
 
@@ -183,33 +191,33 @@ func (proc *Processor) ProcessNzbFile(ctx context.Context, filePath, relativePat
 	if strings.HasSuffix(strings.ToLower(filePath), ".strm") {
 		parsed, err = proc.strmParser.ParseStrmFile(file, filePath)
 		if err != nil {
-			return "", NewNonRetryableError("failed to parse STRM file", err)
+			return "", false, NewNonRetryableError("failed to parse STRM file", err)
 		}
 
 		// Validate the parsed STRM
 		if err := proc.strmParser.ValidateStrmFile(parsed); err != nil {
-			return "", NewNonRetryableError("STRM validation failed", err)
+			return "", false, NewNonRetryableError("STRM validation failed", err)
 		}
 	} else {
 		parsed, err = proc.parser.ParseFileWithContext(ctx, file, filePath)
 		if err != nil {
 			// Check if this was a context cancellation
 			if ctx.Err() != nil {
-				return "", ctx.Err()
+				return "", false, ctx.Err()
 			}
-			return "", NewNonRetryableError("failed to parse NZB file", err)
+			return "", false, NewNonRetryableError("failed to parse NZB file", err)
 		}
 
 		// Validate the parsed NZB
 		if err := proc.parser.ValidateNzb(parsed); err != nil {
-			return "", NewNonRetryableError("NZB validation failed", err)
+			return "", false, NewNonRetryableError("NZB validation failed", err)
 		}
 	}
 
 	// Check for context cancellation after parsing
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", false, ctx.Err()
 	default:
 	}
 
@@ -226,7 +234,7 @@ func (proc *Processor) ProcessNzbFile(ctx context.Context, filePath, relativePat
 	// Check for context cancellation before expensive processing
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", false, ctx.Err()
 	default:
 	}
 
@@ -236,12 +244,17 @@ func (proc *Processor) ProcessNzbFile(ctx context.Context, filePath, relativePat
 		if problems := proc.verifyPar2Completeness(ctx, parsed); len(problems) > 0 {
 			proc.log.Warn("rejecting incomplete release (par2 completeness)",
 				"file_path", filePath, "problems", strings.Join(problems, "; "))
-			return "", NewNonRetryableError(
+			return "", false, NewNonRetryableError(
 				fmt.Sprintf("incomplete release: %s", strings.Join(problems, "; ")), nil)
 		}
 	}
 
-	// Process based on file type
+	storagePath, err = proc.processParsed(ctx, parsed, virtualDir)
+	return storagePath, parsed.retryable || mayLackArchives(parsed.Files), err
+}
+
+// processParsed stores the files of a parsed release, depending on its type.
+func (proc *Processor) processParsed(ctx context.Context, parsed *ParsedNzb, virtualDir string) (string, error) {
 	switch parsed.Type {
 	case NzbTypeSingleFile:
 		return proc.processSingleFileWithDir(ctx, parsed, virtualDir)

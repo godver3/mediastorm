@@ -79,7 +79,7 @@ func NewUsenetFileSystem(ctx context.Context, cp usenetpool.Pool, files []Parsed
 
 	return &UsenetFileSystem{
 		ctx:            ctx,
-		cp:             cp,
+		cp:             trackedPool{Pool: cp, ctx: ctx},
 		files:          copiedFiles,
 		maxWorkers:     maxWorkers,
 		maxCacheSizeMB: maxCacheSizeMB,
@@ -371,13 +371,7 @@ func (dl dbSegmentLoader) GetSegment(index int) (segment usenet.Segment, groups 
 	if index < 0 || index >= len(dl.segs) {
 		return usenet.Segment{}, nil, false
 	}
-	seg := dl.segs[index]
-
-	return usenet.Segment{
-		Id:    seg.Id,
-		Start: seg.StartOffset,
-		Size:  seg.SegmentSize,
-	}, nil, true
+	return usableSegment(dl.segs[index]), nil, true
 }
 
 // UsenetFileInfo methods implementing fs.FileInfo interface

@@ -1,6 +1,8 @@
 package mediaresolve
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -824,5 +826,353 @@ func TestComputeSimilarityScore(t *testing.T) {
 				t.Errorf("ComputeSimilarityScore expected zero or negative score, got %d", score)
 			}
 		})
+	}
+}
+
+func TestCandidateMatchesEpisodeBelowARangeFolder(t *testing.T) {
+	for _, file := range []string{"video.mkv", "Show.S01E02.mkv"} {
+		label := "/Show.S01E01-E03.1080p-GRP/Show.S01E02.1080p-GRP/" + file
+		for episode := 1; episode <= 3; episode++ {
+			if got := CandidateMatchesEpisode(label, EpisodeCode{Season: 1, Episode: episode}); got != (episode == 2) {
+				t.Errorf("%q matches episode %d: %v", label, episode, got)
+			}
+		}
+	}
+	if !CandidateMatchesEpisode("/Show.S01E02.1080p-GRP/a1b2c3.mkv", EpisodeCode{Season: 1, Episode: 2}) {
+		t.Error("the folder has to count if the file says nothing")
+	}
+}
+
+func TestMatchesInPaths(t *testing.T) {
+	for _, tt := range []struct {
+		label    string
+		episode  int
+		want     bool // by S01Exx
+		absolute bool // by number
+	}{
+		{"/Show.S01E10-E12-GRP/Show.S01.E11/video.mkv", 10, false, false},
+		{"/Show.S01E10-E12-GRP/Show.S01.E11/video.mkv", 11, true, true},
+		{"/Show S01E10-12 [x]/Show S01E11/video.mkv", 12, false, false},
+		{"/[Group] Show - 10-12 [1080p]/[Group] Show - 11 [1080p]/video.mkv", 10, false, false},
+		{"/[Group] Show - 10-12 [1080p]/[Group] Show - 11 [1080p]/video.mkv", 11, true, true},
+		{"/[Group] Show - 10-12 [1080p]/[Group] Show - 11 [1080p]/video.mkv", 12, false, false},
+		// The release is the episode, whatever its file is called.
+		{"/x/Show.S01E07.1080p/show.s04e13.mkv", 7, true, false},
+		{"/x/Show.S01E07-E09.1080p/show.s04e13.mkv", 7, false, false},
+		// A title is no path.
+		{"Шоу / Show S01E02 / S01E13", 2, true, false},
+	} {
+		if got := CandidateMatchesEpisode(tt.label, EpisodeCode{Season: 1, Episode: tt.episode}); got != tt.want {
+			t.Errorf("CandidateMatchesEpisode(%q, %d) = %v", tt.label, tt.episode, got)
+		}
+		if got := CandidateMatchesAbsoluteEpisode(tt.label, tt.episode); got != tt.absolute {
+			t.Errorf("CandidateMatchesAbsoluteEpisode(%q, %d) = %v", tt.label, tt.episode, got)
+		}
+	}
+	if !CandidateMatchesDailyDate("/Late.Show.2026.01.21-2026.01.23/Late.Show.2026.01.22.mkv", "2026-01-22", 0) {
+		t.Error("the date of the file has to count")
+	}
+}
+
+func TestSelectFileNumberedDifferentlyThanItsRelease(t *testing.T) {
+	hints := SelectionHints{ReleaseTitle: "Show.S02E01.1080p-GRP", TargetSeason: 2, TargetEpisode: 1}
+	one := Candidate{Label: "/1_Show.S02E01.1080p-GRP/show.s01e13.mkv"}
+	if idx, reason := SelectBestCandidate([]Candidate{one}, hints); idx != 0 {
+		t.Errorf("rejected the only file: %s", reason)
+	}
+	other := Candidate{Label: "/1_Show.S02E01.1080p-GRP/show.s01e14.mkv"}
+	if idx, _ := SelectBestCandidate([]Candidate{one, other}, hints); idx != -1 {
+		t.Errorf("picked %d of two episodes that are both not the target", idx)
+	}
+	for _, extra := range []string{"featurette.mkv", "making.of.mkv"} {
+		beside := Candidate{Label: "/1_Show.S02E01.1080p-GRP/" + extra}
+		if idx, reason := SelectBestCandidate([]Candidate{beside, one}, hints); idx != 1 {
+			t.Errorf("picked %d beside %s: %s", idx, extra, reason)
+		}
+	}
+	own := Candidate{Label: "/1_Show.S02E01.1080p-GRP/show.s02e01.mkv"}
+	if idx, _ := SelectBestCandidate([]Candidate{one, own}, hints); idx != 1 {
+		t.Errorf("picked %d, want the file that names the episode", idx)
+	}
+}
+
+// A number in the name of a folder is no episode if the file names its own.
+func TestSelectBelowFoldersWithNumbers(t *testing.T) {
+	season := func(dir, show string, episodes int) (labels []string) {
+		for ep := 1; ep <= episodes; ep++ {
+			labels = append(labels, fmt.Sprintf("%s/%s.S01E%02d.1080p.mkv", dir, show, ep))
+		}
+		return labels
+	}
+	season2 := func(dir, show string, episodes int) (labels []string) {
+		for ep := 1; ep <= episodes; ep++ {
+			labels = append(labels, fmt.Sprintf("%s%s S01E%02d 1080p.mkv", dir, show, ep))
+		}
+		return labels
+	}
+	for _, tt := range []struct {
+		name    string
+		labels  []string
+		episode int
+		want    int
+	}{
+		{"number in the title", season("/Babylon 5/Season 1", "Babylon.5", 8), 5, 4},
+		{"longer number in the title", season("/Warehouse 13/Season 1", "Warehouse.13", 13), 13, 12},
+		{"discs", []string{"/Show S01/Disc 2/Show.S01E05.mkv", "/Show S01/Disc 1/Show.S01E02.mkv"}, 2, 1},
+		{"disc without the episode", []string{"/Show S01/Disc 2/Show.S01E05.mkv", "/Show S01/Disc 2/Show.S01E06.mkv"}, 2, -1},
+		{"season in another language", []string{"/Show/Staffel 1/Show.S01E05.mkv"}, 1, -1},
+		{"numbered folders", []string{"/pack/[Group] Show - 04/video.mkv", "/pack/[Group] Show - 05/video.mkv"}, 5, 1},
+		{"season in another language, plain numbers", []string{"/Show Staffel 1 German 1080p/01.mkv", "/Show Staffel 1 German 1080p/02.mkv", "/Show Staffel 1 German 1080p/03.mkv"}, 1, 0},
+		{"season in another language, second episode", []string{"/Show Staffel 1 German 1080p/01.mkv", "/Show Staffel 1 German 1080p/02.mkv"}, 2, 1},
+		{"season in another language, episode missing", []string{"/Show Staffel 1 German 1080p/02.mkv"}, 1, -1},
+		{"season in another language, named episodes", []string{"/Show Saison 1 FRENCH/Show Episode 2.mkv", "/Show Saison 1 FRENCH/Show Episode 1.mkv"}, 1, 1},
+		{"series", []string{"/Show Series 1 [1080p]/01 - Pilot.mkv", "/Show Series 1 [1080p]/02 - Next.mkv"}, 1, 0},
+		{"number in a title with spaces", season2("/Babylon 5 S01/", "Babylon 5", 6), 5, 4},
+		{"number in a title with spaces, episode missing", season2("/Babylon 5 S01/", "Babylon 5", 4), 5, -1},
+		{"number in a title and code in the middle", []string{"/Babylon 5/Season 1/01 - A/Babylon 5 - S01E01 - A.mkv", "/Babylon 5/Season 1/05 - B/Babylon 5 - S01E05 - B.mkv"}, 5, 1},
+		{"range without its first episode", []string{"/Show.S01E01-E03.1080p/[G] Show - 02 [1080p]/a.mkv", "/Show.S01E01-E03.1080p/[G] Show - 03 [1080p]/a.mkv"}, 1, -1},
+		{"range", []string{"/Show.S01E01-E03.1080p/[G] Show - 01 [1080p]/a.mkv", "/Show.S01E01-E03.1080p/[G] Show - 02 [1080p]/a.mkv"}, 1, 0},
+		{"one file for a range", []string{"/Show.S01E01-E02.1080p/a1b2.mkv"}, 1, 0},
+		{"folders with codes, files numbered differently", []string{"/M.S01/M.S01E01/monster.s04e40.mkv", "/M.S01/M.S01E02/monster.s04e41.mkv"}, 2, 1},
+		{"a folder with several other episodes", []string{"/M.S01/M.S01E01/monster.s04e40.mkv", "/M.S01/M.S01E02/monster.s04e41.mkv", "/M.S01/M.S01E02/monster.s04e42.mkv"}, 2, -1},
+		{"slash in a tag", []string{"[Group] Show - 05v2 [HEVC/10-bit].mkv", "[Group] Show - 10 [HEVC/10-bit].mkv"}, 10, 1},
+	} {
+		var candidates []Candidate
+		for _, label := range tt.labels {
+			candidates = append(candidates, Candidate{Label: label})
+		}
+		if got, reason := SelectBestCandidate(candidates, SelectionHints{TargetSeason: 1, TargetEpisode: tt.episode}); got != tt.want {
+			t.Errorf("%s: picked %d (%s), want %d", tt.name, got, reason, tt.want)
+		}
+	}
+	for label, episode := range map[string]int{
+		"/Show/Staffel 1/Show.S01E05.mkv":       1,
+		"/Show S01/CD 1/Show.S01E05.mkv":        1,
+		"[Group] Show - 05v2 [HEVC/10-bit].mkv": 10,
+		"Show - 05 (1080p/8 bit)":               8,
+	} {
+		if CandidateMatchesEpisode(label, EpisodeCode{Season: 1, Episode: episode}) {
+			t.Errorf("%q matches episode %d", label, episode)
+		}
+	}
+}
+
+// Files that are named differently than most.
+func TestSelectAmongUnusualNames(t *testing.T) {
+	both := func(s string) string { return strings.ReplaceAll(s, "@", ".1080p-GRP/") }
+	for _, tt := range []struct {
+		target string // "S01E17", with the absolute number as "S01E17/17"
+		want   int
+		labels []string
+	}{
+		// A code and the absolute number.
+		{"S01E17/17", 0, []string{"/1_Show.S02@Show - S02E05 - 017 - Title [1080p].mkv", "/1_Show.S02@Show - S02E06 - 018 - Title [1080p].mkv"}},
+		{"S22E68/1153", 0, []string{"/1_Show@Show S02E05 - 1153 [1080p].mkv", "/1_Show@Show S02E06 - 1154 [1080p].mkv"}},
+		{"S01E22/22", 0, []string{"/1_Show.S02@Show - S02E10 - 22 - Title.mkv", "/1_Show.S02@Show - S02E11 - 23 - Title.mkv"}},
+		{"S01E22/22", 0, []string{"/1_Show.S02@Show S02E10 - 22 [1080p].mkv", "/1_Show.S02@Show S02E11 - 23 [1080p].mkv"}},
+		// Double episodes.
+		{"S01E05", 0, []string{"/Show.S01@Show S01E05-06.mkv", "/Show.S01@Show.S01E07.mkv"}},
+		{"S01E06", 0, []string{"/Show.S01@Show S01E05-06.mkv", "/Show.S01@Show.S01E07.mkv"}},
+		{"S01E06", 0, []string{"/Show.S01@Show S01E05 - 06.mkv", "/Show.S01@Show.S01E07.mkv"}},
+		{"S01E06", 0, []string{"/Show.S01@Show - S01E05-06 - Title.mkv"}},
+		{"S02E06", 1, []string{"/Show.S02@Show.S02E04.mkv", "/Show.S02@Show.S02E05E06.1080p.mkv"}},
+		{"S01E07", -1, []string{"/Show.S01@Show S01E05-06.mkv"}},
+		{"S01E06", -1, []string{"/Show.S01@Show S02E05-06.mkv"}},
+		{"S01E10", -1, []string{"/Show.S01@Show S01E05 - 10 Years.mkv"}},
+		{"S01E01", 0, []string{"/1_Show.S01E01E02@show.s01e0102.720p-grp.mkv"}},
+		{"S01E02", 0, []string{"/1_Show.S01E01E02@show.s01e0102.720p-grp.mkv"}},
+		{"S01E01", -1, []string{"/1_Show.S01@Show.S01E0102.mkv"}},
+		{"S01E01", 0, []string{"/Show.S01E01-E04@Show 01-02.mkv", "/Show.S01E01-E04@Show 03-04.mkv"}},
+		{"S01E04", 1, []string{"/Show.S01E01-E04@Show 01-02.mkv", "/Show.S01E01-E04@Show 03-04.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@Show.S01E05.The.End.Part.1-2.mkv", "/Show.S01@Show.S01E01.Pilot.mkv"}},
+		{"S01E02", -1, []string{"/Show.S01@Show.S01E05.The.End.Part.1-2.1080p.mkv"}},
+		{"S01E01", -1, []string{"/Show.S01@Show - S01E05 - The End (1-2).mkv"}},
+		{"S01E07", -1, []string{"/Show.S01@Show.S01E02.7-8.PM.mkv"}},
+		{"S01E02", 1, []string{"/Show.S01@Show.S01E01-E03.mkv", "/Show.S01@Show.S01E02.mkv"}},
+		{"S02E12", 1, []string{"/Show.S02@Show S02E10 - 12 [1080p].mkv", "/Show.S02@Show S02E12 - 14 [1080p].mkv"}},
+		{"S02E12", -1, []string{"/Show.S02@Show S02E10 - 12 [1080p].mkv"}},
+		{"S01E12/12", 0, []string{"/Show.S02@Show S02E10 - 12 [1080p].mkv", "/Show.S02@Show S02E12 - 14 [1080p].mkv"}},
+		{"S01E11", -1, []string{"/Ben 10 S01@Ben 10 - 12.mkv", "/Ben 10 S01@Ben 10 - 13.mkv"}},
+		{"S01E11", -1, []string{"/Ben 10 S01E01-E20@Ben 10 - 12.mkv", "/Ben 10 S01E01-E20@Ben 10 - 13.mkv"}},
+		{"S01E03", -1, []string{"/Show@Show 1-1.mkv", "/Show@Show 1-2.mkv", "/Show@Show 1-4.mkv"}},
+		{"S01E03", -1, []string{"/Show.S01E01-E04@Show 1-1.mkv", "/Show.S01E01-E04@Show 1-4.mkv"}},
+		{"S02E03", -1, []string{"/Show@Show.S02E01-S03E03.mkv"}},
+		{"S01E05", -1, []string{"/Show@Show.05-06-2020.mkv"}},
+		{"S01E07", -1, []string{"/Show@Show.S01E05.e8f3.mkv"}},
+		// The season and the episode with a dash.
+		{"S01E01", 1, []string{"/Show.S01@02 - Title/Show 1-02.mkv", "/Show.S01@01 - Title/Show 1-01.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@Show Episode 2/Show 1-02.mkv", "/Show.S01@Show Episode 1/Show 1-01.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@02 - Title/Show 1-2.mkv", "/Show.S01@01 - Title/Show 1-1.mkv"}},
+		{"S01E01", -1, []string{"/Show.S01@02 - Title/Show 1-02.mkv", "/Show.S01@03 - Title/Show 1-03.mkv"}},
+		{"S01E01", -1, []string{"/Show.S01@02 - Title/Show 1-2.mkv", "/Show.S01@03 - Title/Show 1-3.mkv"}},
+		{"S01E03", 1, []string{"/Show.S01@02 - Title/Show 1-02.mkv", "/Show.S01@03 - Title/Show 1-03.mkv"}},
+		{"S01E03", 1, []string{"/Show.S01@02 - Title/Show 1-2.mkv", "/Show.S01@03 - Title/Show 1-3.mkv"}},
+		{"S01E10", 1, []string{"/Show.S01@Show 1-01.mkv", "/Show.S01@Show 1-10.mkv"}},
+		{"S01E10", 1, []string{"/Show.S01@Show.1-01.mkv", "/Show.S01@Show.1-10.mkv"}},
+		{"S01E02", 1, []string{"/Show.S01@Show.1-12.mkv", "/Show.S01@Show.1-02.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@Show 1-10.mkv", "/Show.S01@Show 1-01.mkv"}},
+		{"S01E05", -1, []string{"/Show@Show 2-05.mkv", "/Show@Show 2-06.mkv"}},
+		{"S01E02", -1, []string{"/Show@Show 2-05.mkv", "/Show@Show 2-06.mkv"}},
+		{"S01E05", 0, []string{"/Show.S01@Show 05-24.mkv", "/Show.S01@Show 06-25.mkv"}},
+		{"S01E03", -1, []string{"/Show.S01E01-E12@Show (2018) 1-1.mkv", "/Show.S01E01-E12@Show (2018) 1-2.mkv", "/Show.S01E01-E12@Show (2018) 1-4.mkv"}},
+		{"S01E03", -1, []string{"/Show.S01E01-E12@Show.2010.1-1.720p.mkv", "/Show.S01E01-E12@Show.2010.1-4.720p.mkv"}},
+		{"S01E05", -1, []string{"/Show.S01E01-E12@Show.05-06-2020.mkv"}},
+		{"S01E05/5", 0, []string{"/x/DecadeE05.mkv", "/x/DecadeE06.mkv"}},
+		{"S01E10", 1, []string{"/Show.S01@Show 05 (1-10).mkv", "/Show.S01@Show 10.mkv"}},
+		{"S01E05", 0, []string{"/Show.S01@Show 05 (1-10).mkv", "/Show.S01@Show 10.mkv"}},
+		{"S01E10", 1, []string{"/Show.S01@05 - The 1-10 Club.mkv", "/Show.S01@10 - Other.mkv"}},
+		{"S01E05", 0, []string{"/Show.S01@05 - The 1-10 Club.mkv", "/Show.S01@06 - Other.mkv"}},
+		{"S01E01", 0, []string{"/Show.S01@01 - The 1-10 Club.mkv", "/Show.S01@10 - Other.mkv"}},
+		{"S01E24", -1, []string{"/Show.S01@Show - 05 [DD5.1-24].mkv", "/Show.S01@Show - 06 [DD5.1-24].mkv"}},
+		// Parts, and folders that name a range.
+		{"S01E01", 1, []string{"/Show.S01@04 - The End/The End - Part 1.mkv", "/Show.S01@01 - Pilot/Pilot.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@04 - The End/The End Part 1-2.mkv", "/Show.S01@01 - Pilot/Pilot.mkv"}},
+		{"S01E01", -1, []string{"/Show.S01@04 - The End/The End Part 1-2.mkv", "/Show.S01@02 - Two/Two.mkv"}},
+		{"S01E04", 0, []string{"/Show.S01@04 - The End/The End Part 1-2.mkv", "/Show.S01@01 - Pilot/Pilot.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@Show Episode 4/Title Part 1-2.mkv", "/Show.S01@Show Episode 1/Title.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@02 - Title/Show Vol 1-02.mkv", "/Show.S01@01 - Title/Show Vol 1-01.mkv"}},
+		{"S01E05", 0, []string{"/Show@Season 1 - 05.mkv", "/Show@Season 1 - 06.mkv"}},
+		{"S01E03", 1, []string{"/Show.S01.COMPLETE/Disc 1/Show Part 2.mkv", "/Show.S01.COMPLETE/Disc 1/Show Part 3.mkv"}},
+		{"S01E03", 1, []string{"/Show Miniseries/Disc 1/Show Part 2.mkv", "/Show Miniseries/Disc 2/Show Part 3.mkv"}},
+		{"S01E03", 1, []string{"/Show/Staffel 1/Show Part 2.mkv", "/Show/Staffel 1/Show Part 3.mkv"}},
+		{"S01E02", 1, []string{"/Apollo 13/Part 1.mkv", "/Apollo 13/Part 2.mkv"}},
+		{"S01E02", 1, []string{"/13 Reasons Why/Part 1.mkv", "/13 Reasons Why/Part 2.mkv"}},
+		{"S01E03", 1, []string{"/Show.S01E01-E04@Show Part 2.mkv", "/Show.S01E01-E04@Show Part 3.mkv"}},
+		{"S01E03", 1, []string{"/Show S01E01-04/Part 2.mkv", "/Show S01E01-04/Part 3.mkv"}},
+		{"S01E03", 1, []string{"/Show/1. Staffel/Show Part 2.mkv", "/Show/1. Staffel/Show Part 3.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@04 The End/The End Part 1.mkv", "/Show.S01@01 Pilot/Pilot.mkv"}},
+		{"S01E04", 0, []string{"/Show.S01@04 The End/The End Part 1.mkv", "/Show.S01@01 Pilot/Pilot.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@04.The.End/The End Part 1.mkv", "/Show.S01@01.Pilot/Pilot.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@02 Two/Show 1-2.mkv", "/Show.S01@01 One/Show 1-1.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@04 The End/Show E04 Part 1.mkv", "/Show.S01@01 Pilot/Show E01.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@Show E04 Part 1.mkv", "/Show.S01@Show E01.mkv"}},
+		{"S01E05", 0, []string{"/Show.S01@Show - 05 - Series 2 Recap.mkv", "/Show.S01@Show - 06 - Other.mkv"}},
+		{"S01E05", -1, []string{"/Show.S02E01-E12/Show E05-06.mkv", "/Show.S02E01-E12/Show E07-08.mkv"}},
+		{"S02E05", 0, []string{"/Show.S02E01-E12/Show E05-06.mkv", "/Show.S02E01-E12/Show E07-08.mkv"}},
+		{"S02E06", 0, []string{"/Show.S02E05-E06@Show E05-06.mkv"}},
+		{"S01E03", 1, []string{"/Show.S01/Disc 1/Show E02.mkv", "/Show.S01/Disc 1/Show E03.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@02 - T/Show Staffel 1 - 02.mkv", "/Show.S01@01 - U/Show Staffel 1 - 01.mkv"}},
+		{"S01E03", 1, []string{"/Show.S01@02 - T/Show Staffel 1 - 02.mkv", "/Show.S01@03 - U/Show Staffel 1 - 03.mkv"}},
+		{"S01E03", 1, []string{"/Show.S01@Show Staffel 1 - 02.mkv", "/Show.S01@Show Staffel 1 - 03.mkv"}},
+		{"S01E02", -1, []string{"/Show@Show Staffel 2 - 02.mkv", "/Show@Show Staffel 2 - 03.mkv"}},
+		{"S01E01", 1, []string{"/Show.S01@Show Episode 2/Show Disc 1 - 02.mkv", "/Show.S01@Show Episode 1/Show Disc 1 - 01.mkv"}},
+		{"S01E01", -1, []string{"/Show.S01@02 - T/Show Part 1 - 02.mkv", "/Show.S01@03 - U/Show Part 1 - 03.mkv"}},
+		{"S01E02", 0, []string{"/Show.S01@02 - T/Show Part 2 - 10 Years.mkv", "/Show.S01@03 - U/Show Part 3.mkv"}},
+		{"S01E05", 0, []string{"/Show.S01@Show E05-06.mkv", "/Show.S01@Show E07-08.mkv"}},
+		{"S01E06", 0, []string{"/Show.S01@Show E05-06.mkv", "/Show.S01@Show E07-08.mkv"}},
+		{"S01E06", -1, []string{"/Show Season 02/Show E05-06.mkv", "/Show Season 02/Show E07-08.mkv"}},
+		{"S02E06", 0, []string{"/Show.S02@Show E05-06.mkv", "/Show.S02@Show E07-08.mkv"}},
+		{"S01E12", -1, []string{"/[G] Show (1-12)@Pilot.mkv", "/[G] Show (1-12)@Finale.mkv"}},
+		{"S01E12", -1, []string{"/Show 1-12/Pilot.mkv", "/Show 1-12/Finale.mkv"}},
+		{"S01E12", -1, []string{"/Show 1-12/Show 1x02.mkv", "/Show 1-12/Show 1x12.mkv"}},
+		// Titles that are no ranges.
+		{"S02E03", 0, []string{"/9-1-1.S02@9-1-1.S02E03@03.mkv", "/9-1-1.S02@9-1-1.S02E04@04.mkv"}},
+		{"S02E05", 0, []string{"/1_9-1-1.S02E05@9-1-1.2x05.mkv"}},
+		{"S02E05", 0, []string{"/1_9-1-1.S02E05@9-1-1.205.720p.mkv"}},
+		{"S02E05", 0, []string{"/Show - S02E05 - 10 Years/ab - 17 [x].mkv"}},
+		{"S02E05", 0, []string{"/Show.S02E05.50-50@ab - 17 [x].mkv"}},
+		{"S02E05", 0, []string{"/Show S02E05 2020-12 x/ab - 17 [x].mkv"}},
+		{"S01E05", 1, []string{"/Show.S01E01-E12@Show - 04 - Title.mkv", "/Show.S01E01-E12@Show - 05 - 24 Hours.mkv"}},
+		{"S01E03", 0, []string{"/Babylon 5 (2018)/Season 01/Babylon 5 - 03 - Title/Babylon 5 - 03.mkv"}},
+		// Ranges.
+		{"S01E01", -1, []string{"/Show.S01E01-E12@Show.S01E05.mkv"}},
+		{"S01E01", -1, []string{"/Show S01E01 - 12 [1080p]/Show S01E05.mkv"}},
+		{"S01E01", -1, []string{"/[G] Show S01E01 ~ 12 BD/Show S01E05.mkv"}},
+		{"S01E12", -1, []string{"/Show.S01E12-S02E03@Show.S02E01.mkv"}},
+		{"S02E01", 0, []string{"/1_Show.S02E01-E02@3f9a7c4be12.mkv"}},
+		// The files of one episode.
+		{"S02E05", 0, []string{"/1_Show.S02E05@a8f1c.mkv", "/1_Show.S02E05@Show.S02E06.Preview.mkv"}},
+		{"S02E05", 0, []string{"/1_Show.S02E05@show.205.mkv", "/1_Show.S02E05@Previously.S02E04.mkv"}},
+		{"S02E05", 1, []string{"/1_Show.S02E05@Creditless.mkv", "/1_Show.S02E05@show.s01e17.mkv"}},
+		{"S02E05", 0, []string{"/The.Interview.S02E05@The.Interview.mkv", "/The.Interview.S02E05@show.s04e13.mkv"}},
+		{"S01E05/5", 0, []string{"/x/NarutoE05.mkv", "/x/NarutoE06.mkv"}},
+		{"S01E03", 0, []string{"/Show Season 1/Episode 3/grp-show-103.mkv", "/Show Season 1/Episode 4/grp-show-104.mkv"}},
+	} {
+		var hints SelectionHints
+		if _, err := fmt.Sscanf(tt.target+"/0", "S%dE%d/%d", &hints.TargetSeason, &hints.TargetEpisode, &hints.AbsoluteEpisodeNumber); err != nil {
+			t.Fatal(err)
+		}
+		var candidates []Candidate
+		for _, label := range tt.labels {
+			candidates = append(candidates, Candidate{Label: both(label)})
+		}
+		if got, reason := SelectBestCandidate(candidates, hints); got != tt.want {
+			t.Errorf("%s in %q: picked %d (%s), want %d", tt.target, tt.labels, got, reason, tt.want)
+		}
+	}
+}
+
+// A number in the title is not taken for the episode if the name says that one.
+func TestSelectWithANumberInTheTitle(t *testing.T) {
+	forms := []string{
+		"%s Season 1 Episode %02d.mkv", "%s - Season 1 - Ep %02d.mkv", "%s Staffel 1 Episode %02d.mkv", "%s Disc 1 Episode %d.mkv",
+		"%s.Season.1.Episode.%02d.mkv", "%s S01E%02d.mkv", "%s Episode %02d Part 1.mkv",
+	}
+	for _, show := range []string{"Show", "Ben 10", "Babylon 5", "9-1-1", "24", "13 Reasons Why", "Mob Psycho 100", "The 100", "Show 2"} {
+		for _, form := range forms {
+			for _, dir := range []string{"/" + show + " S01 1080p/", "/" + show + "/Season 1/", "/" + show + " Season 1 [1080p]/"} {
+				var files []Candidate
+				for episode := 1; episode <= 12; episode++ {
+					files = append(files, Candidate{Label: dir + fmt.Sprintf(form, show, episode)})
+				}
+				for _, want := range []int{0, 2, 9} {
+					hints := SelectionHints{TargetSeason: 1, TargetEpisode: want + 1}
+					if got, why := SelectBestCandidate(files, hints); got != want {
+						t.Errorf("%s, episode %d: picked %d (%s)", files[want].Label, want+1, got+1, why)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+// Titles of search results are matched as well.
+func TestTitlesOfSeveralSeasonsNameNoEpisode(t *testing.T) {
+	for title, episode := range map[string]int{
+		"Show Season 1-3 Complete 1080p": 2,
+		"Show (Seasons 1-4) 720p":        3,
+		"Movie Pack 1-3 [1080p]":         2,
+		"Late Show 05-06-2026":           6,
+		"[G] Show (1-12) [1080p]":        12,
+		"Show 1-12 [1080p]":              12,
+		"Show S02 1-12":                  12,
+	} {
+		if CandidateMatchesEpisode(title, EpisodeCode{Season: 1, Episode: episode}) {
+			t.Errorf("%q matches episode %d", title, episode)
+		}
+	}
+}
+
+// Another numbering finds the file by its release's folder too.
+func TestSelectByAliasOfTheFolder(t *testing.T) {
+	candidates := []Candidate{{Label: "/1_Show.S02/Show.S02E01.1080p/show.s04e13.mkv"}, {Label: "/1_Show.S02/Show.S02E02.1080p/show.s04e14.mkv"}}
+	hints := SelectionHints{TargetSeason: 1, TargetEpisode: 14, AlternateEpisodes: []EpisodeCode{{Season: 2, Episode: 2}}}
+	if got, reason := SelectBestCandidate(candidates, hints); got != 1 {
+		t.Errorf("picked %d (%s)", got, reason)
+	}
+	hints.AlternateEpisodes[0].Episode = 3
+	if got, reason := SelectBestCandidate(candidates, hints); got != -1 {
+		t.Errorf("picked %d (%s) for an episode that is missing", got, reason)
+	}
+}
+
+func TestEpisodeLabel(t *testing.T) {
+	for _, tt := range []struct {
+		path, want string
+	}{
+		{"Show.S01E02.1080p-GRP/video.mkv", "s1e2"},
+		{"Show.S01E01-E03/Show.S01E03.mkv", "s1e3"},
+		{"[Group] Show - 07 [1080p].mkv", "e7"},
+		{"[Group] Show - 12", "e12"},
+		{"Late.Show.2026.01.21.Guest", "2026-1-21"},
+		{"Movie.CD1", ""},
+		{"Movie.2020.1080p-GRP/movie.mkv", ""},
+		{"d41d8cd98f00b204e9800998ecf8427e", ""},
+		{"", ""},
+	} {
+		if got := EpisodeLabel(tt.path); got != tt.want {
+			t.Errorf("EpisodeLabel(%q) = %q, want %q", tt.path, got, tt.want)
+		}
 	}
 }

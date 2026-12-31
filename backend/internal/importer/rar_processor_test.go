@@ -90,6 +90,47 @@ func TestSlicePartSegmentsBasic(t *testing.T) {
 	require.Equal(t, "b", out[1].Id)
 }
 
+// A volume inside another archive starts and ends in the middle of articles.
+func TestSlicePartSegmentsOfNestedVolume(t *testing.T) {
+	segments := []*metapb.SegmentData{
+		{Id: "a", StartOffset: 6, EndOffset: 9, SegmentSize: 10}, // bytes 0-3
+		{Id: "b", StartOffset: 0, EndOffset: 7, SegmentSize: 10}, // bytes 4-11
+		{Id: "c", StartOffset: 3, EndOffset: 9, SegmentSize: 10}, // bytes 12-18
+		{Id: "d", StartOffset: 0, EndOffset: 9, SegmentSize: 10}, // bytes 19-28
+	}
+
+	out, covered, err := slicePartSegments(segments, 2, 13)
+	require.NoError(t, err)
+	require.Equal(t, int64(13), covered)
+	require.Len(t, out, 3)
+	for i, want := range []struct {
+		id         string
+		start, end int64
+	}{{"a", 8, 9}, {"b", 0, 7}, {"c", 3, 5}} {
+		require.Equal(t, want.id, out[i].Id)
+		require.Equal(t, want.start, out[i].StartOffset)
+		require.Equal(t, want.end, out[i].EndOffset)
+	}
+}
+
+// The range reader must not run into the rest of an article behind the volume.
+func TestSegmentLoadersStopAtTheEndOfNestedVolume(t *testing.T) {
+	segments := []*metapb.SegmentData{
+		{Id: "a", StartOffset: 6, EndOffset: 9, SegmentSize: 10},
+		{Id: "b", StartOffset: 0, EndOffset: 0, SegmentSize: 10},
+		{Id: "c", StartOffset: 3, EndOffset: 7, SegmentSize: 10},
+	}
+	for i, want := range []int64{10, 1, 8} {
+		first, _, ok := dbSegmentLoader{segs: segments}.GetSegment(i)
+		require.True(t, ok)
+		second, _, ok := parallelDbSegmentLoader{segs: segments}.GetSegment(i)
+		require.True(t, ok)
+		require.Equal(t, first, second)
+		require.Equal(t, segments[i].StartOffset, first.Start)
+		require.Equal(t, want, first.Size)
+	}
+}
+
 func TestSlicePartSegmentsExactSegment(t *testing.T) {
 	segments := []*metapb.SegmentData{seg("a", 10), seg("b", 10)}
 	out, covered, err := slicePartSegments(segments, 10, 10)

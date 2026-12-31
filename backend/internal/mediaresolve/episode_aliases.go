@@ -1,6 +1,9 @@
 package mediaresolve
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // ReadEpisodeAliases accepts only the explicit coordinates bound by filtering.
 func ReadEpisodeAliases(value string) []EpisodeCode {
@@ -19,16 +22,20 @@ func ReadEpisodeAliases(value string) []EpisodeCode {
 // CandidateMatchesEpisodeAlias requires an explicit code. Bare E01 filenames
 // cannot establish which numbering system a multi-season pack uses.
 func CandidateMatchesEpisodeAlias(label string, aliases []EpisodeCode) bool {
-	code, ok := ExtractEpisodeCode(label)
-	if !ok {
-		return false
-	}
+	own, folder := labelNamesAlias(label, aliases)
+	return own || folder || aliasCovers(label, aliases)
+}
+
+func aliasCovers(label string, aliases []EpisodeCode) bool {
+	return slices.ContainsFunc(aliases, func(a EpisodeCode) bool { return fileCovers(label, a) })
+}
+
+func labelNamesAlias(label string, aliases []EpisodeCode) (own, folder bool) {
 	for _, a := range aliases {
-		if code == a {
-			return true
-		}
+		aliasOwn, aliasFolder := labelHasCode(label, a)
+		own, folder = own || aliasOwn, folder || aliasFolder
 	}
-	return false
+	return own, folder && !own
 }
 
 // XEM absolute numbers can restart each season (Kaiju S02E01 has scene

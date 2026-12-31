@@ -67,6 +67,10 @@ type ParsedNzb struct {
 	// completeness verification. Only identity fields (Filename/Segments/Groups) are
 	// populated — these are not yEnc-normalized like Files.
 	Par2Files []ParsedFile
+
+	// retryable is set when the import had to leave out an archive for a reason
+	// that may pass, so its result must not be reused.
+	retryable bool
 }
 
 // ParsedFile represents a file extracted from the NZB
@@ -81,6 +85,14 @@ type ParsedFile struct {
 	Encryption   metapb.Encryption // Encryption type (e.g., "rclone"), nil if not encrypted
 	Password     string            // Password from NZB meta, nil if not encrypted
 	Salt         string            // Salt from NZB meta, nil if not encrypted
+
+	// broken is why this volume cannot be used. The parser keeps such a volume
+	// when the release holds other archives that may still be fine.
+	broken error
+
+	// unnamed is set when the articles could not be asked for the name of the
+	// file for now. Filename is then the one in the NZB, which may differ.
+	unnamed bool
 }
 
 var (
@@ -297,11 +309,23 @@ func (p *Parser) ParseFileWithContext(ctx context.Context, r io.Reader, nzbPath 
 	// (bounded by the configured hard cap) so several concurrent resolves share
 	// the pool; the pool itself backpressures the actual connection usage, so
 	// this width only limits how many header round-trips run in parallel.
+	// One unreadable volume rejects the release, unless it holds other archives.
+	guard := newArchiveGuard(validFiles)
 	parsedFiles, err := runBoundedFileParsers(ctx, len(validFiles), p.fileParserLimit(), func(parseCtx context.Context, i int) (*ParsedFile, error) {
 		file := validFiles[i]
+		if volume := guard.skip(i); volume != nil {
+			return volume, nil
+		}
 		parsedFile, parseErr := p.parseFileWithContext(parseCtx, file, n.Meta, n.Files, parsed.Filename)
 		if parseErr != nil {
-			return nil, fmt.Errorf("failed to parse file %s: %w", file.Subject, parseErr)
+			parseErr = fmt.Errorf("failed to parse file %s: %w", file.Subject, parseErr)
+			if parseCtx.Err() == nil {
+				if volume := guard.recover(i, parseErr); volume != nil {
+					p.log.Warn("leaving out an archive with an unreadable volume", "filename", file.Filename, "error", parseErr)
+					return volume, nil
+				}
+			}
+			return nil, parseErr
 		}
 		return parsedFile, nil
 	})

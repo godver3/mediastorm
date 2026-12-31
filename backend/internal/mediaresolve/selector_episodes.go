@@ -2,15 +2,26 @@ package mediaresolve
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
 // CandidateMatchesEpisode checks if the candidate label contains the target SXXEXX code.
+//
+// In a path the innermost part that names an episode counts: a file says more
+// than its folder. A folder that names the target counts too, for files that
+// are numbered differently than their release, unless it names a range.
 func CandidateMatchesEpisode(candidateLabel string, target EpisodeCode) bool {
-	season, episode, ok := parseEpisodeFromString(candidateLabel)
-	if ok && season == target.Season && episode == target.Episode {
-		return true
+	own, folder := labelNamesEpisode(candidateLabel, target)
+	return own || folder || fileCovers(candidateLabel, target)
+}
+
+// labelNamesEpisode reports whether the innermost part of a path that names an
+// episode names target, or else a folder around it does.
+func labelNamesEpisode(candidateLabel string, target EpisodeCode) (own, folder bool) {
+	if own, folder = labelHasCode(candidateLabel, target); own {
+		return true, false
 	}
 
 	// If standard SXXEXX didn't match, try alternative patterns
@@ -27,32 +38,67 @@ func CandidateMatchesEpisode(candidateLabel string, target EpisodeCode) bool {
 			lastMatch := seasonMatches[len(seasonMatches)-1]
 			if len(lastMatch) == 2 {
 				if fileSeason, err := strconv.Atoi(lastMatch[1]); err == nil && fileSeason != target.Season {
-					return false
+					return false, folder
 				}
 			}
 		}
 
-		episode, ok = parseEpisodeNumber(candidateLabel)
-		if ok && episode == target.Episode {
-			return true
-		}
+		bareOwn, _ := pathNames(candidateLabel, target.Episode, innerNumber(plainNumber(candidateLabel, numberBesideCode(candidateLabel, parseEpisodeNumber))))
+		// For a file with another number, a folder has to be clearer than
+		// "Staffel 1".
+		absoluteOwn, absoluteFolder := pathNames(candidateLabel, target.Episode, innerNumber(plainNumber(candidateLabel, numberBesideCode(candidateLabel, parseClearEpisodeNumber))))
+		return bareOwn, folder || absoluteOwn || absoluteFolder
 	}
 
-	return false
+	return false, folder
+}
+
+// labelHasCode is labelNamesEpisode for codes such as S01E02 only.
+func labelHasCode(label string, target EpisodeCode) (own, folder bool) {
+
+	return pathNames(label, target, func(part string) (EpisodeCode, bool) {
+		season, episode, ok := parseEpisodeFromString(part)
+		return EpisodeCode{Season: season, Episode: episode}, ok
+	})
+}
+
+// EpisodeLabel returns a label for the episode that a file or archive holds as
+// far as its path says, or "" if it says nothing. The labels of two paths differ
+// if they name different episodes; how an episode is numbered does not matter.
+func EpisodeLabel(filePath string) string {
+	if season, episode, ok := parseEpisodeFromString(filePath); ok {
+		return fmt.Sprintf("s%de%d", season, episode)
+	}
+	parts := pathParts(filePath)
+	for i := len(parts) - 1; i >= 0; i-- {
+		if year, month, day, ok := ParseDailyDate(parts[i]); ok {
+			return fmt.Sprintf("%d-%d-%d", year, month, day)
+		}
+		if episode, ok := ParseAbsoluteEpisodeNumber(parts[i] + " "); ok { // the number may be the last thing in it
+			return fmt.Sprintf("e%d", episode)
+		}
+	}
+	return ""
+}
+
+// findEpisodeCode returns the match of the first pattern found in value. In a
+// path the file says more than its folders, whose names may cover a range of
+// episodes, so the last part with a code counts.
+func findEpisodeCode(value string) []string {
+	parts := pathParts(value)
+	for i := len(parts) - 1; i >= 0; i-- {
+		for _, pattern := range []*regexp.Regexp{episodeCodePattern, localizedEpisodeCodePattern, separatedEpisodeCodePattern} {
+			if matches := pattern.FindStringSubmatch(parts[i]); len(matches) == 3 {
+				return matches
+			}
+		}
+	}
+	return nil
 }
 
 func parseEpisodeFromString(value string) (int, int, bool) {
-	if strings.TrimSpace(value) == "" {
-		return 0, 0, false
-	}
-	matches := episodeCodePattern.FindStringSubmatch(value)
-	if len(matches) != 3 {
-		matches = localizedEpisodeCodePattern.FindStringSubmatch(value)
-	}
-	if len(matches) != 3 {
-		matches = separatedEpisodeCodePattern.FindStringSubmatch(value)
-	}
-	if len(matches) != 3 {
+	matches := findEpisodeCode(value)
+	if matches == nil {
 		return 0, 0, false
 	}
 
@@ -121,7 +167,7 @@ func parseEpisodeNumber(value string) (int, bool) {
 // This is designed for anime releases that use absolute numbering (e.g., "One Piece - 1153").
 // Returns the episode number and true if found, or 0 and false otherwise.
 func ParseAbsoluteEpisodeNumber(value string) (int, bool) {
-	if strings.TrimSpace(value) == "" {
+	if strings.TrimSpace(value) == "" || hexNamePattern.MatchString(value) {
 		return 0, false
 	}
 
@@ -192,12 +238,8 @@ func CandidateMatchesAbsoluteEpisode(candidateLabel string, targetAbsoluteEpisod
 		return false
 	}
 
-	parsedEpisode, ok := ParseAbsoluteEpisodeNumber(candidateLabel)
-	if !ok {
-		return false
-	}
-
-	return parsedEpisode == targetAbsoluteEpisode
+	own, folder := pathNames(candidateLabel, targetAbsoluteEpisode, numberBesideCode(candidateLabel, ParseAbsoluteEpisodeNumber))
+	return own || folder
 }
 
 // ParseDailyDate extracts a date from a filename in numeric year-first or human day-month-year format.
@@ -353,11 +395,12 @@ func CandidateMatchesDailyDate(candidateLabel, targetAirDate string, toleranceDa
 		return false
 	}
 
-	year, month, day, ok := ParseDailyDate(candidateLabel)
-	if !ok {
-		return false
+	parts := pathParts(candidateLabel)
+	for i := len(parts) - 1; i >= 0; i-- { // a file says more than its folder
+		if year, month, day, ok := ParseDailyDate(parts[i]); ok {
+			fileDate := fmt.Sprintf("%04d-%02d-%02d", year, month, day)
+			return DatesMatchWithTolerance(fileDate, targetAirDate, toleranceDays)
+		}
 	}
-
-	fileDate := fmt.Sprintf("%04d-%02d-%02d", year, month, day)
-	return DatesMatchWithTolerance(fileDate, targetAirDate, toleranceDays)
+	return false
 }
