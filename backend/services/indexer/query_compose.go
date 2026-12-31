@@ -352,7 +352,7 @@ func (s *Service) searchDailyUsenet(ctx context.Context, settings config.Setting
 				log.Printf("[indexer/usenet] daily tier attempt %d/%d indexer=%q format=%q", attempt+1, len(ordered), ix.Name, candidate.description)
 				raw, err := s.searchTorznab(ctx, ix, queryOpts)
 				if err != nil {
-					lastErr = err
+					lastErr = keepBusyError(lastErr, err)
 					continue
 				}
 				successfulCalls++
@@ -381,7 +381,8 @@ func (s *Service) searchDailyUsenet(ctx context.Context, settings config.Setting
 				resultsChan <- indexerResult{err: lastErr}
 				return
 			}
-			resultsChan <- indexerResult{results: matched}
+			matched, lastErr = partialIfBusy(matched, lastErr)
+			resultsChan <- indexerResult{results: matched, err: lastErr}
 		}(idx)
 	}
 
@@ -391,7 +392,7 @@ func (s *Service) searchDailyUsenet(ctx context.Context, settings config.Setting
 	for range enabled {
 		result := <-resultsChan
 		if result.err != nil {
-			lastErr = result.err
+			lastErr = keepBusyError(lastErr, result.err)
 			continue
 		}
 		successes++
@@ -400,7 +401,11 @@ func (s *Service) searchDailyUsenet(ctx context.Context, settings config.Setting
 	if len(merged) == 0 && successes == 0 && lastErr != nil {
 		return nil, lastErr
 	}
-	return dedupeUsenetResults(merged), nil
+	deduped := dedupeUsenetResults(merged)
+	if searchResultsIncomplete(merged) {
+		markSearchIncomplete(deduped)
+	}
+	return partialIfBusy(deduped, lastErr)
 }
 
 func dedupeUsenetResults(results []models.NZBResult) []models.NZBResult {

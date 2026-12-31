@@ -149,6 +149,28 @@ func (b *Breaker) RecordRateLimit(provider string, retryHint time.Duration) time
 	if until.After(current.until) {
 		current.until = until
 	}
+	return b.openLocked(key, current)
+}
+
+// RecordPause opens the provider circuit for exactly d (capped), for an indexer
+// known to state the real length of its block. It does not count as a failure,
+// so being blocked again does not lengthen later cooldowns. A longer pause
+// already in force stays.
+func (b *Breaker) RecordPause(provider string, d time.Duration) time.Time {
+	key := normalize(provider)
+	if key == "" {
+		return time.Time{}
+	}
+	b.mu.Lock()
+	current := b.states[key]
+	if until := b.now().Add(min(d, maximumCooldown)); until.After(current.until) {
+		current.until = until
+	}
+	return b.openLocked(key, current)
+}
+
+// openLocked stores and saves an open circuit. It releases b.mu.
+func (b *Breaker) openLocked(key string, current state) time.Time {
 	current.probeInFlight = false
 	b.states[key] = current
 	persist := b.persist

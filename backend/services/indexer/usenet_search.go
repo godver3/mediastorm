@@ -3,11 +3,13 @@ package indexer
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
 
 	"novastream/config"
+	"novastream/internal/indexerpace"
 	"novastream/internal/mediaresolve"
 	"novastream/internal/stealthproxy"
 	"novastream/models"
@@ -113,7 +115,7 @@ func (s *Service) searchUsenetWithFilter(ctx context.Context, settings config.Se
 			resultsReceived++
 
 			if res.err != nil {
-				lastErr = res.err
+				lastErr = keepBusyError(lastErr, res.err)
 				continue
 			}
 			successes++
@@ -137,14 +139,13 @@ func (s *Service) searchUsenetWithFilter(ctx context.Context, settings config.Se
 		}
 	}
 
-	if len(merged) > 0 {
-		return merged, nil
-	}
-
 	if lastErr != nil && successes == 0 {
 		return nil, lastErr
 	}
-	return []models.NZBResult{}, nil
+	if len(merged) == 0 {
+		merged = []models.NZBResult{}
+	}
+	return partialIfBusy(merged, lastErr)
 }
 
 // usenetResultDedupKey returns a stable identity for an NZB result so the same
@@ -237,7 +238,7 @@ func (s *Service) fetchUsenetResults(ctx context.Context, settings config.Settin
 	for range enabled {
 		res := <-resultsChan
 		if res.err != nil {
-			lastErr = res.err
+			lastErr = keepBusyError(lastErr, res.err)
 			continue
 		}
 		successes++
@@ -246,7 +247,30 @@ func (s *Service) fetchUsenetResults(ctx context.Context, settings config.Settin
 	if len(allResults) == 0 && lastErr != nil && successes == 0 {
 		return nil, lastErr
 	}
-	return allResults, nil
+	return partialIfBusy(allResults, lastErr)
+}
+
+// keepBusyError returns the error to remember after next: a search that was not
+// sent (indexerpace.ErrBusy) is not forgotten because a later one failed too.
+func keepBusyError(last, next error) error {
+	if errors.Is(last, indexerpace.ErrBusy) {
+		return last
+	}
+	return next
+}
+
+// partialIfBusy finishes a merge whose remembered error is lastErr. When a search
+// was not sent, the results are flagged so the caches above keep them only
+// briefly, and having none is an error instead of "nothing exists".
+func partialIfBusy(results []models.NZBResult, lastErr error) ([]models.NZBResult, error) {
+	if !errors.Is(lastErr, indexerpace.ErrBusy) {
+		return results, nil
+	}
+	if len(results) == 0 {
+		return nil, lastErr
+	}
+	markSearchIncomplete(results)
+	return results, nil
 }
 
 // applyUsenetFilteringWithSettings applies filtering using explicit filter settings (for per-user filtering)

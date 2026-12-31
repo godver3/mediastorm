@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"novastream/internal/apiusage"
+	"novastream/internal/indexerpace"
 	"novastream/internal/stealthproxy"
 	"strings"
 	"sync"
@@ -33,7 +34,9 @@ const (
 	// title and window. It is per release, not per indexer, so falling back to
 	// another release from the same indexer stays possible; TitleLimit still
 	// caps the total.
-	ReleaseLimit    = 1
+	ReleaseLimit = 1
+	// grabTimeout bounds one grab's reservation and HTTP request.
+	grabTimeout     = 30 * time.Second
 	maxNZBSize      = 50 << 20
 	maxCacheSize    = 64 << 20
 	maxCacheEntries = 256
@@ -149,7 +152,7 @@ func (f *Fetcher) FetchVia(ctx context.Context, client *http.Client, breaker *pr
 			return p, nil
 		}
 		// Each waiter can cancel independently; the shared grab has its own bound.
-		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), indexerpace.MaxDownloadWait+grabTimeout)
 		defer cancel()
 		p, err := f.download(callCtx, client, breaker, downloadURL, provider, candidate.Indexer, release, userAgent, stealthProxyURL, titleKey)
 		if err == nil {
@@ -230,8 +233,6 @@ func redactURL(raw string) string {
 }
 
 func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *providerbreaker.Breaker, downloadURL, provider, displayName, release, userAgent, stealthProxyURL, titleKey string) (payload, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
 	if err != nil || (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.Host == "" {
 		return payload{}, fmt.Errorf("invalid NZB download URL")
@@ -241,6 +242,14 @@ func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *pr
 		return payload{}, fmt.Errorf("indexer %s is cooling down after rate limiting until %s", provider, until.UTC().Format(time.RFC3339))
 	}
 	defer breaker.ReleaseProbe(provider, probe)
+	host := req.URL.Hostname()
+	// Before the title budget is charged and the grab's own timeout starts.
+	if err := indexerpace.Wait(ctx, host, indexerpace.Download); err != nil {
+		return payload{}, fmt.Errorf("NZB download from %s not sent: %w", provider, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, grabTimeout)
+	defer cancel()
+	req = req.WithContext(ctx)
 	log.Printf("[nzbfetch] indexer grab indexer=%q url=%q", provider, redactURL(downloadURL))
 	if f.store != nil && titleKey != "" {
 		retryAt, err := f.store.ReserveNZB(ctx, titleKey, release, time.Now())
@@ -284,7 +293,7 @@ func (f *Fetcher) download(ctx context.Context, client *http.Client, breaker *pr
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		hint := providerbreaker.RetryHint(resp.Header, time.Now())
 		if resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode == http.StatusServiceUnavailable && hint > 0) {
-			breaker.RecordRateLimit(provider, hint)
+			indexerpace.RecordRateLimit(breaker, provider, host, resp.Header)
 		}
 		// Indexers explain failures (expired API key, grab limit) in the body.
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 256))

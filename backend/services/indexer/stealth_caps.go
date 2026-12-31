@@ -17,6 +17,8 @@ import (
 
 	"novastream/config"
 	"novastream/internal/httpheaders"
+	"novastream/internal/indexerpace"
+	"novastream/internal/providerbreaker"
 	"novastream/internal/stealthproxy"
 	"novastream/internal/urlredact"
 	"novastream/models"
@@ -256,6 +258,10 @@ func (s *Service) doStealthCapsHandshake(idx config.IndexerConfig, proxy string)
 	params.Set("t", "caps")
 
 	capsURL := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: path.Join(u.Path, "")}
+	if err := indexerpace.Wait(context.Background(), u.Hostname(), indexerpace.Search); err != nil {
+		log.Printf("[stealthproxy] caps handshake for %s not sent: %v", idx.Name, err)
+		return nil, nil, false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, capsURL.String(), nil)
@@ -277,6 +283,13 @@ func (s *Service) doStealthCapsHandshake(idx config.IndexerConfig, proxy string)
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, stealthCapsMaxBody))
+		if resp.StatusCode == http.StatusTooManyRequests && indexerpace.Paced(u.Hostname()) {
+			breaker := s.providerBreaker
+			if breaker == nil {
+				breaker = providerbreaker.Shared()
+			}
+			indexerpace.RecordRateLimit(breaker, idx.Name, u.Hostname(), resp.Header)
+		}
 		log.Printf("[stealthproxy] caps handshake for %s -> %s", idx.Name, resp.Status)
 		return nil, nil, false
 	}

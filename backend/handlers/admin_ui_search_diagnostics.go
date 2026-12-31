@@ -13,6 +13,8 @@ import (
 
 	"novastream/config"
 	"novastream/internal/apiusage"
+	"novastream/internal/indexerpace"
+	"novastream/internal/providerbreaker"
 
 	"novastream/services/debrid"
 )
@@ -102,9 +104,6 @@ func (h *AdminUIHandler) runIndexerSearchDiagnostic(ctx context.Context, idx con
 	if timeout <= 0 {
 		timeout = 5
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout*float64(time.Second)))
-	defer cancel()
-
 	endpoint := strings.TrimSpace(idx.URL)
 	if endpoint == "" {
 		result.Error = "missing URL"
@@ -129,6 +128,13 @@ func (h *AdminUIHandler) runIndexerSearchDiagnostic(ctx context.Context, idx con
 	}
 	u.RawQuery = params.Encode()
 
+	if err := indexerpace.Wait(ctx, u.Hostname(), indexerpace.Search); err != nil {
+		result.Error = "not sent: " + err.Error()
+		result.DurationMS = time.Since(startedAt).Milliseconds()
+		return result
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout*float64(time.Second)))
+	defer cancel()
 	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		result.Error = err.Error()
@@ -147,6 +153,9 @@ func (h *AdminUIHandler) runIndexerSearchDiagnostic(ctx context.Context, idx con
 	defer httpResp.Body.Close()
 
 	if httpResp.StatusCode >= 400 {
+		if httpResp.StatusCode == http.StatusTooManyRequests && indexerpace.Paced(u.Hostname()) {
+			indexerpace.RecordRateLimit(providerbreaker.Shared(), idx.Name, u.Hostname(), httpResp.Header)
+		}
 		body, _ := io.ReadAll(io.LimitReader(httpResp.Body, 512))
 		result.Error = fmt.Sprintf("%s: %s", httpResp.Status, strings.TrimSpace(string(body)))
 		result.DurationMS = time.Since(startedAt).Milliseconds()

@@ -55,7 +55,7 @@ func (s *Service) fetchUsenetResultsAllQueries(ctx context.Context, settings con
 	for range validQueries {
 		res := <-resultsChan
 		if res.err != nil {
-			lastErr = res.err
+			lastErr = keepBusyError(lastErr, res.err)
 			continue
 		}
 		successes++
@@ -79,7 +79,11 @@ func (s *Service) fetchUsenetResultsAllQueries(ctx context.Context, settings con
 			deduped = append(deduped, r)
 		}
 	}
-	return deduped, nil
+	// The flagged copy of a result may be the one dropped above.
+	if searchResultsIncomplete(allResults) {
+		markSearchIncomplete(deduped)
+	}
+	return partialIfBusy(deduped, lastErr)
 }
 
 // buildFilterOptions constructs filter.Options from SearchOptions and FilterSettings.
