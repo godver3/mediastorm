@@ -33,6 +33,10 @@ const (
 	LocalMediaMatchStatusManual        LocalMediaMatchStatus = "manual"
 )
 
+// LocalMediaClearedMatch is the matched media type of an unmatched item whose
+// match an admin cleared: scans do not look for another one.
+const LocalMediaClearedMatch = "none"
+
 type LocalMediaScanStatus string
 
 const (

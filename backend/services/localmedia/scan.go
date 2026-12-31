@@ -69,6 +69,8 @@ func (s *Service) DeleteItem(ctx context.Context, itemID string) error {
 }
 
 func (s *Service) UpdateItemMatch(ctx context.Context, itemID string, input models.LocalMediaMatchInput) (*models.LocalMediaItem, error) {
+	s.matchMu.Lock()
+	defer s.matchMu.Unlock()
 	item, err := s.repo.GetItem(ctx, itemID)
 	if err != nil {
 		return nil, err
@@ -85,6 +87,9 @@ func (s *Service) UpdateItemMatch(ctx context.Context, itemID string, input mode
 	item.MatchStatus = input.MatchStatus
 	if item.MatchStatus == "" {
 		item.MatchStatus = models.LocalMediaMatchStatusManual
+	}
+	if item.MatchStatus == models.LocalMediaMatchStatusUnmatched && item.MatchedTitleID == "" {
+		item.MatchedMediaType = models.LocalMediaClearedMatch // for the scans, which would match it again
 	}
 	item.Metadata = input.Metadata
 	item.UpdatedAt = time.Now().UTC()
@@ -158,6 +163,7 @@ func (s *Service) StartScan(ctx context.Context, libraryID string) (models.Local
 		return models.LocalMediaScanSummary{}, err
 	}
 
+	s.forgetMatchTries(library.ID) // asked for by hand
 	libCopy := *library
 	go func() {
 		if _, err := s.scanLibrary(context.Background(), libCopy); err != nil {
@@ -357,6 +363,7 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 	buildErrors := 0
 	reusedItems := 0
 	deletedExcludedItems := 0
+	s.dropDueRetries(library.ID)
 	metadataCache := &scanMetadataCache{details: make(map[string]*models.Title)}
 	existingItems, err := s.repo.ListAllItemsByLibrary(ctx, library.ID)
 	if err != nil {
@@ -408,7 +415,7 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 		default:
 			summary.Unmatched++
 		}
-		if upsertErr := s.repo.UpsertItem(ctx, &item); upsertErr != nil {
+		if upsertErr := s.saveScannedItem(ctx, &item, existing, hasExisting); upsertErr != nil {
 			log.Printf("[localmedia] item upsert failed library=%q id=%s file=%q err=%v", library.Name, library.ID, candidate.path, upsertErr)
 			return summary, upsertErr
 		}
@@ -441,6 +448,7 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 		}
 	}
 
+	s.noteFailedTries(library.ID, metadataCache)
 	if buildErrors > 0 {
 		log.Printf("[localmedia] completed discovery with build errors library=%q id=%s build_errors=%d", library.Name, library.ID, buildErrors)
 	}

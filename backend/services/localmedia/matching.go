@@ -112,6 +112,7 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 	now := time.Now().UTC()
 	if hasExisting && canReuseLocalMediaItem(existing, filePath, info.Size(), modifiedAt) {
 		s.rematchReusedItemByExternalIDs(ctx, library, detected, metadataCache, &existing)
+		s.retryUnsureMatch(ctx, library, detected, metadataCache, &existing)
 		// Season and episode follow the current detection on unchanged files too, so a
 		// rescan applies an improved detection (such as the season folder).
 		if library.Type == models.LocalMediaLibraryTypeShow && detected.episode > 0 {
@@ -144,7 +145,7 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 	match := localMediaMatch{
 		status: models.LocalMediaMatchStatusUnmatched,
 	}
-	keepManual := hasExisting && existing.MatchStatus == models.LocalMediaMatchStatusManual
+	keepManual := hasExisting && chosenByHand(existing)
 	if !keepManual && library.Type != models.LocalMediaLibraryTypeOther && s.metadata != nil && detected.title != "" {
 		match = s.matchMetadata(ctx, library.Type, detected, metadataCache)
 	}
@@ -180,16 +181,12 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 	if hasExisting {
 		item.ID = existing.ID
 		item.CreatedAt = existing.CreatedAt
-		if keepManual {
-			// A changed file at the same path keeps the title an admin chose.
-			item.Confidence = existing.Confidence
-			item.MatchStatus = existing.MatchStatus
-			item.MatchedTitleID = existing.MatchedTitleID
-			item.MatchedMediaType = existing.MatchedMediaType
-			item.MatchedName = existing.MatchedName
-			item.MatchedYear = existing.MatchedYear
-			item.Metadata = existing.Metadata
-		}
+	}
+	if keepManual {
+		// A changed file at the same path keeps the title an admin chose.
+		keepMatch(&item, existing)
+	} else {
+		s.noteMatchTried(library.ID, item.ID, match)
 	}
 	item.ModifiedAt = &modifiedAt
 	return item, false, nil
@@ -199,7 +196,7 @@ func (s *Service) buildItem(ctx context.Context, library models.LocalMediaLibrar
 // its ID tags when an earlier scan matched it by title search instead (for
 // example before folder tags were read). Manual matches are never touched.
 func (s *Service) rematchReusedItemByExternalIDs(ctx context.Context, library models.LocalMediaLibrary, detected detectedTitle, metadataCache *scanMetadataCache, item *models.LocalMediaItem) {
-	if s.metadata == nil || library.Type == models.LocalMediaLibraryTypeOther || item.MatchStatus == models.LocalMediaMatchStatusManual {
+	if s.metadata == nil || library.Type == models.LocalMediaLibraryTypeOther || chosenByHand(*item) {
 		return
 	}
 	match := s.matchMetadataByExternalIDs(ctx, library.Type, detected, metadataCache)
@@ -207,13 +204,7 @@ func (s *Service) rematchReusedItemByExternalIDs(ctx context.Context, library mo
 		return
 	}
 	log.Printf("[localmedia] rematched by external ids file=%q from=%q to=%q", item.RelativePath, item.MatchedTitleID, match.titleID)
-	item.Confidence = match.confidence
-	item.MatchStatus = match.status
-	item.MatchedTitleID = match.titleID
-	item.MatchedMediaType = match.mediaType
-	item.MatchedName = match.name
-	item.MatchedYear = match.year
-	item.Metadata = match.metadata
+	applyMatch(item, match)
 }
 
 func canReuseLocalMediaItem(existing models.LocalMediaItem, filePath string, size int64, modifiedAt time.Time) bool {
@@ -307,7 +298,7 @@ func (s *Service) detectTitlesForFiles(filePaths []string, libraryType models.Lo
 		applyFolderSeason(&detected, libraryType, filePath)
 		results[filePath] = detected
 	}
-
+	noteSeasonFiles(results)
 	return results
 }
 
@@ -316,9 +307,11 @@ type detectedTitle struct {
 	year    int
 	season  int
 	episode int
-	imdbID  string
-	tmdbID  int64
-	tvdbID  int64
+	// seasonFiles are the episodes of the season that lie with the file.
+	seasonFiles []int
+	imdbID      string
+	tmdbID      int64
+	tvdbID      int64
 }
 
 type localMediaMatch struct {
@@ -329,51 +322,8 @@ type localMediaMatch struct {
 	name       string
 	year       int
 	metadata   *models.Title
-}
-
-func (s *Service) matchMetadata(ctx context.Context, libraryType models.LocalMediaLibraryType, detected detectedTitle, metadataCache *scanMetadataCache) localMediaMatch {
-	if directMatch := s.matchMetadataByExternalIDs(ctx, libraryType, detected, metadataCache); directMatch.status != "" {
-		return directMatch
-	}
-
-	mediaType := "movie"
-	if libraryType == models.LocalMediaLibraryTypeShow {
-		mediaType = "series"
-	}
-
-	results, err := s.metadata.Search(ctx, detected.title, mediaType)
-	if err != nil || len(results) == 0 {
-		return localMediaMatch{status: models.LocalMediaMatchStatusUnmatched}
-	}
-
-	best := results[0]
-	bestScore := metadataConfidence(detected, best)
-	for _, result := range results[1:] {
-		if score := metadataConfidence(detected, result); score > bestScore {
-			best = result
-			bestScore = score
-		}
-	}
-
-	match := localMediaMatch{
-		confidence: roundConfidence(bestScore),
-		titleID:    best.Title.ID,
-		mediaType:  best.Title.MediaType,
-		name:       best.Title.Name,
-		year:       best.Title.Year,
-	}
-	switch {
-	case bestScore >= 0.82:
-		match.status = models.LocalMediaMatchStatusMatched
-	case bestScore >= 0.58:
-		match.status = models.LocalMediaMatchStatusLowConfidence
-	default:
-		match.status = models.LocalMediaMatchStatusUnmatched
-	}
-	if match.status != models.LocalMediaMatchStatusUnmatched {
-		match.metadata = s.fetchMetadataDetails(ctx, best.Title, metadataCache)
-	}
-	return match
+	// incomplete is set when the metadata provider could not be asked for all.
+	incomplete bool
 }
 
 func (s *Service) matchMetadataByExternalIDs(ctx context.Context, libraryType models.LocalMediaLibraryType, detected detectedTitle, metadataCache *scanMetadataCache) localMediaMatch {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,66 +40,6 @@ func isVideoFile(path string) bool {
 	default:
 		return false
 	}
-}
-
-func metadataConfidence(detected detectedTitle, result models.SearchResult) float64 {
-	nameScore := similarityScore(detected.title, result.Title.Name)
-	yearScore := 0.5
-	if detected.year == 0 || result.Title.Year == 0 {
-		yearScore = 0.55
-	} else if detected.year == result.Title.Year {
-		yearScore = 1
-	} else if absInt(detected.year-result.Title.Year) == 1 {
-		yearScore = 0.7
-	} else {
-		yearScore = 0.2
-	}
-	searchScore := math.Min(float64(result.Score)/100.0, 1.0)
-	if result.Score == 0 {
-		searchScore = 0.5
-	}
-	return (nameScore * 0.65) + (yearScore * 0.2) + (searchScore * 0.15)
-}
-
-func similarityScore(a, b string) float64 {
-	na := normalizeName(a)
-	nb := normalizeName(b)
-	if na == "" || nb == "" {
-		return 0
-	}
-	if na == nb {
-		return 1
-	}
-
-	tokensA := strings.Fields(na)
-	tokensB := strings.Fields(nb)
-	if len(tokensA) == 0 || len(tokensB) == 0 {
-		return 0
-	}
-
-	set := make(map[string]struct{}, len(tokensA))
-	for _, token := range tokensA {
-		set[token] = struct{}{}
-	}
-	matches := 0
-	for _, token := range tokensB {
-		if _, ok := set[token]; ok {
-			matches++
-		}
-	}
-
-	tokenScore := float64(matches) / float64(max(len(tokensA), len(tokensB)))
-	if strings.Contains(na, nb) || strings.Contains(nb, na) {
-		tokenScore = math.Max(tokenScore, 0.85)
-	}
-	return tokenScore
-}
-
-func normalizeName(value string) string {
-	value = strings.ToLower(strings.TrimSpace(value))
-	value = regexp.MustCompile(`[^a-z0-9 ]+`).ReplaceAllString(value, " ")
-	value = strings.Join(strings.Fields(value), " ")
-	return value
 }
 
 func roundConfidence(v float64) float64 {
