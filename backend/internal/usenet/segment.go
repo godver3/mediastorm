@@ -140,6 +140,7 @@ type segment struct {
 	consumedAt    int64
 	requiredSince int64
 	closed        int32
+	refetches     int // used by the reader's goroutine only
 }
 
 // Required state covers one consumer read, including decoder initialization.
@@ -241,8 +242,10 @@ func (s *segment) GetReader() io.Reader {
 			}
 		}
 
-		if s.Start > 0 {
-			baseReader = &skipReader{reader: baseReader, skipBytes: s.Start}
+		// After refetch, what was read before the connection was lost is skipped too.
+		delivered := s.BytesRead()
+		if skip := s.Start + delivered; skip > 0 {
+			baseReader = &skipReader{reader: baseReader, skipBytes: skip}
 		}
 
 		if s.boundBytes < 0 {
@@ -250,7 +253,7 @@ func (s *segment) GetReader() io.Reader {
 		}
 
 		// Limit reads to the decoded byte window for this segment.
-		s.limited = io.LimitReader(baseReader, s.boundBytes)
+		s.limited = io.LimitReader(baseReader, max(s.boundBytes-delivered, 0))
 
 		slog.Default().Debug("usenet.segment.reader_initialized",
 			"segment_id", s.Id,
@@ -264,6 +267,22 @@ func (s *segment) GetReader() io.Reader {
 	})
 
 	return s.limited
+}
+
+// refetch gives the segment a new pipe for downloading its article once more, and
+// returns the end to write to. Reading goes on after the bytes read so far. It
+// returns nil when the segment is closed. Only for the reader's goroutine.
+func (s *segment) refetch() *bufpipe.PipeWriter {
+	s.mx.Lock()
+	defer s.mx.Unlock()
+	if atomic.LoadInt32(&s.closed) != 0 || s.reader == nil {
+		return nil
+	}
+	_ = s.reader.Close()
+	s.reader, s.writer = bufpipe.New(nil)
+	s.decoder = nil
+	s.once = sync.Once{}
+	return s.writer
 }
 
 func (s *segment) Length() int64 {

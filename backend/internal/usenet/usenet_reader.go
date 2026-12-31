@@ -74,24 +74,13 @@ var (
 	_ io.ReadCloser = &usenetReader{}
 )
 
-type ArticleNotFoundError struct {
-	UnderlyingErr error
-	BytesRead     int64
-}
-
-func (e *ArticleNotFoundError) Error() string {
-	return e.UnderlyingErr.Error()
-}
-
-func (e *ArticleNotFoundError) Unwrap() error {
-	return e.UnderlyingErr
-}
-
 type usenetReader struct {
 	id                 int64
 	log                *slog.Logger
 	wg                 sync.WaitGroup
+	ctx                context.Context // ends with Close
 	cancel             context.CancelFunc
+	cp                 usenetpool.Pool
 	rg                 segmentRange
 	maxDownloadWorkers int
 	init               chan any
@@ -102,6 +91,7 @@ type usenetReader struct {
 	lastReadLogBytes   int64
 	mu                 sync.Mutex
 	closeOnce          sync.Once
+	closed             bool // guarded by mu; no download may start any more
 	// Sliding window state for memory-efficient streaming
 	windowStart int
 	windowSize  int
@@ -172,7 +162,9 @@ func NewUsenetReaderWithActivity(
 	ur := &usenetReader{
 		id:                 readerID,
 		log:                log,
+		ctx:                ctx,
 		cancel:             cancel,
+		cp:                 cp,
 		rg:                 rg,
 		init:               make(chan any, 1),
 		maxDownloadWorkers: maxDownloadWorkers,
@@ -204,6 +196,7 @@ func (b *usenetReader) Close() error {
 		unregisterActivity(b.id)
 
 		b.mu.Lock()
+		b.closed = true
 		totalBytesRead := b.totalBytesRead
 		readStartedAt := b.readStartedAt
 		b.mu.Unlock()
@@ -325,7 +318,7 @@ func (b *usenetReader) Read(p []byte) (int, error) {
 			atomic.CompareAndSwapInt64(&s.consumedAt, 0, time.Now().UnixNano())
 		}
 
-		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, context.Canceled) {
+		if err != nil && err != io.EOF && !errors.Is(err, context.Canceled) {
 			b.log.Warn("usenet segment read error",
 				"segment_id", s.Id,
 				"bytes", nn,
@@ -358,7 +351,9 @@ func (b *usenetReader) Read(p []byte) (int, error) {
 		}
 
 		if err != nil {
-			if errors.Is(err, io.EOF) {
+			// Only io.EOF itself is the end of the article; the error of a lost
+			// connection may wrap it.
+			if err == io.EOF {
 				segmentTotal := s.BytesRead()
 				expected := s.Length()
 
@@ -422,6 +417,12 @@ func (b *usenetReader) Read(p []byte) (int, error) {
 					return n, io.EOF
 				}
 			} else {
+				if b.brokeOff(s, err) {
+					if b.fetchAgain(s, err) {
+						continue
+					}
+					return n, brokenOffError(err)
+				}
 				// Check if this is an article not found error
 				if b.isArticleNotFoundError(err) {
 					b.log.Warn(

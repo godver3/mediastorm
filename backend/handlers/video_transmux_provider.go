@@ -251,6 +251,9 @@ func (h *VideoHandler) streamWithTransmuxProvider(w http.ResponseWriter, r *http
 
 	if copyErr := <-copyErrCh; copyErr != nil && !errors.Is(copyErr, context.Canceled) && !errors.Is(copyErr, io.EOF) && !errors.Is(copyErr, io.ErrClosedPipe) {
 		log.Printf("[video] provider stream copy error for %q: %v", cleanPath, copyErr)
+		// FFmpeg took the break for the end of the input. Ending the response in
+		// good order would make it the end of the film for the player as well.
+		panic(http.ErrAbortHandler)
 	}
 
 	log.Printf("[video] provider transmux complete path=%q bytes=%d", cleanPath, totalWritten)

@@ -24,7 +24,8 @@ type aheadReader struct {
 	index     int   // the article that holds pos
 	cur       *article
 	read      int64    // bytes delivered
-	fromCur   bool     // some of them from cur
+	fromCur   bool     // some of them from the article at pos
+	filling   bool     // the rest of the article at pos is filler
 	refetched *article // the article fetched anew after cur failed
 
 	activityID int64
@@ -95,8 +96,9 @@ func (r *aheadReader) readArticle(p []byte) (int, error) {
 	n, err := r.cur.read(r.ctx, r.closed, p, r.pos-s.start)
 	switch {
 	case err == nil:
-	case errors.Is(err, io.EOF):
-		// The article is shorter than the file's index says.
+	case err == io.EOF:
+		// The article is shorter than the file's index says. The error of a lost
+		// connection may wrap io.EOF: that is not the end of the article.
 		slog.Warn("usenet segment incomplete", "segment_id", s.id, "missing", s.end()-r.pos)
 		r.next(s.end())
 		return 0, nil
@@ -115,6 +117,8 @@ func (r *aheadReader) readArticle(p []byte) (int, error) {
 		if errors.Is(err, usenetpool.ErrArticleNotFoundInProviders) {
 			slog.Warn("usenet segment missing from providers", "segment_id", s.id, "total_bytes", r.read, "error", err)
 			err = &ArticleNotFoundError{UnderlyingErr: err, BytesRead: r.read}
+		} else if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			err = brokenOffError(err)
 		}
 		return 0, err
 	}
@@ -131,22 +135,21 @@ func (r *aheadReader) readArticle(p []byte) (int, error) {
 }
 
 func (r *aheadReader) next(pos int64) {
-	r.pos, r.cur, r.fromCur = pos, nil, false
+	r.pos, r.cur, r.fromCur, r.filling = pos, nil, false, false
 	r.index++
 	r.cache.advance(r.file, r.cursor, pos)
 }
 
 // fill reports whether filler takes the place of article s, whose fetch failed.
 func (r *aheadReader) fill(s span, err error) bool {
-	if r.cur.got() > 0 {
+	if r.filling {
+		return true
+	}
+	// Nothing goes behind data, not even when the article was fetched anew since.
+	if r.fromCur || r.cur.got() > 0 || !r.gaps.allow(s.id, s.start, s.end(), err) {
 		return false
 	}
-	if r.fromCur {
-		return true // filled up to here already
-	}
-	if !r.gaps.allow(s.id, s.start, s.end(), err) {
-		return false
-	}
+	r.filling = true
 	slog.Warn("usenet segment has no data, filling the gap", "segment_id", s.id, "offset", s.start, "bytes", s.end()-r.pos, "error", err)
 	return true
 }
