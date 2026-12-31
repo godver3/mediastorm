@@ -63,3 +63,37 @@ func TestRetryHint(t *testing.T) {
 		t.Fatalf("date Retry-After = %v, want 3h", got)
 	}
 }
+
+// TestRecordPauseIsExact: a stated pause lasts that long, does not shorten a
+// longer one and does not make later cooldowns longer.
+func TestRecordPauseIsExact(t *testing.T) {
+	now := time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC)
+	breaker := New()
+	breaker.now = func() time.Time { return now }
+
+	for range 3 {
+		until := breaker.RecordPause("Geek", 30*time.Minute)
+		if got := until.Sub(now); got != 30*time.Minute {
+			t.Fatalf("pause = %v, want 30m", got)
+		}
+		if got := breaker.RecordPause("Geek", time.Minute); !got.Equal(until) {
+			t.Fatalf("a shorter pause ends at %v, want %v", got, until)
+		}
+		if allowed, _, _ := breaker.Allow("geek"); allowed {
+			t.Fatal("allowed during the pause")
+		}
+		now = until
+		if allowed, _, probe := breaker.Allow("geek"); !allowed || !probe {
+			t.Fatalf("after the pause: Allow = (%v, %v), want allowed probe", allowed, probe)
+		}
+	}
+	if got := breaker.RecordRateLimit("Geek", 0).Sub(now); got != defaultCooldown {
+		t.Fatalf("cooldown after pauses = %v, want %v", got, defaultCooldown)
+	}
+	if got := breaker.RecordPause("Other", 48*time.Hour).Sub(now); got != maximumCooldown {
+		t.Fatalf("pause = %v, want the cap", got)
+	}
+	if !breaker.RecordPause(" ", time.Hour).IsZero() {
+		t.Fatal("a pause for no indexer")
+	}
+}

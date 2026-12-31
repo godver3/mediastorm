@@ -97,6 +97,14 @@ func RecordRateLimit(breaker *providerbreaker.Breaker, provider, host string, he
 	return until
 }
 
+// Reset forgets blocks and used turns. The pacers are shared by the whole
+// process, so tests that send requests to a paced host start with it.
+func Reset() {
+	nzbgeek.mu.Lock()
+	defer nzbgeek.mu.Unlock()
+	nzbgeek.tokens, nzbgeek.last, nzbgeek.blocked = nzbgeek.burst, time.Now(), time.Time{}
+}
+
 type waiter struct {
 	kind Kind
 	// done receives nil when the request may be sent.
