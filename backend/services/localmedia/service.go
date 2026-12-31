@@ -52,6 +52,9 @@ type Service struct {
 	metadata    metadataMatcher
 	ffprobePath string
 
+	watched  map[string]watchedLibrary // by library, guarded by mu
+	watchers sync.WaitGroup
+
 	mu    sync.Mutex
 	scans map[string]scanState
 	// retryMatch is, by library and item, when an unsure match may be looked up again.

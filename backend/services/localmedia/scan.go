@@ -166,7 +166,7 @@ func (s *Service) StartScan(ctx context.Context, libraryID string) (models.Local
 	s.forgetMatchTries(library.ID) // asked for by hand
 	libCopy := *library
 	go func() {
-		if _, err := s.scanLibrary(context.Background(), libCopy); err != nil {
+		if _, err := s.scanLibrary(context.Background(), libCopy, nil); err != nil {
 			log.Printf("[localmedia] background scan failed library=%q id=%s: %v", libCopy.Name, libCopy.ID, err)
 		}
 	}()
@@ -180,11 +180,17 @@ func (s *Service) StartScan(ctx context.Context, libraryID string) (models.Local
 // RunScan runs a library scan synchronously and returns the final summary.
 // Used by the scheduler and tests that need completion results.
 func (s *Service) RunScan(ctx context.Context, libraryID string) (models.LocalMediaScanSummary, error) {
+	return s.runScan(ctx, libraryID, nil)
+}
+
+// runScan is RunScan. emptied are root folders whose files were seen to be
+// deleted: while a root is still that folder, it may be empty.
+func (s *Service) runScan(ctx context.Context, libraryID string, emptied map[string]os.FileInfo) (models.LocalMediaScanSummary, error) {
 	library, err := s.beginScan(ctx, libraryID)
 	if err != nil {
 		return models.LocalMediaScanSummary{}, err
 	}
-	return s.scanLibrary(context.WithoutCancel(ctx), *library)
+	return s.scanLibrary(context.WithoutCancel(ctx), *library, emptied)
 }
 
 func (s *Service) beginScan(ctx context.Context, libraryID string) (*models.LocalMediaLibrary, error) {
@@ -233,7 +239,7 @@ func (s *Service) markLibraryScanning(ctx context.Context, library *models.Local
 	return nil
 }
 
-func (s *Service) scanLibrary(ctx context.Context, library models.LocalMediaLibrary) (models.LocalMediaScanSummary, error) {
+func (s *Service) scanLibrary(ctx context.Context, library models.LocalMediaLibrary, emptied map[string]os.FileInfo) (models.LocalMediaScanSummary, error) {
 	defer s.finishScan(library.ID)
 
 	log.Printf("[localmedia] scan started library=%q id=%s type=%s root=%q", library.Name, library.ID, library.Type, library.RootPath)
@@ -244,7 +250,7 @@ func (s *Service) scanLibrary(ctx context.Context, library models.LocalMediaLibr
 	}
 
 	scanID := uuid.NewString()
-	summary, err := s.discoverAndMatch(ctx, library, scanID)
+	summary, err := s.discoverAndMatch(ctx, library, scanID, emptied)
 	finishedAt := time.Now().UTC()
 	library.LastScanFinishedAt = &finishedAt
 	library.UpdatedAt = finishedAt
@@ -301,7 +307,7 @@ func checkEmptyRoots(emptyRoots []string, existingItems []models.LocalMediaItem)
 	return nil
 }
 
-func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMediaLibrary, scanID string) (models.LocalMediaScanSummary, error) {
+func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMediaLibrary, scanID string, emptied map[string]os.FileInfo) (models.LocalMediaScanSummary, error) {
 	var candidates []scanFileCandidate
 	var emptyRoots []string
 	for index, root := range libraryRoots(library) {
@@ -317,7 +323,11 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 			if err != nil {
 				return models.LocalMediaScanSummary{}, fmt.Errorf("read library root %s: %w", root, err)
 			}
-			if len(entries) == 0 {
+			info, err := os.Stat(root)
+			if err != nil {
+				return models.LocalMediaScanSummary{}, fmt.Errorf("library root unavailable: %s", root)
+			}
+			if len(entries) == 0 && !os.SameFile(info, emptied[root]) {
 				emptyRoots = append(emptyRoots, root)
 			}
 		}

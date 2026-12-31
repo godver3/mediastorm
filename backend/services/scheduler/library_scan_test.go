@@ -59,3 +59,41 @@ func TestExecuteLibraryScanRemote(t *testing.T) {
 		})
 	}
 }
+
+// TestScheduledLibrariesAreWatched: local libraries with an enabled recurring
+// scan are watched, alone or through the task for all of them.
+func TestScheduledLibrariesAreWatched(t *testing.T) {
+	task := func(library string, enabled bool, frequency config.ScheduledTaskFrequency) config.ScheduledTask {
+		return config.ScheduledTask{Type: config.ScheduledTaskTypeLocalMediaScan, Enabled: enabled, Frequency: frequency,
+			Config: map[string]string{"libraryId": library}}
+	}
+	hourly := config.ScheduledTaskFrequencyHourly
+	for name, tc := range map[string]struct {
+		tasks []config.ScheduledTask
+		want  string
+	}{
+		"none":     {nil, ""},
+		"one":      {[]config.ScheduledTask{task("a", true, hourly), task("remote", true, hourly)}, "a"},
+		"disabled": {[]config.ScheduledTask{task("a", false, hourly), task("b", true, hourly)}, "b"},
+		"once":     {[]config.ScheduledTask{task("a", true, config.ScheduledTaskFrequencyOnce)}, ""},
+		"all":      {[]config.ScheduledTask{task(config.ScheduledTaskLocalMediaAllLibraries, true, hourly)}, "a b"},
+		"other":    {[]config.ScheduledTask{{Type: config.ScheduledTaskTypeBackup, Enabled: true, Frequency: hourly, Config: map[string]string{"libraryId": "a"}}}, ""},
+	} {
+		scanner := &fakeLocalMediaScanner{libraries: []models.LocalMediaLibrary{{ID: "a"}, {ID: "b"}}, watched: []string{"before"}}
+		(&Service{localMediaService: scanner}).watchScannedLibraries(tc.tasks)
+		if got := strings.Join(scanner.watched, " "); got != tc.want {
+			t.Errorf("%s: watched %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// TestLibraryScanLeavesBusyLibrary: that a library is being scanned already
+// does not fail the task.
+func TestLibraryScanLeavesBusyLibrary(t *testing.T) {
+	scanner := &fakeLocalMediaScanner{libraries: []models.LocalMediaLibrary{{ID: "a"}, {ID: "b"}}, busy: "a"}
+	result, err := (&Service{localMediaService: scanner}).executeLocalMediaScan(config.ScheduledTask{
+		Config: map[string]string{"libraryId": config.ScheduledTaskLocalMediaAllLibraries}})
+	if err != nil || strings.Join(scanner.scanned, " ") != "b" || !strings.Contains(result.Message, "1 of 2 libraries") {
+		t.Fatalf("scanned %q, %+v, %v", scanner.scanned, result, err)
+	}
+}

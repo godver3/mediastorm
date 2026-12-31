@@ -790,7 +790,7 @@
 <div class="card" style="margin-top: 1.25rem;">
     <div class="card-header" style="display: block;">
         <h2>Automatic Scanning</h2>
-        <div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">Libraries only pick up new files when scanned. Each enabled schedule is a Library Scan / Sync task on the <a class="library-page-link" href="{{.BasePath}}/tasks">Automations</a> page.</div>
+        <div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">Libraries only pick up new files when scanned. On Linux, the folders of local libraries with a schedule are also watched and scanned soon after files in them change; the schedule finds what that misses, such as files another machine puts on a network drive. Each enabled schedule is a Library Scan / Sync task on the <a class="library-page-link" href="{{.BasePath}}/tasks">Automations</a> page.</div>
     </div>
     <div class="card-body">
         <div id="autoScanList" style="display: grid; gap: 0.5rem;"></div>

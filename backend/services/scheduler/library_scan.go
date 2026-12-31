@@ -10,6 +10,7 @@ import (
 
 	"novastream/config"
 	"novastream/models"
+	"novastream/services/localmedia"
 )
 
 // remoteMediaSyncer syncs the Plex and Jellyfin libraries.
@@ -64,6 +65,33 @@ func (s *Service) libraryScanTargets(ctx context.Context) ([]libraryScanTarget, 
 	return targets, nil
 }
 
+// watchScannedLibraries has the local libraries that are scanned on a schedule
+// watched in between, so that new files need not wait for the next scan.
+func (s *Service) watchScannedLibraries(tasks []config.ScheduledTask) {
+	if s.localMediaService == nil {
+		return
+	}
+	ctx := s.taskContext()
+	libraries, err := s.localMediaService.ListLibraries(ctx)
+	if err != nil {
+		log.Printf("[scheduler] Failed to list the libraries to watch: %v", err)
+		return
+	}
+	scheduled := make(map[string]bool)
+	for _, task := range tasks {
+		if task.Enabled && task.Type == config.ScheduledTaskTypeLocalMediaScan && task.Frequency != config.ScheduledTaskFrequencyOnce {
+			scheduled[strings.TrimSpace(task.Config["libraryId"])] = true
+		}
+	}
+	var watch []models.LocalMediaLibrary
+	for _, library := range libraries {
+		if scheduled[library.ID] || scheduled[config.ScheduledTaskLocalMediaAllLibraries] {
+			watch = append(watch, library)
+		}
+	}
+	s.localMediaService.WatchLibraries(ctx, watch)
+}
+
 // executeLocalMediaScan scans local libraries and syncs Plex/Jellyfin ones. One
 // failing library does not stop the others; failures are reported together.
 func (s *Service) executeLocalMediaScan(task config.ScheduledTask) (SyncResult, error) {
@@ -94,9 +122,16 @@ func (s *Service) executeLocalMediaScan(task config.ScheduledTask) (SyncResult, 
 
 	var total models.LocalMediaScanSummary
 	var failures []error
+	busy := 0
 	for _, target := range targets {
 		started := time.Now()
 		summary, err := target.run(ctx)
+		if errors.Is(err, localmedia.ErrLibraryScanning) {
+			// By hand, or because its files changed.
+			log.Printf("[scheduler] Library is being scanned already library=%q", target.name)
+			busy++
+			continue
+		}
 		if err != nil {
 			log.Printf("[scheduler] Library scan failed library=%q source=%s duration=%s err=%v", target.name, target.source, time.Since(started), err)
 			failures = append(failures, fmt.Errorf("scan library %q (%s): %w", target.name, target.source, err))
@@ -111,6 +146,6 @@ func (s *Service) executeLocalMediaScan(task config.ScheduledTask) (SyncResult, 
 	return SyncResult{
 		Count: total.Discovered,
 		Message: fmt.Sprintf("Library scan completed for %d of %d libraries: %d discovered, %d matched, %d low confidence, %d unmatched",
-			len(targets)-len(failures), len(targets), total.Discovered, total.Matched, total.LowConfidence, total.Unmatched),
+			len(targets)-len(failures)-busy, len(targets), total.Discovered, total.Matched, total.LowConfidence, total.Unmatched),
 	}, errors.Join(failures...)
 }

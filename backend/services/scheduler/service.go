@@ -70,6 +70,8 @@ type localMediaScanner interface {
 	ListLibraries(ctx context.Context) ([]models.LocalMediaLibrary, error)
 	// RunScan runs a library scan to completion (synchronous).
 	RunScan(ctx context.Context, libraryID string) (models.LocalMediaScanSummary, error)
+	// WatchLibraries scans these libraries, and no others, when their files change.
+	WatchLibraries(ctx context.Context, libraries []models.LocalMediaLibrary)
 }
 
 type schedulerMetadataService interface {
@@ -237,6 +239,7 @@ func (s *Service) checkAndRunTasks() {
 			s.startTask(task)
 		}
 	}
+	s.watchScannedLibraries(settings.ScheduledTasks.Tasks)
 }
 
 // shouldRun checks if a task is due to run
