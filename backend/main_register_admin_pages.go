@@ -16,8 +16,6 @@ import (
 	"golang.org/x/time/rate"
 )
 
-import ()
-
 func (app *serverApp) registerAdminPages() {
 	app.schedulerService.SetSimklClient(app.simklClient)
 	app.schedulerService.SetScrobClient(app.scrobClient)
@@ -137,6 +135,14 @@ func (app *serverApp) registerAdminPages() {
 			return err == nil && s.JellyfinBridge.Enabled && s.JellyfinBridge.WebClientAutoUpdate
 		})
 	}
+	plexBridgeAdmin := handlers.NewPlexBridgeAdmin(app.cfgManager, plexBridgeController{app.plexBridge}, app.userService)
+	app.r.HandleFunc("/admin/api/plex-bridge", app.adminUIHandler.RequireMasterAuth(plexBridgeAdmin.Get)).Methods(http.MethodGet)
+	app.r.HandleFunc("/admin/api/plex-bridge", app.adminUIHandler.RequireMasterAuth(plexBridgeAdmin.Put)).Methods(http.MethodPut)
+	app.r.HandleFunc("/admin/api/plex-bridge/link", app.adminUIHandler.RequireMasterAuth(plexBridgeAdmin.Link)).Methods(http.MethodPost)
+	app.r.HandleFunc("/admin/api/plex-bridge/claim", app.adminUIHandler.RequireMasterAuth(plexBridgeAdmin.Claim)).Methods(http.MethodPost)
+	app.r.HandleFunc("/admin/api/plex-bridge/unlink", app.adminUIHandler.RequireMasterAuth(plexBridgeAdmin.Unlink)).Methods(http.MethodPost)
+	app.r.HandleFunc("/admin/api/plex-bridge/own/{profileID}", app.adminUIHandler.RequireMasterAuth(plexBridgeAdmin.UnlinkOwn)).Methods(http.MethodDelete)
+	app.r.HandleFunc("/admin/api/plex-bridge/sync", app.adminUIHandler.RequireMasterAuth(plexBridgeAdmin.Sync)).Methods(http.MethodPost)
 	app.r.HandleFunc("/admin/api/jellyfin-bridge", app.adminUIHandler.RequireMasterAuth(jellyfinBridgeAdmin.Get)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/jellyfin-bridge", app.adminUIHandler.RequireMasterAuth(jellyfinBridgeAdmin.Put)).Methods(http.MethodPut)
 	app.r.HandleFunc("/admin/api/jellyfin-bridge/test", app.adminUIHandler.RequireMasterAuth(jellyfinBridgeAdmin.Test)).Methods(http.MethodPost)

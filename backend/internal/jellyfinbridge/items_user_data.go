@@ -173,7 +173,7 @@ func (s *Server) markPlayed(ctx context.Context, p *principal, ref itemRef, play
 			season = ref.Ctx.Season
 		}
 		if g, ok := s.findLocalGroup(ctx, p, ref.Ctx.Extra, ref.Ctx.ViewKey); ok {
-			for _, item := range s.localEpisodeItems(nil, ref.Ctx.Extra, g, season) {
+			for _, item := range s.localEpisodeItems(nil, ref.Ctx.Extra, g, season, p.onePerEpisode) {
 				if eref, ok := s.ids.get(item.ID); ok {
 					s.markPlayed(ctx, p, eref, played)
 				}

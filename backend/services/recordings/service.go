@@ -22,6 +22,7 @@ import (
 var (
 	ErrUserIDRequired      = errors.New("user id is required")
 	ErrRecordingNotFound   = errors.New("recording not found")
+	ErrRuleExists          = errors.New("an equivalent recording rule already exists")
 	ErrProfileRequired     = errors.New("profile id is required")
 	ErrChannelIDRequired   = errors.New("channel id is required")
 	ErrChannelNameRequired = errors.New("channel name is required")

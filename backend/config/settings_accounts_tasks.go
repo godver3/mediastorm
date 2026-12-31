@@ -120,6 +120,35 @@ func (p *PlexSettings) RemoveAccount(id string) bool {
 	return false
 }
 
+// DefaultPlexBridgePort is the port Plex apps try by themselves.
+const DefaultPlexBridgePort = 32400
+
+// PlexBridgeSettings controls the optional Plex-compatible server
+// (internal/plexbridge). How titles play follows the Jellyfin bridge's
+// playback settings: both share one core.
+type PlexBridgeSettings struct {
+	Enabled    bool   `json:"enabled"`
+	Host       string `json:"host,omitempty"`
+	Port       int    `json:"port,omitempty"`       // default 32400
+	ServerName string `json:"serverName,omitempty"` // shown in apps
+	// LocalNetworks are addresses or CIDRs that need no sign-in and see
+	// LocalProfileID. Both empty (the default): everyone signs in.
+	LocalNetworks  []string `json:"localNetworks,omitempty"`
+	LocalProfileID string   `json:"localProfileId,omitempty"`
+	// Profiles maps the people of the linked Plex account to profiles:
+	// Plex user ID to profile ID. Someone without an entry cannot use the
+	// server, even when plex.tv shares it with them.
+	Profiles map[string]string `json:"profiles,omitempty"`
+	// PublishURLs are the addresses published at plex.tv, such as
+	// http://192.168.1.5:32400. Empty: the host's private IPv4 addresses
+	// with the port; behind Docker's bridge network that is the
+	// container's, so set the host's here.
+	PublishURLs []string `json:"publishUrls,omitempty"`
+	// OwnAccounts lets users link their own Plex account with a profile of
+	// theirs: it gets a server of its own, on the same port.
+	OwnAccounts bool `json:"ownAccounts,omitempty"`
+}
+
 // JellyfinBridgeSettings controls the optional Jellyfin-compatible server that
 // lets stock Jellyfin clients (web, Android TV, Swiftfin, …) browse and play
 // mediastorm content. It listens on its own port; changes need a restart.

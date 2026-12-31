@@ -2,6 +2,7 @@ package recordings
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -104,7 +105,7 @@ func TestCreateRuleWithOtherNewOnlyChoiceSwitchesExistingRule(t *testing.T) {
 	if repo.paused != 1 {
 		t.Fatalf("pending airings parked %d times, want 1", repo.paused)
 	}
-	if _, err := svc.CreateRule(newOnly); err == nil {
-		t.Fatal("identical rule should still be rejected")
+	if _, err := svc.CreateRule(newOnly); !errors.Is(err, ErrRuleExists) {
+		t.Fatalf("identical rule should still be rejected: %v", err)
 	}
 }

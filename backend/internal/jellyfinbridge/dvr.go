@@ -71,7 +71,10 @@ func (s *Server) fetchRecordings(ctx context.Context, p *principal) ([]models.Re
 // rule would look like it still records. Its parked airings and running
 // recordings then show without a series, like a deleted rule's.
 func (s *Server) rulesOf(ctx context.Context, p *principal) []models.RecordingRule {
-	rules := s.allRulesOf(ctx, p)
+	return activeRules(s.allRulesOf(ctx, p))
+}
+
+func activeRules(rules []models.RecordingRule) []models.RecordingRule {
 	out := rules[:0]
 	for _, rule := range rules {
 		if rule.Enabled {
@@ -241,10 +244,17 @@ func scheduled(rec models.Recording) bool {
 	return false
 }
 
-// channelOf finds the live channel a recording or rule is on.
+// channelOf finds the live channel a recording or rule is on. A provider may
+// give a channel a new ID: then its guide ID finds it, as in the recorder.
 func (s *Server) channelOf(ctx context.Context, p *principal, channelID, tvgID string) (liveChannel, bool) {
-	for _, ch := range s.liveChannels(ctx, p) {
-		if (channelID != "" && ch.ID == channelID) || (channelID == "" && tvgID != "" && ch.TvgID == tvgID) {
+	channels := s.liveChannels(ctx, p)
+	for _, ch := range channels {
+		if channelID != "" && ch.ID == channelID {
+			return ch, true
+		}
+	}
+	for _, ch := range channels {
+		if tvgID != "" && strings.EqualFold(ch.TvgID, tvgID) {
 			return ch, true
 		}
 	}
@@ -301,7 +311,7 @@ func ruleMatches(rule models.RecordingRule, title string, ch liveChannel) bool {
 	if !rule.Enabled || rule.NewOnly {
 		return false
 	}
-	if !rule.AllChannels && rule.ChannelID != ch.ID && (rule.TvgID == "" || rule.TvgID != ch.TvgID) {
+	if !rule.AllChannels && rule.ChannelID != ch.ID && (rule.TvgID == "" || !strings.EqualFold(rule.TvgID, ch.TvgID)) {
 		return false
 	}
 	return recordings.RuleMatchesTitle(rule, title)
@@ -331,12 +341,9 @@ const maxRecordingPadding = 3600
 // programme), like the longest programmes in a guide.
 const maxTimerDuration = 24 * time.Hour
 
-// timerEditMargin is how far from its (padded) start a scheduled recording
-// must be to be changed.
-const timerEditMargin = 2 * time.Minute
-
 // withTimers marks programmes that will be recorded: TimerId and Status for
-// a scheduled recording of that airing, SeriesTimerId for a matching rule.
+// a scheduled recording of that airing, SeriesTimerId for a matching rule. A
+// caller with timersOwnRule hears only of the rule that made the recording.
 func (s *Server) withTimers(ctx context.Context, p *principal, items []dto.BaseItemDto) {
 	hasProgram := false
 	for _, it := range items {
@@ -353,6 +360,13 @@ func (s *Server) withTimers(ctx context.Context, p *principal, items []dto.BaseI
 	for _, ch := range s.liveChannels(ctx, p) {
 		channels[ch.ID] = ch
 	}
+	on := map[string]string{} // recording -> the channel it is on now
+	for _, rec := range recs {
+		if scheduled(rec) {
+			ch, _ := s.channelOf(ctx, p, rec.ChannelID, rec.TvgID)
+			on[rec.ID] = firstNonEmpty(ch.ID, rec.ChannelID)
+		}
+	}
 	for i := range items {
 		it := &items[i]
 		ref, ok := s.ids.get(it.ID)
@@ -361,7 +375,7 @@ func (s *Server) withTimers(ctx context.Context, p *principal, items []dto.BaseI
 		}
 		ch := channels[ref.Ctx.Extra]
 		for _, rec := range recs {
-			if scheduled(rec) && rec.ChannelID == ch.ID && absDuration(rec.StartAt.Sub(*it.StartDate)) < 2*time.Minute {
+			if scheduled(rec) && on[rec.ID] == ch.ID && absDuration(rec.StartAt.Sub(*it.StartDate)) < 2*time.Minute {
 				it.TimerID = compactID(rec.ID)
 				it.SeriesTimerID = liveRuleID(rec.RuleID, rules)
 				// jellyfin-web counts a programme as recorded only with the
@@ -370,7 +384,7 @@ func (s *Server) withTimers(ctx context.Context, p *principal, items []dto.BaseI
 			}
 		}
 		for _, rule := range rules {
-			if it.SeriesTimerID == "" && ruleMatches(rule, it.Name, ch) {
+			if it.SeriesTimerID == "" && (it.TimerID == "" || !p.timersOwnRule) && ruleMatches(rule, it.Name, ch) {
 				it.SeriesTimerID = compactID(rule.ID)
 			}
 		}

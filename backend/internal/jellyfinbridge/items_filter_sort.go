@@ -24,13 +24,17 @@ func (s *Server) noteSeasons(series seriesRef, details *models.SeriesDetails) {
 	if series.Ordering != "" || series.GUID == "" {
 		return // other orderings number other seasons
 	}
-	seasons := 0
+	var seasons seasonTally
 	for _, season := range details.Seasons {
-		if len(airedEpisodes(season.Episodes)) > 0 {
-			seasons++
+		if len(airedEpisodes(season.Episodes)) == 0 {
+			continue
+		}
+		seasons.all++
+		if season.Number > 0 {
+			seasons.numbered++
 		}
 	}
-	if seasons == 0 {
+	if seasons.all == 0 {
 		s.seasons.Delete(series.GUID)
 		return
 	}
@@ -39,6 +43,10 @@ func (s *Server) noteSeasons(series seriesRef, details *models.SeriesDetails) {
 		s.seasonCount.Store(0)
 	}
 }
+
+// seasonTally counts a series' seasons with aired episodes, and those of
+// them that are not specials (which Plex counts apart).
+type seasonTally struct{ all, numbered int }
 
 // refreshSeries fills in artwork/name from fetched series details.
 func (s *Server) refreshSeries(series seriesRef, title models.Title) seriesRef {

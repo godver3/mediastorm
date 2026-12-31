@@ -14,7 +14,7 @@ mediastorm is a self-hosted streaming platform for movies, TV and live TV. It br
 - **Personal libraries:** local media, Plex and Jellyfin alongside discovered content.
 - **Live TV and DVR** with EPG and scheduled recordings.
 - **Profiles:** per-profile watchlists, progress, history, lists and recommendations, with PINs and kids restrictions.
-- **Playback** in the native apps (with offline downloads on mobile), the browser, Google Cast/DLNA, and stock Jellyfin apps via the [Jellyfin Bridge](guides/jellyfin-bridge.md).
+- **Playback** in the native apps (with offline downloads on mobile), the browser, Google Cast/DLNA, stock Jellyfin apps via the [Jellyfin Bridge](guides/jellyfin-bridge.md) and Plex apps via the [Plex Bridge](guides/plex-bridge.md).
 - **Remote access** through encrypted Iroh connection invites, with no inbound ports.
 
 ## Supported Integrations
@@ -67,7 +67,24 @@ A typical install needs a free [TMDB API key](https://www.themoviedb.org/setting
 - **Native apps:** iOS and tvOS via [TestFlight](https://testflight.apple.com/join/6uMySrhk) (one invite covers both). Android [phone/tablet APK](https://github.com/godver3/mediastorm/releases/download/android-native-latest/mediastorm-android.apk) (Downloader code [`8853271`](https://aftv.news/8853271)) and [Android TV APK](https://github.com/godver3/mediastorm/releases/download/androidtv-native-latest/mediastorm-androidtv.apk) (Downloader code [`6740631`](https://aftv.news/6740631)). Android apps update themselves.
 - **Browser:** `/watch` (web app), `/account` (account management), `/admin` (server setup).
 - **Jellyfin apps:** enable **Admin → Integrations → Jellyfin Bridge** and add `http://<host>:8096` as a server. See the [Jellyfin Bridge guide](guides/jellyfin-bridge.md).
+- **Plex apps:** enable **Admin → Integrations → Plex Bridge** (port `32400`) and link a Plex account, one for everybody or each user their own. The server then shows up in Plex apps signed in to that account. Profiles that may record live TV can plan recordings from apps that offer it; the official Plex apps do so only with a Plex Pass. See the [Plex Bridge guide](guides/plex-bridge.md).
 - **Remote access:** create a connection invite in the admin panel and enter its short code on the app's login screen. Traffic is end-to-end encrypted and may go through a relay; expect lower throughput than on the LAN.
+
+| Device | mediastorm | Jellyfin Bridge | Plex Bridge |
+| --- | --- | --- | --- |
+| iPhone, iPad, Apple TV | App (TestFlight) | Swiftfin, Infuse | Plex |
+| Android phone, tablet | App (APK) | **Jellyfin**¹, **Plezy** | **Plex** |
+| Android TV, Fire TV (Fire OS) | App (APK) | **Jellyfin**, **Plezy** | Plex |
+| Fire TV (Vega OS) | – | Moonfin | Plex (limited) |
+| Samsung TV | – | **Jellyfin** (2021 and newer) | Plex |
+| LG TV, Xbox | – | Jellyfin¹ | Plex |
+| Roku | – | Jellyfin | Plex |
+| PlayStation, Vizio, Hisense VIDAA | – | – | Plex |
+| Windows, macOS, Linux | Browser (`/watch`) | **Jellyfin Desktop**¹, **Plezy** | **Plex Web** |
+| Chromecast, DLNA TVs | Cast from the mobile app | – | – |
+
+**Bold** apps have been tested with the bridge; the others should work but are untested.\
+¹ Needs the Jellyfin web client: turn on **Download and Update Automatically** in the Jellyfin Bridge settings.
 
 More guides: [Account-scoped Live TV](guides/live-tv-accounts.md), [Regional discovery rows](guides/regional-discovery.md), [NZB download budget](backend/internal/nzbfetch/README.md).
 

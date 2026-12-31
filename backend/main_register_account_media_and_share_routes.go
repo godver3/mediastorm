@@ -14,9 +14,21 @@ import (
 	"novastream/handlers"
 	"novastream/internal/importer"
 	"novastream/internal/jellyfinbridge"
+	"novastream/internal/plexbridge"
 	"novastream/models"
 	"novastream/services/trackselect"
 )
+
+// jellyfinBridgeSettings are the current ones of the Jellyfin bridge, with the
+// server-wide switches that some of its own inherit.
+func (app *serverApp) jellyfinBridgeSettings() (config.JellyfinBridgeSettings, error) {
+	current, err := app.cfgManager.Load()
+	bridge := current.JellyfinBridge
+	bridge.ServerVideoCopy = current.Transmux.DisableVideoTranscoding
+	bridge.ServerAudioCopy = current.Transmux.DisableAudioTranscoding
+	bridge.ServerAvoidVideoTranscoding = current.Transmux.AvoidVideoTranscoding
+	return bridge, err
+}
 
 func (app *serverApp) registerAccountMediaAndShareRoutes() {
 	app.r.HandleFunc("/account/api/history/continue", app.adminUIHandler.RequireAuth(app.adminUIHandler.GetContinueWatching)).Methods(http.MethodGet)
@@ -124,28 +136,20 @@ func (app *serverApp) registerAccountMediaAndShareRoutes() {
 	// enabled (admin Integrations page), which starts and stops it live.
 	{
 		app.jellyfinBridge.Configure(jellyfinbridge.Deps{
-			CacheDir:      app.settings.Cache.Directory,
-			Accounts:      app.accountsService,
-			Users:         app.userService,
-			Sessions:      app.sessionsService,
-			Metadata:      app.metadataService,
-			History:       app.historyService,
-			Watchlist:     app.watchlistService,
-			CustomLists:   app.customListsService,
-			WatchRooms:    bridgeWatchRooms(app.watchRoomsService),
-			EPG:           app.epgService,
-			Calendar:      app.calendarService,
-			SubtitleDone:  app.videoHandler.SubtitleExtractionDone,
-			SubtitleFiles: app.localMediaService.SubtitleFiles,
-			Settings: func() (config.JellyfinBridgeSettings, error) {
-				current, err := app.cfgManager.Load()
-				bridge := current.JellyfinBridge
-				// For the bridge's switches that inherit the server-wide ones.
-				bridge.ServerVideoCopy = current.Transmux.DisableVideoTranscoding
-				bridge.ServerAudioCopy = current.Transmux.DisableAudioTranscoding
-				bridge.ServerAvoidVideoTranscoding = current.Transmux.AvoidVideoTranscoding
-				return bridge, err
-			},
+			CacheDir:             app.settings.Cache.Directory,
+			Accounts:             app.accountsService,
+			Users:                app.userService,
+			Sessions:             app.sessionsService,
+			Metadata:             app.metadataService,
+			History:              app.historyService,
+			Watchlist:            app.watchlistService,
+			CustomLists:          app.customListsService,
+			WatchRooms:           bridgeWatchRooms(app.watchRoomsService),
+			EPG:                  app.epgService,
+			Calendar:             app.calendarService,
+			SubtitleDone:         app.videoHandler.SubtitleExtractionDone,
+			SubtitleFiles:        app.localMediaService.SubtitleFiles,
+			Settings:             app.jellyfinBridgeSettings,
 			ThumbnailsEnabled:    app.videoHandler.ThumbnailsEnabled,
 			StopRequested:        handlers.GetStreamTracker().ShouldStopPlayback,
 			RankingGeneration:    app.prequeueHandler.GetStore().Generation,
@@ -263,6 +267,7 @@ func (app *serverApp) registerAccountMediaAndShareRoutes() {
 				RecordingsList:      bridgeRecordings(app.recordingsService, app.recordingsHandler.List),
 				RecordingCreateEPG:  bridgeRecordings(app.recordingsService, app.recordingsHandler.CreateEPG),
 				RecordingCancel:     bridgeRecordings(app.recordingsService, app.recordingsHandler.Cancel),
+				RecordingUpdate:     bridgeRecordings(app.recordingsService, app.recordingsHandler.UpdateRecording),
 				RecordingDelete:     bridgeRecordings(app.recordingsService, app.recordingsHandler.Delete),
 				RecordingRules:      bridgeRecordings(app.recordingsService, app.recordingsHandler.ListRules),
 				RecordingRuleCreate: bridgeRecordings(app.recordingsService, app.recordingsHandler.CreateRule),
@@ -283,6 +288,36 @@ func (app *serverApp) registerAccountMediaAndShareRoutes() {
 				fmt.Printf("🪼 Jellyfin bridge listening on port %d\n", app.jellyfinBridge.Status().Port)
 			}
 		}
+
+		// Plex bridge: the same for Plex apps, translating for the Jellyfin
+		// bridge's core, whose own listener may be off.
+		app.plexBridge.Configure(plexbridge.Deps{
+			CacheDir: app.settings.Cache.Directory,
+			Core:     app.jellyfinBridge,
+			Sessions: app.sessionsService,
+			Users:    app.userService,
+			Accounts: app.accountsService,
+			Settings: func() (config.PlexBridgeSettings, error) {
+				current, err := app.cfgManager.Load()
+				return current.PlexBridge, err
+			},
+			Locked: func(profile string) bool {
+				current, err := app.cfgManager.Load()
+				return err == nil && current.Security.EnforceProfilePins && app.userService.HasPin(profile)
+			},
+			FFmpeg: func() string {
+				current, _ := app.cfgManager.Load()
+				return current.Transmux.FFmpegPath
+			},
+			Converts: func() bool { return app.videoHandler.GetHLSManager() != nil },
+			KeepsAudio: func() bool {
+				core, err := app.jellyfinBridgeSettings()
+				return err == nil && core.AudioCopyOnly()
+			},
+			PlexTV: os.Getenv("MEDIASTORM_PLEXTV_URL"), // tests only
+		})
+		// Also while off: links of deleted profiles end nevertheless.
+		_ = app.plexBridge.Apply(app.settings.PlexBridge) // logged, shown on the admin page
 	}
 
 	app.addr = fmt.Sprintf("%s:%d", app.settings.Server.Host, app.settings.Server.Port)

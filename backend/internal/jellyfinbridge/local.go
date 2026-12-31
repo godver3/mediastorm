@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -147,25 +148,54 @@ func localRuntime(file models.LocalMediaItem) *int64 {
 	return int64Ptr(secondsToTicks(file.Probe.DurationSeconds))
 }
 
-// A file can hold several episodes ("S01E05-E06"). As in Jellyfin, it is
-// listed once, numbered 5-6.
+// A file can hold several episodes ("S01E05-E06"). Jellyfin lists it once,
+// numbered 5-6; Plex lists it once per episode, every entry playing the file.
+// The later entries' sources are the file's ID with "#" and the episode.
 
 // localEpisode is one entry of a local season.
 type localEpisode struct {
 	group    models.LocalMediaEpisodeGroup
 	number   int
-	end      int // the last episode one of its files holds, when that is a later one
+	end      int    // listed once: the last episode one of its files holds
+	part     int    // listed apart: the later episode this entry is (0: the first)
+	file     string // the file a later episode plays: the best one holding it
 	name     string
 	overview string
 	still    *models.Image
 }
 
 func (e localEpisode) source() string {
+	if e.part > 0 {
+		return localSource(e.file, e.part)
+	}
 	return e.group.Items[0].ID
 }
 
-// localSeasonEpisodes lists a season's entries, in order.
-func localSeasonEpisodes(season models.LocalMediaSeasonGroup) []localEpisode {
+func localSource(fileID string, part int) string {
+	if part == 0 {
+		return fileID
+	}
+	return fileID + "#" + strconv.Itoa(part)
+}
+
+// localPart splits a local source into its file and later episode.
+func localPart(source string) (fileID string, part int) {
+	fileID, n, ok := strings.Cut(source, "#")
+	if !ok {
+		return source, 0
+	}
+	part, _ = strconv.Atoi(n)
+	return fileID, part
+}
+
+// localSeasonEpisodes lists a season's entries, in order; apart lists a file
+// that holds several episodes once per episode the season has no file of its
+// own for, each episode once.
+func localSeasonEpisodes(season models.LocalMediaSeasonGroup, apart bool) []localEpisode {
+	listed := map[int]bool{}
+	for _, ep := range season.Episodes {
+		listed[ep.EpisodeNumber] = listed[ep.EpisodeNumber] || len(ep.Items) > 0
+	}
 	var out []localEpisode
 	for _, ep := range season.Episodes {
 		if len(ep.Items) == 0 {
@@ -176,11 +206,32 @@ func localSeasonEpisodes(season models.LocalMediaSeasonGroup) []localEpisode {
 		for _, f := range ep.Items { // a file of several episodes may be any version
 			end = max(end, f.EpisodeNumberEnd)
 		}
-		if end > ep.EpisodeNumber {
+		if !apart && end > ep.EpisodeNumber {
 			e.end = end
 		}
 		out = append(out, e)
+		for n := ep.EpisodeNumber + 1; apart && n <= end; n++ {
+			if listed[n] {
+				continue
+			}
+			listed[n] = true
+			later := localEpisode{group: ep, number: n, part: n}
+			for _, f := range ep.Items {
+				if f.EpisodeNumberEnd < n {
+					continue
+				}
+				later.file = f.ID
+				for _, info := range f.LaterEpisodes {
+					if info.EpisodeNumber == n {
+						later.name, later.overview, later.still = info.EpisodeTitle, info.EpisodeOverview, info.EpisodeImage
+					}
+				}
+				break
+			}
+			out = append(out, later)
+		}
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].number < out[j].number })
 	return out
 }
 
@@ -212,9 +263,9 @@ func (s *Server) localMovieItem(u *userState, libraryID string, g models.LocalMe
 }
 
 // localFiles returns the files a local movie or episode has: the item's own
-// first.
+// first. A later episode of a file has the files that hold it.
 func (s *Server) localFiles(ctx context.Context, p *principal, ref itemRef) []models.LocalMediaItem {
-	fileID := ref.Source
+	fileID, part := localPart(ref.Source)
 	for _, g := range s.localLibraryGroups(ctx, p, ref.Ctx.Extra) {
 		if ref.Ctx.ViewKey == "" {
 			if len(g.Items) > 0 && g.Items[0].ID == fileID {
@@ -227,8 +278,22 @@ func (s *Server) localFiles(ctx context.Context, p *principal, ref itemRef) []mo
 		}
 		for _, season := range g.Seasons {
 			for _, ep := range season.Episodes {
-				if len(ep.Items) > 0 && ep.Items[0].ID == fileID {
-					return ep.Items
+				if part == 0 {
+					if len(ep.Items) > 0 && ep.Items[0].ID == fileID {
+						return ep.Items
+					}
+					continue
+				}
+				var holding []models.LocalMediaItem
+				found := false
+				for _, f := range ep.Items {
+					if f.EpisodeNumberEnd >= part {
+						holding = append(holding, f)
+						found = found || f.ID == fileID
+					}
+				}
+				if found {
+					return holding
 				}
 			}
 		}
@@ -243,13 +308,14 @@ func (s *Server) localVersions(ctx context.Context, p *principal, item *dto.Base
 	if len(files) < 2 {
 		return
 	}
+	_, part := localPart(ref.Source)
 	var versions []dto.MediaSourceInfo
 	s.releases.mu.Lock()
 	defer s.releases.mu.Unlock()
 	for i, f := range files {
 		id := item.ID
 		if i > 0 {
-			id = deriveID(refLocal, f.ID)
+			id = deriveID(refLocal, localSource(f.ID, part))
 			s.releases.addVersionLocked(id, item.ID)
 		}
 		versions = append(versions, localVersion(id, f))
@@ -298,7 +364,7 @@ func (s *Server) localSeriesInfo(g models.LocalMediaItemGroup) titleInfo {
 }
 
 // localSeriesItem builds a Series for a show-library group.
-func (s *Server) localSeriesItem(u *userState, libraryID string, g models.LocalMediaItemGroup) dto.BaseItemDto {
+func (s *Server) localSeriesItem(u *userState, libraryID string, g models.LocalMediaItemGroup, apart bool) dto.BaseItemDto {
 	t := s.localSeriesInfo(g)
 	ctx := t.context()
 	ctx.Extra = libraryID
@@ -310,7 +376,7 @@ func (s *Server) localSeriesItem(u *userState, libraryID string, g models.LocalM
 	item.DisplayPreferencesID = id
 	item.ChildCount = intPtr(len(g.Seasons))
 	series := s.localSeriesRef(libraryID, g)
-	total, unplayed := localEpisodeCounts(u, series, g, -1)
+	total, unplayed := localEpisodeCounts(u, series, g, -1, apart)
 	item.RecursiveItemCount = intPtr(total)
 	if len(series.Info.ExternalIDs) > 0 { // unmatched shows keep no watch state
 		applyCounts(item.UserData, total, unplayed)
@@ -329,7 +395,7 @@ func (s *Server) localSeriesRef(libraryID string, g models.LocalMediaItemGroup) 
 	return seriesRef{Info: t, Src: libraryID + "/" + g.ID, GUID: s.ids.putTrusted(refLocalSeries, libraryID+"/"+g.ID, ctx)}
 }
 
-func (s *Server) localSeasonItems(u *userState, libraryID string, g models.LocalMediaItemGroup) []dto.BaseItemDto {
+func (s *Server) localSeasonItems(u *userState, libraryID string, g models.LocalMediaItemGroup, apart bool) []dto.BaseItemDto {
 	series := s.localSeriesRef(libraryID, g)
 	var out []dto.BaseItemDto
 	for _, season := range g.Seasons {
@@ -340,11 +406,11 @@ func (s *Server) localSeasonItems(u *userState, libraryID string, g models.Local
 		ctx.SeriesName = series.Info.Name
 		ctx.SeriesPoster = series.Info.Poster
 		id := s.ids.putTrusted(refLocalSeason, series.Src+"/s"+strconv.Itoa(season.SeasonNumber), ctx)
-		item := s.seasonItem(u, series, models.SeriesSeason{Number: season.SeasonNumber, EpisodeCount: len(localSeasonEpisodes(season))})
+		item := s.seasonItem(u, series, models.SeriesSeason{Number: season.SeasonNumber, EpisodeCount: len(localSeasonEpisodes(season, apart))})
 		item.ID = id
 		s.storedImageFields(&item)
 		item.DisplayPreferencesID = id
-		total, unplayed := localEpisodeCounts(u, series, g, season.SeasonNumber)
+		total, unplayed := localEpisodeCounts(u, series, g, season.SeasonNumber, apart)
 		item.RecursiveItemCount = intPtr(total)
 		if len(series.Info.ExternalIDs) > 0 {
 			applyCounts(item.UserData, total, unplayed)
@@ -354,18 +420,23 @@ func (s *Server) localSeasonItems(u *userState, libraryID string, g models.Local
 	return out
 }
 
-func (s *Server) localEpisodeItems(u *userState, libraryID string, g models.LocalMediaItemGroup, seasonNumber int) []dto.BaseItemDto {
+func (s *Server) localEpisodeItems(u *userState, libraryID string, g models.LocalMediaItemGroup, seasonNumber int, apart bool) []dto.BaseItemDto {
 	series := s.localSeriesRef(libraryID, g)
 	// Direct episode requests must register the local season IDs they expose.
-	s.localSeasonItems(nil, libraryID, g)
+	s.localSeasonItems(nil, libraryID, g, apart)
 	var out []dto.BaseItemDto
 	for _, season := range g.Seasons {
 		if seasonNumber >= 0 && season.SeasonNumber != seasonNumber {
 			continue
 		}
 		seasonID := deriveID(refLocalSeason, series.Src+"/s"+strconv.Itoa(season.SeasonNumber))
-		for _, ep := range localSeasonEpisodes(season) {
+		for _, ep := range localSeasonEpisodes(season, apart) {
 			file := ep.group.Items[0]
+			for _, f := range ep.group.Items {
+				if ep.part > 0 && f.ID == ep.file {
+					file = f
+				}
+			}
 			info := episodeInfo{Season: season.SeasonNumber, Episode: ep.number, Name: ep.name, Overview: ep.overview}
 			if ep.still != nil {
 				info.Still = ep.still.URL

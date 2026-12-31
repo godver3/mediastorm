@@ -230,6 +230,8 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 		)
 	}
 
+	tr.args = append(tr.args, tr.cuesOutputArgs()...)
+
 	ffmpegSetupStart := time.Now()
 	log.Printf("[hls] session %s: starting FFmpeg with args: %v", tr.session.ID, tr.args)
 

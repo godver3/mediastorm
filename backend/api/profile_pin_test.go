@@ -25,6 +25,8 @@ import (
 type pinTestEnv struct {
 	t        *testing.T
 	router   *mux.Router
+	accounts *accounts.Service
+	policy   func() config.SecuritySettings
 	sessions *sessions.Service
 	users    *users.Service
 	unlocks  *profileunlock.Service
@@ -48,6 +50,7 @@ func newPinTestEnv(t *testing.T) *pinTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	env.accounts = accountsSvc
 	for i, dst := range []*string{&env.account1, &env.account2} {
 		account, err := accountsSvc.Create([]string{"household", "neighbour"}[i], "pin-test-password-1")
 		if err != nil {
@@ -89,6 +92,7 @@ func newPinTestEnv(t *testing.T) *pinTestEnv {
 	policy := func() config.SecuritySettings {
 		return config.SecuritySettings{EnforceProfilePins: env.enforce.Load(), ProfileUnlockTTLHours: int(env.ttlHours.Load())}
 	}
+	env.policy = policy
 
 	authHandler := handlers.NewAuthHandler(accountsSvc, env.sessions)
 	authHandler.SetProfileUnlocks(env.unlocks)

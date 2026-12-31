@@ -240,6 +240,7 @@ func (m *HLSManager) clearSessionSegments(session *HLSSession) error {
 		filepath.Join(outputDir, "stream.m3u8"),
 		// Includes the same-pass synced subtitles_<index>.vtt, regenerated from the new offset.
 		filepath.Join(outputDir, "subtitles_*.vtt"),
+		filepath.Join(outputDir, "cues-*"),
 	}
 
 	var removeCount int

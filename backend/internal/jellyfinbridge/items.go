@@ -325,7 +325,7 @@ func (s *Server) childrenOf(ctx context.Context, p *principal, u *userState, q i
 				if q.Recursive && containsFold(q.IncludeTypes, dto.KindEpisode) {
 					var eps []dto.BaseItemDto
 					for _, g := range s.localLibraryGroups(ctx, p, libraryID) {
-						eps = append(eps, s.localEpisodeItems(u, libraryID, g, -1)...)
+						eps = append(eps, s.localEpisodeItems(u, libraryID, g, -1, p.onePerEpisode)...)
 					}
 					return eps
 				}
@@ -381,12 +381,12 @@ func (s *Server) childrenOf(ctx context.Context, p *principal, u *userState, q i
 			return nil
 		}
 		if q.Recursive || containsFold(q.IncludeTypes, dto.KindEpisode) {
-			return s.localEpisodeItems(u, ref.Ctx.Extra, g, -1)
+			return s.localEpisodeItems(u, ref.Ctx.Extra, g, -1, p.onePerEpisode)
 		}
-		return s.localSeasonItems(u, ref.Ctx.Extra, g)
+		return s.localSeasonItems(u, ref.Ctx.Extra, g, p.onePerEpisode)
 	case refLocalSeason:
 		if g, ok := s.findLocalGroup(ctx, p, ref.Ctx.Extra, ref.Ctx.ViewKey); ok {
-			return s.localEpisodeItems(u, ref.Ctx.Extra, g, ref.Ctx.Season)
+			return s.localEpisodeItems(u, ref.Ctx.Extra, g, ref.Ctx.Season, p.onePerEpisode)
 		}
 	}
 	return nil

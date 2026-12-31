@@ -130,7 +130,7 @@ func (s *Service) CreateRule(rule models.RecordingRule) (models.RecordingRule, e
 				newOnly := rule.NewOnly
 				return s.UpdateRule(existing.ID, models.UpdateRecordingRuleRequest{NewOnly: &newOnly})
 			}
-			return models.RecordingRule{}, errors.New("an equivalent recording rule already exists")
+			return models.RecordingRule{}, ErrRuleExists
 		}
 	}
 	rule.ID = uuid.NewString()

@@ -116,6 +116,7 @@ type Handlers struct {
 	RecordingsList      http.HandlerFunc // GET    /api/live/recordings?profileId=
 	RecordingCreateEPG  http.HandlerFunc // POST   /api/live/recordings/epg
 	RecordingCancel     http.HandlerFunc // POST   /api/live/recordings/{recordingID}/cancel
+	RecordingUpdate     http.HandlerFunc // PATCH  /api/live/recordings/{recordingID} (padding)
 	RecordingDelete     http.HandlerFunc // DELETE /api/live/recordings/{recordingID}
 	RecordingRules      http.HandlerFunc // GET    /api/live/recording-rules?profileId=
 	RecordingRuleCreate http.HandlerFunc // POST   /api/live/recording-rules

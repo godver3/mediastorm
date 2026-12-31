@@ -17,6 +17,7 @@ import (
 	"novastream/internal/jellyfinbridge"
 	"novastream/internal/jellyfinweb"
 	"novastream/internal/mediaidentity"
+	"novastream/internal/plexbridge"
 	"novastream/internal/pool"
 	"novastream/internal/stealthproxy"
 	"novastream/services/accounts"
@@ -61,8 +62,6 @@ import (
 
 	"github.com/gorilla/mux"
 )
-
-import ()
 
 func main() {
 	app := &serverApp{}
@@ -297,6 +296,7 @@ type serverApp struct {
 	scheduledTasksHandler     *handlers.ScheduledTasksHandler
 	adminLoginLimiter         *api.IPRateLimiter
 	jellyfinBridge            *jellyfinbridge.Controller
+	plexBridge                *plexbridge.Controller
 	adminUIHandler            *handlers.AdminUIHandler
 	jellyfinWeb               *jellyfinweb.Updater
 	prewarmService            *prewarm.Service

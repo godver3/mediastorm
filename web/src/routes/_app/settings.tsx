@@ -40,6 +40,7 @@ import {
   MenuSpoilersSection,
   type SectionProps,
 } from '@/components/settings/MoreSections';
+import { PlexAccountCard } from '@/components/settings/PlexAccountCard';
 import { cn } from '@/lib/cn';
 import {
   THEMES,
@@ -565,6 +566,7 @@ function ProfileSection() {
           {errorMessage(err)}
         </p>
       ) : null}
+      <PlexAccountCard key={profile.id} profileId={profile.id} />
       <SettingsCard title="Profiles">
         <SettingRow label="Switch profile" description="Pick another profile on this account.">
           <Link

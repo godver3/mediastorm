@@ -36,6 +36,10 @@ const SessionScopeWatchParty = "watch_party"
 // bridge listener and must never reach the main API.
 const SessionScopeJellyfin = "jellyfin"
 
+// SessionScopePlex marks a token of the Plex bridge; ScopeResource holds the
+// profile ID, as for SessionScopeJellyfin. It is only valid on that listener.
+const SessionScopePlex = "plex"
+
 // SessionScopeResourcePlaceholder lets share-link playback pages refer to the
 // bound source without putting the real filename or URL in the browser address.
 const SessionScopeResourcePlaceholder = "__shared_source__"

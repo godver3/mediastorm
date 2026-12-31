@@ -71,15 +71,16 @@ func TestWatchingBothEpisodesOfAFile(t *testing.T) {
 }
 
 func pioneerGroup() models.LocalMediaItemGroup {
-	file := func(id, name string, episode, end int) []models.LocalMediaItem {
+	file := func(id, name string, episode, end int, later ...models.LocalMediaEpisode) []models.LocalMediaItem {
 		return []models.LocalMediaItem{{ID: id, FileName: name, LibraryType: models.LocalMediaLibraryTypeShow, SeasonNumber: 1,
-			EpisodeNumber: episode, EpisodeNumberEnd: end}}
+			EpisodeNumber: episode, EpisodeNumberEnd: end, LaterEpisodes: later}}
 	}
 	return models.LocalMediaItemGroup{ID: "pioneer", Title: "Pioneer One", LibraryType: models.LocalMediaLibraryTypeShow, Seasons: []models.LocalMediaSeasonGroup{
 		{SeasonNumber: 0, Episodes: []models.LocalMediaEpisodeGroup{{EpisodeNumber: 1, Items: file("f0", "s00e01.mkv", 1, 0)}}},
 		{SeasonNumber: 1, Episodes: []models.LocalMediaEpisodeGroup{
 			{EpisodeNumber: 4, EpisodeTitle: "Triangular Diplomacy", Items: file("f4", "s01e04.mkv", 4, 0)},
-			{EpisodeNumber: 5, EpisodeTitle: "Sea Change", Items: file("f5", "s01e05-e06.mkv", 5, 6)},
+			{EpisodeNumber: 5, EpisodeTitle: "Sea Change", Items: file("f5", "s01e05-e06.mkv", 5, 6,
+				models.LocalMediaEpisode{EpisodeNumber: 6, EpisodeTitle: "War of the World", EpisodeOverview: "The second half."})},
 		}},
 	}}
 }
@@ -104,7 +105,7 @@ func serveLocalShow(h *harness, g models.LocalMediaItemGroup) (series string, pl
 	localGroups.mu.Lock()
 	localGroups.entries = map[string]localGroupEntry{}
 	localGroups.mu.Unlock()
-	return h.srv.localSeriesItem(nil, "lib-tv", g).ID, played
+	return h.srv.localSeriesItem(nil, "lib-tv", g, false).ID, played
 }
 
 func deref(n *int) int {

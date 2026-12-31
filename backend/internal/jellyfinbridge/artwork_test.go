@@ -154,9 +154,9 @@ func TestLocalArtworkUsesFileIdentityAndEpisodeStill(t *testing.T) {
 		t.Fatal("local movie missing")
 	}
 	assertArtwork(t, s, item, dto.ImagePrimary, g.Poster.URL)
-	item = s.localSeriesItem(nil, "lib", g)
+	item = s.localSeriesItem(nil, "lib", g, false)
 	assertArtwork(t, s, item, dto.ImagePrimary, g.Poster.URL)
-	eps := s.localEpisodeItems(nil, "lib", g, 1)
+	eps := s.localEpisodeItems(nil, "lib", g, 1, false)
 	if len(eps) != 2 {
 		t.Fatalf("got %d local episodes", len(eps))
 	}
@@ -166,10 +166,10 @@ func TestLocalArtworkUsesFileIdentityAndEpisodeStill(t *testing.T) {
 		t.Fatal("direct local episode listing did not register its season")
 	}
 	g.Seasons[0].Episodes[0].EpisodeImage.URL = "https://img.example/local-still-updated.jpg"
-	eps = s.localEpisodeItems(nil, "lib", g, 1)
+	eps = s.localEpisodeItems(nil, "lib", g, 1, false)
 	assertArtwork(t, s, eps[0], dto.ImagePrimary, g.Seasons[0].Episodes[0].EpisodeImage.URL)
 	g.Poster.URL = "https://img.example/local-poster-updated.jpg"
-	seasons := s.localSeasonItems(nil, "lib", g)
+	seasons := s.localSeasonItems(nil, "lib", g, false)
 	assertArtwork(t, s, seasons[0], dto.ImagePrimary, g.Poster.URL)
 }
 

@@ -103,9 +103,10 @@ func masterOnlySportsMutation(handler http.HandlerFunc) http.Handler {
 type RegisterOption func(*registerOptions)
 
 type registerOptions struct {
-	unlocks        *profileunlock.Service
-	security       SecuritySettingsFunc
-	qualityPresets *handlers.QualityPresetsHandler
+	unlocks         *profileunlock.Service
+	security        SecuritySettingsFunc
+	qualityPresets  *handlers.QualityPresetsHandler
+	plexOwnAccounts *handlers.PlexOwnAccountHandler
 }
 
 // WithQualityPresets lets apps list quality presets (for a picker while

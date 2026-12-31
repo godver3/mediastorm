@@ -94,6 +94,9 @@ func (f *fakeRuleService) ListRules(string, bool) ([]models.RecordingRule, error
 }
 
 func (f *fakeRuleService) CreateRule(rule models.RecordingRule) (models.RecordingRule, error) {
+	if rule.Pattern == "Twice" {
+		return models.RecordingRule{}, recordings.ErrRuleExists
+	}
 	f.created = append(f.created, rule)
 	return rule, nil
 }
@@ -209,6 +212,9 @@ func TestRecordingRuleKeep(t *testing.T) {
 	}
 	if len(rules.created) != 2 {
 		t.Fatal("an invalid keep reached the service")
+	}
+	if code := create(`{"profileId":"profile-1","matchType":"title","pattern":"Twice"}`); code != http.StatusConflict {
+		t.Errorf("a rule there is already: %d, want 409", code)
 	}
 
 	update := func(body string) int {

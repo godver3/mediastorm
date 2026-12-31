@@ -93,6 +93,93 @@ describe('settings parity', () => {
   });
 });
 
+describe('own Plex account', () => {
+  const state: Record<string, unknown> = {};
+  const calls: string[] = [];
+  beforeEach(() => {
+    for (const k of Object.keys(state)) delete state[k];
+    Object.assign(state, { available: true, linked: false });
+    calls.length = 0;
+    handler = (url, init) => {
+      if (!url.pathname.startsWith('/api/users/p1/plex-account')) return undefined;
+      const method = init?.method ?? 'GET';
+      calls.push(`${method} ${url.pathname}`);
+      if (url.pathname.endsWith('/link')) {
+        state.linkUrl = 'https://app.plex.tv/auth#?code=x';
+        return json(200, { url: state.linkUrl });
+      }
+      if (method === 'DELETE') {
+        delete state.linkUrl;
+        Object.assign(state, { linked: false });
+      }
+      return json(200, state);
+    };
+  });
+
+  it('links through a plex.tv page opened before the request', async () => {
+    const win = { opener: {}, location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+    renderApp('/settings?section=profile');
+    await userEvent.click(await screen.findByRole('button', { name: 'Link Plex account' }));
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    const page = await screen.findByRole('link', { name: 'plex.tv' });
+    expect(page).toHaveAttribute('href', 'https://app.plex.tv/auth#?code=x');
+    expect(win.location.href).toBe('https://app.plex.tv/auth#?code=x');
+    expect(win.opener).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('button', { name: 'Link Plex account' });
+    expect(calls).toContain('DELETE /api/users/p1/plex-account');
+    open.mockRestore();
+  });
+
+  it('says why linking failed and closes the empty page', async () => {
+    const win = { opener: {}, location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+    const inner = handler;
+    handler = (url, init) =>
+      url.pathname.endsWith('/plex-account/link')
+        ? json(409, { error: 'own Plex accounts are not switched on' })
+        : inner(url, init);
+    renderApp('/settings?section=profile');
+    await userEvent.click(await screen.findByRole('button', { name: 'Link Plex account' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('not switched on');
+    expect(win.close).toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it('unlinks after a confirmation, also while the admin has it off', async () => {
+    Object.assign(state, { available: false, linked: true, owner: 'alice_plex' });
+    renderApp('/settings?section=profile');
+    await screen.findByText('Linked with alice_plex');
+    expect(screen.getByText(/Turned off by the admin/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Unlink' }));
+    expect(calls).not.toContain('DELETE /api/users/p1/plex-account');
+    await userEvent.click(screen.getByRole('button', { name: 'Unlink now' }));
+    await waitFor(() => expect(screen.queryByText('Plex apps')).toBeNull());
+  });
+
+  it('says that the browser cannot connect before there is a certificate', async () => {
+    const linked = { linked: true, running: true, listed: true, owner: 'a', server: 'home (Kim)' };
+    Object.assign(state, linked);
+    const first = renderApp('/settings?section=profile');
+    await screen.findByText(/choose the server “home \(Kim\)”.*browser cannot connect yet/);
+    first.unmount();
+    state.certificate = '2027-03-22T00:00:00Z';
+    renderApp('/settings?section=profile');
+    expect(await screen.findByText(/choose the server “home \(Kim\)”/)).not.toHaveTextContent(
+      'browser',
+    );
+  });
+
+  it('stays hidden where the admin does not allow it', async () => {
+    Object.assign(state, { available: false });
+    renderApp('/settings?section=profile');
+    await screen.findByText('This profile');
+    await waitFor(() => expect(calls).toContain('GET /api/users/p1/plex-account'));
+    expect(screen.queryByText('Plex apps')).toBeNull();
+  });
+});
+
 describe('sports parity', () => {
   it('follows a team from the standings table', async () => {
     let saved: unknown;

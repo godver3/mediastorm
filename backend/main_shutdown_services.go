@@ -8,8 +8,6 @@ import (
 	"novastream/models"
 )
 
-import ()
-
 func (app *serverApp) shutdownServices() {
 	shutdownNotificationCtx, shutdownNotificationCancel := context.WithTimeout(app.shutdownCtx, 10*time.Second)
 	if err := app.notificationService.NotifySystem(shutdownNotificationCtx, models.NotificationEventSystemShutdown); err != nil {
@@ -43,10 +41,11 @@ func (app *serverApp) shutdownServices() {
 		log.Printf("NZB system shutdown error: %v", err)
 	}
 
+	app.plexBridge.Shutdown(app.shutdownCtx)
 	if app.jellyfinBridge.Status().Running {
 		log.Println("🧹 Stopping Jellyfin bridge...")
-		app.jellyfinBridge.Shutdown(app.shutdownCtx)
 	}
+	app.jellyfinBridge.Shutdown(app.shutdownCtx)
 
 	// Cleanup video handler (includes HLS manager shutdown)
 	if app.videoHandler != nil {
