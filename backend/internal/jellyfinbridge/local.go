@@ -11,6 +11,7 @@ import (
 
 	"novastream/internal/jellyfinbridge/dto"
 	"novastream/models"
+	"novastream/services/localmedia"
 )
 
 // Local (and Plex/Jellyfin-synced) libraries are real files with a fixed
@@ -206,7 +207,7 @@ func (s *Server) localMovieItem(u *userState, libraryID string, g models.LocalMe
 	if runtime := localRuntime(file); runtime != nil {
 		item.RunTimeTicks = runtime
 	}
-	item.Container = strings.TrimPrefix(strings.ToLower(fileExt(file.FileName)), ".")
+	item.Container = localContainer(file)
 	return item, true
 }
 
@@ -251,14 +252,28 @@ func (s *Server) localVersions(ctx context.Context, p *principal, item *dto.Base
 			id = deriveID(refLocal, f.ID)
 			s.releases.addVersionLocked(id, item.ID)
 		}
-		v := versionStub(id, strings.TrimSuffix(f.FileName, fileExt(f.FileName)), localRuntime(f))
-		v.Container = strings.TrimPrefix(strings.ToLower(fileExt(f.FileName)), ".")
-		if f.SizeBytes > 0 {
-			v.Size = int64Ptr(f.SizeBytes)
-		}
-		versions = append(versions, v)
+		versions = append(versions, localVersion(id, f))
 	}
 	item.MediaSources = versions
+}
+
+// localVersion describes a library file that is not opened yet.
+func localVersion(id string, f models.LocalMediaItem) dto.MediaSourceInfo {
+	v := versionStub(id, strings.TrimSuffix(f.FileName, fileExt(f.FileName)), localRuntime(f))
+	v.Container = localContainer(f)
+	if f.SizeBytes > 0 {
+		v.Size = int64Ptr(f.SizeBytes)
+	}
+	return v
+}
+
+// localContainer is the container of a library file. What an NZB's release
+// holds shows only once it plays; mostly it is Matroska.
+func localContainer(file models.LocalMediaItem) string {
+	if localmedia.IsNZBFile(file.FileName) {
+		return "mkv"
+	}
+	return strings.TrimPrefix(strings.ToLower(fileExt(file.FileName)), ".")
 }
 
 func fileExt(name string) string {

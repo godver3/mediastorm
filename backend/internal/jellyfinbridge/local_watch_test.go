@@ -161,3 +161,20 @@ func TestLocalTracksUseTheMatchedTitle(t *testing.T) {
 		t.Fatalf("track preferences asked for %q, want the matched series", asked)
 	}
 }
+
+// An informational PlaybackInfo for an NZB file does not resolve its release.
+func TestInformationalLocalPlaybackInfoLeavesNZBAlone(t *testing.T) {
+	h := newHarness(t, config.JellyfinBridgeSettings{})
+	tok := h.login("Living Room", "alice-pass")
+	g := pioneerGroup()
+	g.Seasons[1].Episodes[0].Items[0].FileName = "Pioneer.One.S01E04.1080p.nzb"
+	series, played := serveLocalShow(h, g)
+	ep := decode[dto.QueryResult[dto.BaseItemDto]](t, h.do(http.MethodGet, "/Shows/"+series+"/Episodes?Season=1", tok, nil)).Items[0].ID
+	info := decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+ep+"/PlaybackInfo?IsPlayback=false", tok, map[string]any{"IsPlayback": false}))
+	if *played != "" || info.PlaySessionID != "" || len(info.MediaSources) != 1 || info.MediaSources[0].Container != "mkv" {
+		t.Fatalf("opened %q, answer %+v", *played, info)
+	}
+	if info = decode[dto.PlaybackInfoResponse](t, h.do(http.MethodPost, "/Items/"+ep+"/PlaybackInfo", tok, map[string]any{})); *played != "f4" || info.PlaySessionID == "" {
+		t.Fatalf("playing it opened %q, answer %+v", *played, info)
+	}
+}

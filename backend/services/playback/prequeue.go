@@ -130,6 +130,7 @@ type PrequeueStatusResponse struct {
 
 	// When ready:
 	StreamPath     string `json:"streamPath,omitempty"`
+	LibraryCopy    bool   `json:"libraryCopy,omitempty"` // the title's copy in a local library (a file, or the release of an NZB file)
 	DisplayName    string `json:"displayName,omitempty"` // For display instead of extracting from path
 	ServiceType    string `json:"serviceType,omitempty"`
 	DebridProvider string `json:"debridProvider,omitempty"`
@@ -206,7 +207,9 @@ type PrequeueEntry struct {
 	ProgressCurrentMax int            `json:"progressCurrentMax,omitempty"` // Highest candidate (1-based) in flight during concurrent resolution
 	ProgressTotal      int            `json:"progressTotal,omitempty"`
 	StreamPath         string         `json:"streamPath,omitempty"`
-	MagnetLink         string         `json:"magnetLink,omitempty"` // Original magnet link for re-adding expired torrents
+	LibraryItem        string         `json:"libraryItem,omitempty"` // the local library's copy this entry was made for (LibraryCopy.Version)
+	LibraryCopy        bool           `json:"libraryCopy,omitempty"` // it plays that copy, not a stream searched in its place
+	MagnetLink         string         `json:"magnetLink,omitempty"`  // Original magnet link for re-adding expired torrents
 	ServiceType        string         `json:"serviceType,omitempty"`
 	DebridProvider     string         `json:"debridProvider,omitempty"`
 	FileSize           int64          `json:"fileSize,omitempty"`

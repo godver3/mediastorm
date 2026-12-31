@@ -7,7 +7,9 @@ import (
 	"net/url"
 	"novastream/internal/jellyfinbridge/dto"
 	"novastream/models"
+	"novastream/services/localmedia"
 	"novastream/services/playback"
+	"slices"
 	"strings"
 )
 
@@ -30,6 +32,9 @@ func (s *Server) localPlaybackInfo(w http.ResponseWriter, r *http.Request, p *pr
 		}
 	}
 	if req.informational() && s.describeLocalSession(w, r, p, itemID, sourceID, req) {
+		return
+	}
+	if req.informational() && s.describeLocalNZB(w, r, p, sourceID, fileID, ref) {
 		return
 	}
 	q := url.Values{"profileId": {p.Profile.ID}, "profileName": {p.Profile.Name}}
@@ -73,6 +78,32 @@ func (s *Server) localPlaybackInfo(w http.ResponseWriter, r *http.Request, p *pr
 	source := s.vodMediaSource(r, p, sess, status, req)
 	s.addSubtitleFiles(r, p, sess, resp.StreamPath, req.DeviceProfile, &source)
 	writeJSON(w, http.StatusOK, dto.PlaybackInfoResponse{MediaSources: []dto.MediaSourceInfo{source}, PlaySessionID: sess.ID})
+}
+
+// describeLocalNZB answers an informational PlaybackInfo for an NZB file with
+// what the library knows of it: opening it would resolve its release.
+func (s *Server) describeLocalNZB(w http.ResponseWriter, r *http.Request, p *principal, sourceID, fileID string, ref itemRef) bool {
+	isIt := func(f models.LocalMediaItem) bool { return f.ID == fileID }
+	for _, g := range s.localLibraryGroups(r.Context(), p, ref.Ctx.Extra) {
+		lists := [][]models.LocalMediaItem{g.Items}
+		for _, season := range g.Seasons {
+			for _, ep := range season.Episodes {
+				lists = append(lists, ep.Items)
+			}
+		}
+		for _, files := range lists {
+			i := slices.IndexFunc(files, isIt)
+			if i < 0 {
+				continue
+			}
+			if !localmedia.IsNZBFile(files[i].FileName) {
+				return false
+			}
+			writeJSON(w, http.StatusOK, dto.PlaybackInfoResponse{MediaSources: []dto.MediaSourceInfo{localVersion(sourceID, files[i])}})
+			return true
+		}
+	}
+	return false
 }
 
 // describeLocalSession answers an informational PlaybackInfo (IsPlayback

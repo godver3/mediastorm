@@ -59,6 +59,7 @@ func (h *PrequeueHandler) AdoptMigration(w http.ResponseWriter, r *http.Request)
 	updated := h.store.Update(prequeueID, func(e *playback.PrequeueEntry) {
 		e.Status = playback.PrequeueStatusReady
 		e.StreamPath = req.StreamPath
+		e.LibraryItem, e.LibraryCopy = "", false // no longer the library's copy
 		e.HLSSessionID = ""
 		e.HLSPlaylistURL = ""
 		e.HasDolbyVision = false

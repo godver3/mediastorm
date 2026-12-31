@@ -2396,7 +2396,17 @@ function safeProfileColor(c, fallback) {
 
     async function playLocalMediaItem(groupItem, localItem, episode) {
         const filename = localItem.fileName || 'stream.bin';
-        const webdavPath = `localmedia:${localItem.id}/${filename}`;
+        let webdavPath = `localmedia:${localItem.id}/${filename}`;
+        if (/\.nzb$/i.test(filename)) { // the server makes its release streamable first
+            showToast('Preparing the NZB file…', 'info');
+            try {
+                const info = await apiCall(`/api/library/items/${encodeURIComponent(localItem.id)}/playback?profileId=${encodeURIComponent(activeProfileId || '')}`);
+                webdavPath = info?.streamPath || '';
+            } catch (error) {
+                showToast(error.message || 'This NZB file does not play', 'error');
+                return;
+            }
+        }
         const subtitleParts = [];
         if (episode) {
             subtitleParts.push(`S${String(episode.seasonNumber).padStart(2, '0')}E${String(episode.episodeNumber).padStart(2, '0')}`);

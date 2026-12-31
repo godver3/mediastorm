@@ -75,7 +75,7 @@ func newLibraryPrequeueHandler(t *testing.T) (*PrequeueHandler, *config.Manager,
 		if q.MediaType == "series" && q.Episode != 0 && (q.Season != 1 || q.Episode != 2) {
 			return nil, nil
 		}
-		return &LibraryCopy{ItemID: "item-1", StreamPath: "localmedia:item-1/file.mkv", Name: "file.mkv", LibraryName: "Library", SizeBytes: 1234}, nil
+		return &LibraryCopy{ItemID: "item-1", Version: "item-1|1", StreamPath: "localmedia:item-1/file.mkv", Name: "file.mkv", LibraryName: "Library", SizeBytes: 1234}, nil
 	})
 	return h, mgr, memory, asked
 }

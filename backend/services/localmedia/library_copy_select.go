@@ -34,13 +34,13 @@ func WithTitleIDExternalIDs(query models.LocalMediaMatchQuery) models.LocalMedia
 }
 
 // PickLibraryCopy returns the largest of the copies allow accepts (a smaller
-// one is a sample or a lesser copy), nil when it accepts none. An error from
-// allow ends the pick.
+// one is a sample or a lesser copy), nil when it accepts none. A video file
+// comes before an NZB, whatever their sizes. An error from allow ends the pick.
 func PickLibraryCopy(copies []LibraryCopy, allow func(LibraryCopy) (bool, error)) (*LibraryCopy, error) {
 	var best *LibraryCopy
 	for i := range copies {
 		c := copies[i]
-		if best != nil && c.Item.SizeBytes <= best.Item.SizeBytes {
+		if best != nil && !betterCopy(c.Item, best.Item) {
 			continue
 		}
 		if allow != nil {
@@ -55,4 +55,11 @@ func PickLibraryCopy(copies []LibraryCopy, allow func(LibraryCopy) (bool, error)
 		best = &copies[i]
 	}
 	return best, nil
+}
+
+func betterCopy(a, b models.LocalMediaItem) bool {
+	if aNZB, bNZB := IsNZBFile(a.FilePath), IsNZBFile(b.FilePath); aNZB != bNZB {
+		return bNZB
+	}
+	return a.SizeBytes > b.SizeBytes
 }

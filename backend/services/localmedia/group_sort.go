@@ -257,6 +257,9 @@ func localMediaQualityScore(item models.LocalMediaItem) int {
 		}
 	}
 	score += int(item.SizeBytes / (1024 * 1024))
+	if IsNZBFile(item.FilePath) {
+		score -= 1 << 30 // after every video file, as in PickLibraryCopy
+	}
 	return score
 }
 

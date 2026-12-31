@@ -172,7 +172,9 @@ func (h *PrequeueHandler) Prequeue(w http.ResponseWriter, r *http.Request) {
 		go h.rememberTitlePreset(pick)
 	}
 	if libraryCopy != nil && !pickedStream && (wantLibrary || !h.titleHasPresetPick(req.UserID, clientID, req.TitleID, mediaType)) {
-		h.startLibraryPrequeue(w, req, clientID, mediaType, titleName, targetEpisode, settingsScopeKey, libraryCopy)
+		h.startLibraryPrequeue(w, req, clientID, mediaType, titleName, targetEpisode, settingsScopeKey, libraryCopy, func(prequeueID string) {
+			h.runPrequeueWorker(prequeueID, req.TitleID, titleName, req.ImdbID, mediaType, req.Year, req.UserID, clientID, qualityPreset, throughput, targetEpisode, req.StartOffset, req.SkipHLS, prequeueWorkerInteractive)
+		})
 		return
 	}
 	// A stream already prepared without the copy-video restriction

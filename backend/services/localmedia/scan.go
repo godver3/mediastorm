@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -308,14 +309,22 @@ func checkEmptyRoots(emptyRoots []string, existingItems []models.LocalMediaItem)
 }
 
 func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMediaLibrary, scanID string, emptied map[string]os.FileInfo) (models.LocalMediaScanSummary, error) {
-	var candidates []scanFileCandidate
+	existingItems, err := s.repo.ListAllItemsByLibrary(ctx, library.ID)
+	if err != nil {
+		return models.LocalMediaScanSummary{}, err
+	}
+	var candidates, nzbFiles []scanFileCandidate
 	var emptyRoots []string
 	for index, root := range libraryRoots(library) {
 		if info, err := os.Stat(root); err != nil || !info.IsDir() {
 			return models.LocalMediaScanSummary{}, fmt.Errorf("library root unavailable: %s", root)
 		}
-		found, err := collectVideoFiles(root)
-		if err != nil {
+		found, nzbs, err := collectLibraryFiles(root)
+		// Unreadable paths do not matter where there never was a video.
+		onlyNZBs := len(nzbs) > 0 && errors.Is(err, errNoReadableVideos) && !slices.ContainsFunc(existingItems, func(item models.LocalMediaItem) bool {
+			return !IsNZBFile(item.FilePath) && pathWithinRoot(root, item.FilePath)
+		})
+		if err != nil && !onlyNZBs {
 			return models.LocalMediaScanSummary{}, err
 		}
 		if len(found) == 0 {
@@ -333,12 +342,35 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 		}
 		if index > 0 {
 			prefix := fmt.Sprintf("@root-%x", sha256.Sum256([]byte(root)))[:19]
-			for i := range found {
-				found[i].relativePath = filepath.Join(prefix, found[i].relativePath)
+			for _, files := range [][]scanFileCandidate{found, nzbs} {
+				for i := range files {
+					files[i].relativePath = filepath.Join(prefix, files[i].relativePath)
+				}
 			}
 		}
 		candidates = append(candidates, found...)
+		nzbFiles = append(nzbFiles, nzbs...)
 	}
+	if err := checkEmptyRoots(emptyRoots, existingItems); err != nil {
+		return models.LocalMediaScanSummary{}, err
+	}
+
+	s.dropDueRetries(library.ID)
+	metadataCache := &scanMetadataCache{details: make(map[string]*models.Title)}
+	paths := make([]string, 0, len(candidates)+len(nzbFiles))
+	for _, file := range slices.Concat(candidates, nzbFiles) {
+		paths = append(paths, file.path)
+	}
+	detectedByPath := s.detectTitlesForFiles(paths, library.Type)
+	videos := &scannedVideos{paths: make(map[videoKey][]string)}
+	if len(nzbFiles) > 0 {
+		for _, candidate := range candidates {
+			if include, _ := shouldIncludeLocalMediaFile(library, candidate.relativePath, candidate.sizeBytes); include {
+				videos.add(scannedItem(library, candidate, detectedByPath[candidate.path]))
+			}
+		}
+	}
+	candidates = append(candidates, s.prepareNZBFiles(ctx, library, nzbFiles, detectedByPath, existingItems, videos, metadataCache)...)
 
 	videoFiles := make([]scanFileCandidate, 0, len(candidates))
 	skippedByTerm := 0
@@ -362,26 +394,12 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 	if err := s.repo.UpdateLibrary(ctx, &library); err != nil {
 		log.Printf("[localmedia] failed to persist scan total library=%q id=%s: %v", library.Name, library.ID, err)
 	}
-	log.Printf("[localmedia] discovered %d candidate video files library=%q id=%s included=%d skipped_filter_terms=%d skipped_min_size=%d", len(candidates), library.Name, library.ID, len(videoFiles), skippedByTerm, skippedBySize)
+	log.Printf("[localmedia] discovered %d candidate files library=%q id=%s included=%d skipped_filter_terms=%d skipped_min_size=%d", len(candidates), library.Name, library.ID, len(videoFiles), skippedByTerm, skippedBySize)
 
-	videoFilePaths := make([]string, 0, len(videoFiles))
-	for _, candidate := range videoFiles {
-		videoFilePaths = append(videoFilePaths, candidate.path)
-	}
-	detectedByPath := s.detectTitlesForFiles(videoFilePaths, library.Type)
 	summary := models.LocalMediaScanSummary{}
 	buildErrors := 0
 	reusedItems := 0
 	deletedExcludedItems := 0
-	s.dropDueRetries(library.ID)
-	metadataCache := &scanMetadataCache{details: make(map[string]*models.Title)}
-	existingItems, err := s.repo.ListAllItemsByLibrary(ctx, library.ID)
-	if err != nil {
-		return models.LocalMediaScanSummary{}, err
-	}
-	if err := checkEmptyRoots(emptyRoots, existingItems); err != nil {
-		return models.LocalMediaScanSummary{}, err
-	}
 	existingByRelativePath := make(map[string]models.LocalMediaItem, len(existingItems))
 	for _, item := range existingItems {
 		existingByRelativePath[item.RelativePath] = item
@@ -403,15 +421,46 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 		deletedExcludedItems++
 	}
 
+	// matchedByHand reports whether a file's item has a match made by hand, or
+	// will take over that of its pack.
+	matchedByHand := func(index int) bool {
+		existing, hasExisting := existingByRelativePath[videoFiles[index].relativePath]
+		return existing.MatchStatus == models.LocalMediaMatchStatusManual || !hasExisting && videoFiles[index].manual != nil
+	}
+	listedByHand := make(map[string]bool)
 	for index, candidate := range videoFiles {
 		existing, hasExisting := existingByRelativePath[candidate.relativePath]
-		item, reused, err := s.buildItem(ctx, library, candidate.path, candidate.relativePath, detectedByPath[candidate.path], metadataCache, scanID, existing, hasExisting)
+		detected := detectedByPath[candidate.path]
+		if candidate.detected != nil {
+			detected = *candidate.detected
+		}
+		// What an admin matched by hand is never left out, but of a pack's
+		// episodes that share such a match one is enough to keep it.
+		byHand := matchedByHand(index)
+		mayBeCovered := !byHand || listedByHand[candidate.path]
+		for next := index + 1; !mayBeCovered && next < len(videoFiles) && videoFiles[next].path == candidate.path; next++ {
+			mayBeCovered = matchedByHand(next)
+		}
+		if mayBeCovered && !byHand && videos.coverNZB(candidate, scannedItem(library, candidate, detected)) {
+			videos.leftOut++
+			continue
+		}
+		item, reused, err := s.buildItem(ctx, library, candidate, detected, metadataCache, scanID, existing, hasExisting)
 		if err != nil {
 			buildErrors++
 			if buildErrors <= 10 || buildErrors%100 == 0 {
 				log.Printf("[localmedia] item build failed library=%q id=%s file=%q error_count=%d err=%v", library.Name, library.ID, candidate.path, buildErrors, err)
 			}
 			continue
+		}
+		// Now by the title it was matched to as well; NZB files come after the videos.
+		if mayBeCovered && videos.coverNZB(candidate, item) {
+			videos.leftOut++
+			continue
+		}
+		if len(nzbFiles) > 0 {
+			listedByHand[candidate.path] = listedByHand[candidate.path] || byHand
+			videos.add(item)
 		}
 		if reused {
 			reusedItems++
@@ -461,6 +510,9 @@ func (s *Service) discoverAndMatch(ctx context.Context, library models.LocalMedi
 	s.noteFailedTries(library.ID, metadataCache)
 	if buildErrors > 0 {
 		log.Printf("[localmedia] completed discovery with build errors library=%q id=%s build_errors=%d", library.Name, library.ID, buildErrors)
+	}
+	if videos.leftOut > 0 {
+		log.Printf("[localmedia] left out %d NZB items whose video lies next to them library=%q id=%s", videos.leftOut, library.Name, library.ID)
 	}
 	if reusedItems > 0 {
 		log.Printf("[localmedia] reused %d unchanged items library=%q id=%s", reusedItems, library.Name, library.ID)

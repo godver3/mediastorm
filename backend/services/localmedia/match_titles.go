@@ -363,12 +363,18 @@ func (s *Service) retryUnsureMatch(ctx context.Context, library models.LocalMedi
 
 // matchTryWaits reports whether an unsure match is not looked up again yet.
 func (s *Service) matchTryWaits(libraryID, itemID string, metadataCache *scanMetadataCache) bool {
-	if len(metadataCache.failedTries) >= maxFailedTries {
-		return true
-	}
+	s.mu.Lock()
+	wait := time.Now().Before(s.retryMatch[libraryID][itemID])
+	s.mu.Unlock()
+	return wait || s.triesFailed(libraryID, itemID, metadataCache)
+}
+
+// triesFailed reports whether this scan gave up on lookups, or an earlier one
+// after that of the item had failed.
+func (s *Service) triesFailed(libraryID, itemID string, metadataCache *scanMetadataCache) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return time.Now().Before(s.retryMatch[libraryID][itemID]) || slices.Contains(s.failedMatches[libraryID], itemID)
+	return len(metadataCache.failedTries) >= maxFailedTries || slices.Contains(s.failedMatches[libraryID], itemID)
 }
 
 // noteTry counts the lookups that failed in a row.

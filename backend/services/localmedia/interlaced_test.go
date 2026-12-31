@@ -51,7 +51,7 @@ func TestLocalProbeDetectsInterlacedVideoEndToEnd(t *testing.T) {
 		Probe: &models.LocalMediaProbe{VideoCodec: "h264", Width: 1920, Height: 1080},
 	}
 	library := models.LocalMediaLibrary{ID: "lib", Type: models.LocalMediaLibraryTypeMovie}
-	item, reused, err := service.buildItem(context.Background(), library, path, "interlaced.ts", detectedTitle{}, nil, "scan2", existing, true)
+	item, reused, err := service.buildItem(context.Background(), library, scanFileCandidate{path: path, relativePath: "interlaced.ts"}, detectedTitle{}, nil, "scan2", existing, true)
 	if err != nil || !reused {
 		t.Fatalf("buildItem: reused=%v err=%v", reused, err)
 	}
@@ -60,19 +60,19 @@ func TestLocalProbeDetectsInterlacedVideoEndToEnd(t *testing.T) {
 	}
 	// A current probe is not redone (a re-probe would set Interlaced again).
 	item.Probe.Interlaced = false
-	again, _, _ := service.buildItem(context.Background(), library, path, "interlaced.ts", detectedTitle{}, nil, "scan3", item, true)
+	again, _, _ := service.buildItem(context.Background(), library, scanFileCandidate{path: path, relativePath: "interlaced.ts"}, detectedTitle{}, nil, "scan3", item, true)
 	if again.Probe.Interlaced {
 		t.Fatal("a current probe was redone")
 	}
 	// A re-probe that fails is not repeated on every scan: the probe counts as current.
 	broken := &Service{ffprobePath: "/nonexistent/ffprobe"}
 	existing.Probe = &models.LocalMediaProbe{VideoCodec: "h264"}
-	failed, _, _ := broken.buildItem(context.Background(), library, path, "interlaced.ts", detectedTitle{}, nil, "scan4", existing, true)
+	failed, _, _ := broken.buildItem(context.Background(), library, scanFileCandidate{path: path, relativePath: "interlaced.ts"}, detectedTitle{}, nil, "scan4", existing, true)
 	if failed.Probe == nil || failed.Probe.Version != localMediaProbeVersion || failed.Probe.VideoCodec != "h264" {
 		t.Fatalf("failed re-probe: %+v", failed.Probe)
 	}
 	existing.Probe = nil
-	if none, _, _ := broken.buildItem(context.Background(), library, path, "interlaced.ts", detectedTitle{}, nil, "scan5", existing, true); none.Probe == nil || none.Probe.Version != localMediaProbeVersion {
+	if none, _, _ := broken.buildItem(context.Background(), library, scanFileCandidate{path: path, relativePath: "interlaced.ts"}, detectedTitle{}, nil, "scan5", existing, true); none.Probe == nil || none.Probe.Version != localMediaProbeVersion {
 		t.Fatalf("failed re-probe without a probe: %+v", none.Probe)
 	}
 	if p := broken.probeLocalFile(context.Background(), path, 7); p.Version != localMediaProbeVersion || p.SizeBytes != 7 {

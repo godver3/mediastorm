@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
@@ -338,11 +339,13 @@ func (h *PrequeueHandler) titleHasPresetPick(userID, clientID, titleID, mediaTyp
 
 // startLibraryPrequeue answers a prequeue with the title's library copy: no
 // search, the file is prepared (probe, tracks, HLS) like a resolved stream.
-func (h *PrequeueHandler) startLibraryPrequeue(w http.ResponseWriter, req playback.PrequeueRequest, clientID, mediaType, titleName string, targetEpisode *models.EpisodeReference, settingsScopeKey string, copy *LibraryCopy) {
+// When the copy is an NZB file whose release is gone from Usenet, search
+// prepares a stream for the entry instead.
+func (h *PrequeueHandler) startLibraryPrequeue(w http.ResponseWriter, req playback.PrequeueRequest, clientID, mediaType, titleName string, targetEpisode *models.EpisodeReference, settingsScopeKey string, copy *LibraryCopy, search func(prequeueID string)) {
 	scope := settingsScopeKey + "|library"
 	// The same file being prepared or ready (two clients, or a details page
 	// and Play) is shared, not replaced under the one polling it.
-	if existing, ok := h.store.GetByTitleUserScopeForPlayback(req.TitleID, req.UserID, scope); ok && existing.StreamPath == copy.StreamPath &&
+	if existing, ok := h.store.GetByTitleUserScopeForPlayback(req.TitleID, req.UserID, scope); ok && existing.LibraryItem != "" && existing.LibraryItem == copy.Version &&
 		prequeueEpisodeMatches(targetEpisode, existing.TargetEpisode) && (existing.Status == playback.PrequeueStatusReady || isPrequeueInProgress(existing.Status)) {
 		resp := playback.PrequeueResponse{PrequeueID: existing.ID, TargetEpisode: existing.TargetEpisode, Status: existing.Status}
 		w.Header().Set("Content-Type", "application/json")
@@ -350,7 +353,7 @@ func (h *PrequeueHandler) startLibraryPrequeue(w http.ResponseWriter, req playba
 		return
 	}
 	entry, _ := h.store.CreateScoped(req.TitleID, titleName, req.UserID, mediaType, req.Year, targetEpisode, req.Reason, scope)
-	h.store.Update(entry.ID, func(e *playback.PrequeueEntry) { e.StreamPath = copy.StreamPath })
+	h.store.Update(entry.ID, func(e *playback.PrequeueEntry) { e.LibraryItem, e.LibraryCopy = copy.Version, true })
 	h.latencyTracker.NotePrequeueRequested(entry.ID, req.TitleID, req.UserID, titleName, mediaType)
 	h.latencyTracker.NotePrequeueMetadata(entry.ID, req.ImdbID, req.Year)
 	if h.prewarmSvc != nil {
@@ -362,7 +365,17 @@ func (h *PrequeueHandler) startLibraryPrequeue(w http.ResponseWriter, req playba
 		defer cancel()
 		h.store.SetCancelFunc(entry.ID, cancel)
 		start := time.Now()
-		choice := prequeueResolutionChoice{resolution: &models.PlaybackResolution{WebDAVPath: copy.StreamPath, FileSize: copy.SizeBytes}}
+		choice, err := h.resolveLibraryCopy(ctx, entry.ID, mediaType, targetEpisode, copy)
+		if err != nil {
+			log.Printf("[prequeue] Library copy %q of title=%s does not play: %v", copy.Name, req.TitleID, err)
+			if errors.Is(ctx.Err(), context.Canceled) { // replaced or given up
+				h.failPrequeue(entry.ID, err.Error())
+				return
+			}
+			h.store.UpdateWorker(entry.ID, func(e *playback.PrequeueEntry) { e.LibraryCopy = false })
+			search(entry.ID)
+			return
+		}
 		h.completePrequeue(ctx, entry.ID, req.TitleID, req.UserID, clientID, req.StartOffset, req.SkipHLS, start, start, choice)
 	}()
 	resp := playback.PrequeueResponse{PrequeueID: entry.ID, TargetEpisode: targetEpisode, Status: playback.PrequeueStatusQueued}
