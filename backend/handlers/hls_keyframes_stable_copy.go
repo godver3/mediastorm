@@ -122,8 +122,10 @@ func logStableCopyPlan(sessionID string, starts []float64, duration float64) {
 // Stable copy resumes at the first segment of the failed run that was not
 // closed (the highest file on disk may be half-written, or belong to another
 // run further ahead) and keeps its numbering (resumeSegment >= 0). Other
-// sessions resume after the fixed-length segments already produced.
-func (m *HLSManager) recoveryResumePoint(session *HLSSession, highestSegment int) (offset float64, resumeSegment int) {
+// sessions resume after what the failed run, which began with firstSegment at
+// TranscodingOffset, has made. On the stable Cast timeline the next run has to
+// know the number of its first segment.
+func (m *HLSManager) recoveryResumePoint(session *HLSSession, firstSegment int, made runOutput) (offset float64, resumeSegment int) {
 	if session.usesStableCopyTimeline() {
 		session.mu.RLock()
 		next := session.SegmentStartNumber
@@ -138,7 +140,86 @@ func (m *HLSManager) recoveryResumePoint(session *HLSSession, highestSegment int
 		m.resetStableCopyFrom(session, next)
 		return start, next
 	}
-	return session.TranscodingOffset + float64(highestSegment+1)*hlsSegmentDuration, -1
+	offset = session.TranscodingOffset + made.resume
+
+	if session.usesStableCastTimeline() {
+		return offset, firstSegment + made.segments
+	}
+	return offset, -1
+}
+
+// resumesCopiedVideo reports whether this run goes on after a recovery and
+// copies the video, on an input FFmpeg can seek in.
+func (tr *transcodeRun) resumesCopiedVideo(videoWillTranscode bool) bool {
+	s := tr.session
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.RecoveryAttempts == 0 || tr.usingPipe || tr.stableCopyMode || tr.stableCastMode || tr.growingSkip >= 0 {
+		return false
+	}
+	copied := !videoWillTranscode && !isWebBrowserPlaybackTarget(s.PlaybackTarget) && (s.ProbeData == nil || !IsIncompatibleVideoCodec(s.ProbeData.VideoCodec)) &&
+		(s.ClientCaps == nil || s.ClientCaps.BurnSubtitle <= 0)
+	return copied || s.NoVideoEncode
+}
+
+// isMPEGTS reports whether the source is a transport stream.
+func (s *HLSSession) isMPEGTS() bool {
+	if s.ProbeData != nil {
+		return s.ProbeData.MPEGTS
+	}
+	return isMPEGTSPath(s.Path) || isMPEGTSPath(s.OriginalPath)
+}
+
+// runOutput is what one FFmpeg run of a session has made.
+type runOutput struct {
+	segments int
+	seconds  float64
+	resume   float64 // how far behind the run's offset the next one goes on
+}
+
+// output returns what this run has made so far. Only encoded video has segments
+// of a fixed length, copied video is cut at its keyframes. So the length comes
+// from the run's playlist, except on the stable Cast timeline.
+func (tr *transcodeRun) output() (made runOutput) {
+	made.segments = max(tr.m.highestSegmentSince(tr.session, tr.startTime)+1-tr.firstSegment, 0)
+	made.seconds = float64(made.segments) * hlsSegmentDuration
+	made.resume = made.seconds
+	if made.segments == 0 || tr.stableCastMode {
+		return made
+	}
+	if info, err := os.Stat(tr.playlistPath); err != nil || info.ModTime().Before(tr.startTime) {
+		return made // still that of the run before
+	}
+	content, err := os.ReadFile(tr.playlistPath)
+	if err != nil {
+		return made
+	}
+	list := string(content)
+	seconds := playlistMediaDuration(list)
+	if seconds <= 0 {
+		return made
+	}
+	made.seconds, made.resume = seconds, seconds
+	if tr.needsVideoTranscode || tr.stableCopyMode {
+		return made
+	}
+	// The next run has to begin with a keyframe. The last segment of a run that
+	// came to an end does not stop at one, so it is made again.
+	if last := strings.LastIndex(list, "#EXTINF:"); strings.Contains(list, "#EXT-X-ENDLIST") {
+		made.resume = playlistMediaDuration(list[:last])
+	}
+	tr.session.mu.RLock()
+	start := tr.session.TranscodingOffset
+	tr.session.mu.RUnlock()
+	if start > 0 {
+		// The run began with a keyframe at or before its offset, it is not known
+		// which: even after a run from the start, the picture may begin later than
+		// the file. The offset lies within the first segment, so without that one
+		// the next run may repeat something but leaves nothing out.
+		first := strings.SplitAfterN(list, "#EXTINF:", 3)
+		made.resume = max(made.resume-playlistMediaDuration(strings.TrimSuffix(strings.Join(first[:2], ""), "#EXTINF:")), 0)
+	}
+	return made
 }
 
 // mp4Run is one (sample count, value) entry of stts or ctts.

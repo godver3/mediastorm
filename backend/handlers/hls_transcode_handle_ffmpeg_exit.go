@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -43,17 +44,12 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 	cachedForceAAC := tr.session.forceAAC
 	tr.session.mu.RUnlock()
 
-	if tr.inputErrorDetected && inputWasErrored && recoveryAttempts < hlsMaxRecoveryAttempts {
-		// Find the highest segment number to calculate where to resume
-		highestSegment := tr.m.findHighestSegmentNumber(tr.session)
-		if highestSegment < 0 {
-			highestSegment = 0
-		}
-
+	// A piped source that is gone was tried often enough already.
+	if tr.inputErrorDetected && inputWasErrored && !tr.sourceGone() && recoveryAttempts < hlsMaxRecoveryAttempts {
 		// Calculate new transcoding offset based on segments already created
-		// Each segment is hlsSegmentDuration seconds
+		made := tr.output()
 		// Use TranscodingOffset as base (not StartOffset) - StartOffset is the original user position
-		newTranscodingOffset, resumeSegment := tr.m.recoveryResumePoint(tr.session, highestSegment)
+		newTranscodingOffset, resumeSegment := tr.m.recoveryResumePoint(tr.session, tr.firstSegment, made)
 
 		// Don't exceed the total duration
 		if tr.session.Duration > 0 && newTranscodingOffset >= tr.session.Duration {
@@ -66,8 +62,8 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 			return true
 		}
 
-		log.Printf("[hls] session %s: input error recovery - highest segment=%d, new transcoding offset=%.2fs (was %.2fs), attempt %d/%d",
-			tr.session.ID, highestSegment, newTranscodingOffset, tr.session.TranscodingOffset, recoveryAttempts+1, hlsMaxRecoveryAttempts)
+		log.Printf("[hls] session %s: input error recovery - segments made=%d, new transcoding offset=%.2fs (was %.2fs), attempt %d/%d",
+			tr.session.ID, made.segments, newTranscodingOffset, tr.session.TranscodingOffset, recoveryAttempts+1, hlsMaxRecoveryAttempts)
 
 		// DON'T clean up existing segments - we want to keep them for seamless playback
 		// Only remove the potentially incomplete last segment and playlist (will be regenerated)
@@ -117,13 +113,15 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 	if expectedDuration > 0 {
 		expectedSegments = int(expectedDuration / hlsSegmentDuration)
 	}
-	if tr.stableCopyMode {
-		expectedSegments = len(tr.session.copyStarts())
-	}
 	actualSegments := highestSegment + 1
+	made := tr.output()
+	madeSegments := int(math.Round(made.seconds / hlsSegmentDuration)) // of the expected length
+	if tr.stableCopyMode {
+		expectedSegments, madeSegments = len(tr.session.copyStarts()), actualSegments
+	}
 	completionPercent := 0.0
 	if expectedSegments > 0 {
-		completionPercent = float64(actualSegments) / float64(expectedSegments) * 100
+		completionPercent = float64(madeSegments) / float64(expectedSegments) * 100
 	}
 
 	tr.session.mu.RLock()
@@ -137,7 +135,7 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 	// fully software encode/tone-map plan and temporarily quarantine the
 	// hardware choice for subsequent sessions.
 	if tr.useWebEncodePlan && shouldFallbackHardwareEncode(
-		tr.err, tr.ctx.Err(), idleTriggered, inputWasErrored, tr.webEncodePlan, actualSegments, hardwareFallbackAttempted,
+		tr.err, tr.ctx.Err(), idleTriggered, inputWasErrored || tr.sourceGone(), tr.webEncodePlan, actualSegments, hardwareFallbackAttempted,
 	) {
 		log.Printf("[hls] session %s: hardware encoder %s failed before producing a segment; retrying with software encoding",
 			tr.session.ID, tr.webEncodePlan.Kind)
@@ -185,7 +183,7 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 	log.Printf("[hls] session %s: TRANSCODING_COMPLETE - duration=%.2fs transcodingOffset=%.2fs expectedDuration=%.2fs",
 		tr.session.ID, tr.session.Duration, tr.session.TranscodingOffset, expectedDuration)
 	log.Printf("[hls] session %s: TRANSCODING_COMPLETE - expectedSegments=%d actualSegments=%d (highest=%d) completion=%.1f%%",
-		tr.session.ID, expectedSegments, actualSegments, highestSegment, completionPercent)
+		tr.session.ID, expectedSegments, madeSegments, highestSegment, completionPercent)
 
 	// Check if this completion was due to a user-initiated seek (skip recovery)
 	tr.session.mu.RLock()
@@ -209,13 +207,13 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 		// If FFmpeg exited cleanly (code 0) with no errors, the metadata duration was likely wrong
 		// and we should trust that FFmpeg processed the complete file.
 		log.Printf("[hls] session %s: PREMATURE_COMPLETION at %.1f%% (expected %d segments, got %d)",
-			tr.session.ID, completionPercent, expectedSegments, actualSegments)
+			tr.session.ID, completionPercent, expectedSegments, madeSegments)
 
 		// Attempt recovery if we haven't exhausted retries
 		if recoveryAttempts < hlsMaxRecoveryAttempts {
 			// Calculate new transcoding offset based on segments already created
 			// Use TranscodingOffset (not StartOffset) as base - StartOffset is the original user position
-			newTranscodingOffset, resumeSegment := tr.m.recoveryResumePoint(tr.session, highestSegment)
+			newTranscodingOffset, resumeSegment := tr.m.recoveryResumePoint(tr.session, tr.firstSegment, made)
 
 			// Don't exceed the total duration
 			if tr.session.Duration > 0 && newTranscodingOffset >= tr.session.Duration {
@@ -225,8 +223,8 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 				return true
 			}
 
-			log.Printf("[hls] session %s: premature completion recovery - highest segment=%d, new transcoding offset=%.2fs (was %.2fs), attempt %d/%d",
-				tr.session.ID, highestSegment, newTranscodingOffset, tr.session.TranscodingOffset, recoveryAttempts+1, hlsMaxRecoveryAttempts)
+			log.Printf("[hls] session %s: premature completion recovery - segments made=%d, new transcoding offset=%.2fs (was %.2fs), attempt %d/%d",
+				tr.session.ID, made.segments, newTranscodingOffset, tr.session.TranscodingOffset, recoveryAttempts+1, hlsMaxRecoveryAttempts)
 
 			// Reset session state for restart
 			// NOTE: We update TranscodingOffset, NOT StartOffset - StartOffset is the original user position
@@ -267,7 +265,7 @@ func (tr *transcodeRun) handleFFmpegExit() (done bool) {
 	} else if completionPercent < 95 && expectedSegments > 0 {
 		// Segment count mismatch but FFmpeg exited cleanly - likely incorrect metadata duration
 		log.Printf("[hls] session %s: transcoding completed in %v with segment mismatch (%.1f%% - expected %d segments, got %d) - FFmpeg exited cleanly so metadata duration was likely incorrect",
-			tr.session.ID, tr.completionTime, completionPercent, expectedSegments, actualSegments)
+			tr.session.ID, tr.completionTime, completionPercent, expectedSegments, madeSegments)
 	} else {
 		log.Printf("[hls] session %s: transcoding completed successfully in %v (bytes streamed: %d, segments: %d)",
 			tr.session.ID, tr.completionTime, tr.session.BytesStreamed, tr.session.SegmentsCreated)

@@ -258,7 +258,7 @@ func TestDirectCastNonAACAudioReEncodesAudioOnlyInMpegTS(t *testing.T) {
 		},
 	}, false)
 
-	if strings.Contains(logs, "cast stable timeline requires deterministic H.264 segments") {
+	if strings.Contains(logs, "session direct-cast-aac: cast stable timeline requires deterministic H.264 segments") {
 		t.Fatalf("direct forceAAC cast unexpectedly used stable timeline; logs=%s", logs)
 	}
 	if !argPair(args, "-c:v", "copy") {

@@ -284,7 +284,7 @@ func TestStableCopyRestartPlanUsesKeyframes(t *testing.T) {
 	session.OutputDir = t.TempDir()
 	session.SegmentStartNumber = 1
 	session.copyCompleted = map[int]bool{1: true, 2: true}
-	offset, resume := (&HLSManager{}).recoveryResumePoint(session, 5)
+	offset, resume := (&HLSManager{}).recoveryResumePoint(session, 1, runOutput{segments: 5, seconds: 10})
 	if offset != 13.5 || resume != 3 {
 		t.Fatalf("recovery = %.1f, %d", offset, resume)
 	}

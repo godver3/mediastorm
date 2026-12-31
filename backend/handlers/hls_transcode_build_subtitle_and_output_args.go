@@ -72,25 +72,27 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 	tr.segmentPattern = filepath.Join(tr.session.OutputDir, "segment%d"+tr.segmentExt)
 
 	// Determine segment start number - normally 0, but for recovery we continue from where we left off
-	segmentStartNum := "0"
+	tr.firstSegment = 0
 	tr.session.mu.RLock()
 	isRecovery := tr.session.RecoveryAttempts > 0
 	configuredSegmentStart := tr.session.SegmentStartNumber
 	tr.session.mu.RUnlock()
 
-	if (tr.stableCastMode && configuredSegmentStart > 0) || tr.stableCopyMode {
-		// Stable copy numbering always follows the plan, including a recovery
-		// restart at segment 0 (the half-written segment0 file must not shift it).
-		segmentStartNum = strconv.Itoa(configuredSegmentStart)
-		log.Printf("[hls] session %s: stable cast timeline - starting from logical segment %s", tr.session.ID, segmentStartNum)
+	if tr.stableCastMode || tr.stableCopyMode {
+		// The numbering always follows the plan, including a recovery restart at
+		// segment 0: neither a half-written segment0 file nor what a run before a
+		// seek has left may shift it.
+		tr.firstSegment = configuredSegmentStart
+		log.Printf("[hls] session %s: stable cast timeline - starting from logical segment %d", tr.session.ID, tr.firstSegment)
 	} else if isRecovery {
 		// Find highest existing segment and start from the next one
 		highestSegment := tr.m.findHighestSegmentNumber(tr.session)
 		if highestSegment >= 0 {
-			segmentStartNum = strconv.Itoa(highestSegment + 1)
-			log.Printf("[hls] session %s: recovery mode - starting from segment %s", tr.session.ID, segmentStartNum)
+			tr.firstSegment = highestSegment + 1
+			log.Printf("[hls] session %s: recovery mode - starting from segment %d", tr.session.ID, tr.firstSegment)
 		}
 	}
+	segmentStartNum := strconv.Itoa(tr.firstSegment)
 
 	// Increase muxing queue size to prevent A/V desync under load
 	// Default is 8 packets which can cause sync issues with variable bitrate streams
@@ -234,10 +236,9 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 	log.Printf("[hls] session %s: starting FFmpeg with args: %v", tr.session.ID, tr.args)
 
 	tr.cmd = exec.CommandContext(tr.ctx, tr.m.ffmpegPath, tr.args...)
+	var pipeInput io.Reader
 	if tr.usingPipe {
-		// Read errors of the pipe (missing articles) are recorded as for a
-		// direct stream; FFmpeg itself only sees its input end.
-		pipeReader := tr.m.sourceMonitor(tr.session).wrap(tr.resp.Body, nil, tr.pipeOffset)
+		var pipeReader io.Reader = tr.pipe
 
 		if tr.requireMatroskaAlign {
 			alignedReader, dropped, err := alignMatroskaCluster(pipeReader, matroskaMaxClusterScan)
@@ -264,7 +265,7 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 
 		// Wrap with debug reader to track bytes read and detect when source stream ends
 		debugPipe := newDebugReader(throttledPipe, tr.session.ID)
-		tr.cmd.Stdin = debugPipe
+		pipeInput = debugPipe
 		log.Printf("[hls] session %s: SOURCE_STREAM started (with throttling and debug reader)", tr.session.ID)
 	}
 
@@ -275,11 +276,22 @@ func (tr *transcodeRun) buildSubtitleAndOutputArgs() (done bool) {
 		return true
 	}
 
+	var stdin io.WriteCloser
+	if tr.usingPipe {
+		if stdin, tr.err = tr.cmd.StdinPipe(); tr.err != nil {
+			tr.ret0 = fmt.Errorf("stdin pipe: %w", tr.err)
+			return true
+		}
+	}
+
 	log.Printf("[hls] session %s: starting FFmpeg process", tr.session.ID)
 	if err := tr.cmd.Start(); err != nil {
 		log.Printf("[hls] session %s: FFmpeg start failed: %v", tr.session.ID, err)
 		tr.ret0 = fmt.Errorf("ffmpeg start: %w", err)
 		return true
+	}
+	if tr.usingPipe {
+		tr.pipe.feed(stdin, pipeInput)
 	}
 
 	tr.session.mu.Lock()

@@ -195,6 +195,9 @@ func (tr *transcodeRun) superviseFFmpeg() (done bool) {
 	log.Printf("[hls] session %s: waiting for FFmpeg to complete", tr.session.ID)
 	waitStart := time.Now()
 	tr.err = tr.cmd.Wait()
+	if tr.usingPipe {
+		tr.err = tr.pipe.finish(tr.err)
+	}
 	waitDuration := time.Since(waitStart)
 
 	// Clean up throttling proxy if we used one

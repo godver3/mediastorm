@@ -107,8 +107,12 @@ func (m *HLSManager) startTranscoding(ctx context.Context, session *HLSSession, 
 			tr.m.sourceMonitor(tr.session).readFailed(err)
 			return fmt.Errorf("provider stream: %w", err)
 		}
-		tr.resp = streamResp
-		defer tr.resp.Close()
+		if err := tr.checkPipeResponse(streamResp); err != nil {
+			_ = streamResp.Close()
+			return fmt.Errorf("provider stream: %w", err)
+		}
+		tr.pipe = newPipeSource(tr, streamResp, tr.pipeOffset)
+		defer tr.pipe.Close()
 		tr.usingPipe = true
 
 		log.Printf("[hls] session %s: provider stream established in %v", tr.session.ID, time.Since(providerStartTime))
@@ -142,7 +146,7 @@ type transcodeRun struct {
 	hasTrueHD                             bool
 	hasCompatibleAudio                    bool
 	hasDirectURL                          bool
-	resp                                  *streaming.Response
+	pipe                                  *pipeSource
 	usingPipe                             bool
 	headerPrefix                          []byte
 	requireMatroskaAlign                  bool
@@ -160,30 +164,32 @@ type transcodeRun struct {
 	webEncodePlan                         videoEncodePlan
 	useWebEncodePlan                      bool
 	castSegmentStartNumber                int
+	firstSegment                          int // number of the first segment this run makes
 	mappedSpecificAudio                   bool
 	webSubtitleRendition                  bool
 	webSubtitleAbsIndex                   int
 	needsVideoTranscode                   bool
-	videoCodec                            string
-	segmentExt                            string
-	needsFmp4                             bool
-	castPlanAudioCodec                    string
-	castPlanAudioChannels                 int
-	audioCopied                           bool
-	cmd                                   *exec.Cmd
-	stderr                                io.ReadCloser
-	err                                   error
-	dvErrorCh                             chan struct{}
-	dvErrorDetected                       bool
-	hdrMetadataErrorCh                    chan struct{}
-	hdrMetadataErrorDetected              bool
-	inputErrorDetected                    bool
-	perfDone                              chan struct{}
-	idleTimeout                           time.Duration
-	idleDone                              chan struct{}
-	completionTime                        time.Duration
-	hdrMetadataWasDisabled                bool
-	ret0                                  error
+
+	videoCodec               string
+	segmentExt               string
+	needsFmp4                bool
+	castPlanAudioCodec       string
+	castPlanAudioChannels    int
+	audioCopied              bool
+	cmd                      *exec.Cmd
+	stderr                   io.ReadCloser
+	err                      error
+	dvErrorCh                chan struct{}
+	dvErrorDetected          bool
+	hdrMetadataErrorCh       chan struct{}
+	hdrMetadataErrorDetected bool
+	inputErrorDetected       bool
+	perfDone                 chan struct{}
+	idleTimeout              time.Duration
+	idleDone                 chan struct{}
+	completionTime           time.Duration
+	hdrMetadataWasDisabled   bool
+	ret0                     error
 
 	// burn is the picture subtitle drawn into the video, decided with the
 	// input (the -map of the video) and drawn with the video arguments.

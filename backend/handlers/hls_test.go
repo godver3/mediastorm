@@ -1589,6 +1589,31 @@ printf '%s' '{"format":{"duration":"12.5","start_time":"0"},"streams":[{"index":
 
 // --- findHighestSegmentNumber tests ---
 
+func TestHighestSegmentOfARun(t *testing.T) {
+	session := &HLSSession{OutputDir: t.TempDir()}
+	start := time.Now()
+	for name, written := range map[string]time.Time{
+		"segment30.ts": start.Add(time.Second),
+		"segment31.ts": start.Add(3 * time.Second),
+		"segment90.ts": start.Add(-time.Minute), // before a seek back
+	} {
+		file := filepath.Join(session.OutputDir, name)
+		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(file, written, written); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := &HLSManager{}
+	if got := m.highestSegmentSince(session, start); got != 31 {
+		t.Errorf("this run made segments up to %d, want 31", got)
+	}
+	if got := m.findHighestSegmentNumber(session); got != 90 {
+		t.Errorf("the highest segment is %d, want 90", got)
+	}
+}
+
 func TestHLSManager_FindHighestSegmentNumber(t *testing.T) {
 	tmpDir := t.TempDir()
 	manager := NewHLSManager(tmpDir, "", "", nil)
