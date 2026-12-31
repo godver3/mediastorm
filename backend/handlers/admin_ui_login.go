@@ -13,6 +13,8 @@ import (
 
 	"novastream/internal/apiusage"
 	"novastream/internal/httpheaders"
+	"novastream/internal/indexerpace"
+	"novastream/internal/providerbreaker"
 	"novastream/internal/requestsecurity"
 	"novastream/internal/stealthproxy"
 
@@ -277,6 +279,8 @@ func (h *AdminUIHandler) TestIndexer(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// Taken before the stealth proxy replaces it.
+	indexerHost := searchReq.URL.Hostname()
 	httpheaders.SetIndexerSearchHeaders(searchReq, req.UserAgent)
 	// Mirror the live search path: if stealth routing is on for this indexer,
 	// run the test through the proxy too, so an indexer that only accepts the
@@ -302,6 +306,14 @@ func (h *AdminUIHandler) TestIndexer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := indexerpace.Wait(r.Context(), indexerHost, indexerpace.Search); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"error":   fmt.Sprintf("Test not sent: %v", err),
+		})
+		return
+	}
 	resp, err := apiusage.Do(client, displayName(req.Name, "Indexer"), "Indexer search test", searchReq)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -314,6 +326,9 @@ func (h *AdminUIHandler) TestIndexer(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
+		if resp.StatusCode == http.StatusTooManyRequests && indexerpace.Paced(indexerHost) {
+			indexerpace.RecordRateLimit(providerbreaker.Shared(), req.Name, indexerHost, resp.Header)
+		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		message := fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 		if resp.StatusCode == http.StatusForbidden && strings.Contains(strings.ToLower(string(body)), "cloudflare") {

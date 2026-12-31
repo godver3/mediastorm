@@ -45,7 +45,11 @@ open the existing process-wide `providerbreaker`, protecting searches as well as
 downloads. Numeric seconds and HTTP-date retry hints can extend its exponential
 cooldown up to twenty-four hours (also applied to pauses restored at startup);
 subsequent shorter hints cannot reduce an existing pause. A 401, 404 or ordinary transport/body error does not pause the
-indexer. Successful cached NZBs remain usable during an indexer pause.
+indexer. NZBgeek is the exception: it blocks an address for 30 minutes after a
+burst and says so in `Retry-After`, so its pause lasts exactly that long and does
+not double. To avoid the block, `internal/indexerpace` lets three requests to
+NZBgeek through at once and then one every three seconds, downloads before
+searches. Successful cached NZBs remain usable during an indexer pause.
 
 When enabled, budget attempts and new breaker cooldowns are stored in the existing
 Postgres database and restored at startup. Only NZB bytes and in-flight requests

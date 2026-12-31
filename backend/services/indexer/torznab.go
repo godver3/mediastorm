@@ -16,6 +16,7 @@ import (
 	"novastream/config"
 	"novastream/internal/apiusage"
 	"novastream/internal/httpheaders"
+	"novastream/internal/indexerpace"
 	"novastream/internal/providerbreaker"
 	"novastream/internal/stealthproxy"
 	"novastream/internal/urlredact"
@@ -45,18 +46,6 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 		autoCategories, capsPending = s.stealthAutoCategories(ctx, idx, opts.MediaType)
 	}
 
-	apiCallNum := s.usenetAPICallCount.Add(1)
-	log.Printf("[search-stats] usenet API call #%d to indexer=%q (query=%q)", apiCallNum, idx.Name, opts.Query)
-
-	// Apply configured search timeout to the request context
-	if s.cfg != nil {
-		if settings, err := s.cfg.Load(); err == nil && settings.Streaming.IndexerTimeoutSec > 0 {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, time.Duration(settings.Streaming.IndexerTimeoutSec*float64(time.Second)))
-			defer cancel()
-		}
-	}
-
 	endpoint := strings.TrimSpace(idx.URL)
 	if endpoint == "" {
 		breaker.ReleaseProbe(idx.Name, probe)
@@ -74,6 +63,30 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 	if err != nil {
 		breaker.ReleaseProbe(idx.Name, probe)
 		return nil, fmt.Errorf("parse indexer url: %w", err)
+	}
+
+	// Waiting for a turn does not use up the search's own timeout either.
+	if err := indexerpace.Wait(ctx, u.Hostname(), indexerpace.Search); err != nil {
+		breaker.ReleaseProbe(idx.Name, probe)
+		return nil, fmt.Errorf("indexer %s: search not sent: %w", idx.Name, err)
+	}
+
+	apiCallNum := s.usenetAPICallCount.Add(1)
+	log.Printf("[search-stats] usenet API call #%d to indexer=%q (query=%q)", apiCallNum, idx.Name, opts.Query)
+
+	// The season fallback shares this search's timeout, except on a paced
+	// indexer, where it may have to wait for a turn of its own.
+	fallbackCtx := ctx
+	// Apply configured search timeout to the request context
+	if s.cfg != nil {
+		if settings, err := s.cfg.Load(); err == nil && settings.Streaming.IndexerTimeoutSec > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, time.Duration(settings.Streaming.IndexerTimeoutSec*float64(time.Second)))
+			defer cancel()
+		}
+	}
+	if !indexerpace.Paced(u.Hostname()) {
+		fallbackCtx = ctx
 	}
 
 	params := url.Values{}
@@ -165,7 +178,7 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 	if resp.StatusCode >= 400 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		if resp.StatusCode == http.StatusTooManyRequests {
-			until := breaker.RecordRateLimit(idx.Name, providerbreaker.RetryHint(resp.Header, time.Now()))
+			until := indexerpace.RecordRateLimit(breaker, idx.Name, u.Hostname(), resp.Header)
 			log.Printf("[provider-breaker] opened provider=%q after search 429 until=%s", idx.Name, until.Format(time.RFC3339))
 		} else {
 			breaker.ReleaseProbe(idx.Name, probe)
@@ -255,7 +268,7 @@ func (s *Service) fetchTorznab(ctx context.Context, idx config.IndexerConfig, op
 			fallbackOpts.EpisodeReleased = false
 			log.Printf("[indexer/torznab] %s returned no results for %q; retrying released episode with season query %q",
 				idx.Name, opts.Query, fallbackOpts.Query)
-			return s.searchTorznab(ctx, idx, fallbackOpts)
+			return s.searchTorznab(fallbackCtx, idx, fallbackOpts)
 		}
 	}
 
